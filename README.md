@@ -2,7 +2,7 @@
 
 A suite of ham radio tools (logbook, DX cluster, CAT control, satellite tracking, rotator control, contest logging and more) that work together through one common API, and that can each be used on their own.
 
-**Status:** early scaffold. Nothing here is usable yet.
+**Status:** early. The server can store QSOs and station settings and import and export ADIF; there are no client apps yet.
 
 ## Design documents
 
@@ -38,6 +38,18 @@ curl http://127.0.0.1:8731/api/v1/openapi.json
 ```
 
 In PowerShell, use `curl.exe` (plain `curl` is an alias for something else), or just open the URLs in a browser.
+
+Try the logbook API (PowerShell users: `curl.exe`, and quote JSON carefully or use a file with `-d @file.json`):
+
+```sh
+curl -X PUT  http://127.0.0.1:8731/api/v1/station -d '{"callsign":"G4ABC","grid_square":"IO91wm"}'
+curl -X POST http://127.0.0.1:8731/api/v1/qsos -d '{"callsign":"DL1XX","band":"20m","mode":"CW","qso_date":"2026-02-01","time_on":"10:00"}'
+curl http://127.0.0.1:8731/api/v1/qsos
+curl -X POST http://127.0.0.1:8731/api/v1/adif/import --data-binary @mylog.adi
+curl -o export.adi http://127.0.0.1:8731/api/v1/adif/export
+```
+
+ADIF import skips QSOs already in the log and reports anything it could not use; see Section 12 of the data model document for the details and known gaps.
 
 The port defaults to 8731 (a placeholder) and can be changed with the `SHACK_SERVER_PORT` environment variable.
 

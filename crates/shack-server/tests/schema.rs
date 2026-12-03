@@ -240,3 +240,18 @@ async fn data_and_schema_version_survive_reopening_the_file() {
     assert_eq!(count_qsos(&pool).await, 1);
     pool.close().await;
 }
+
+#[tokio::test]
+async fn qso_data_fields_match_the_table_columns() {
+    let pool = migrated_pool().await;
+    let mut columns: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info('qsos')")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    columns.retain(|c| !["id", "created_at", "updated_at"].contains(&c.as_str()));
+    columns.sort();
+
+    let mut fields = shackcore::qso::QsoData::field_names();
+    fields.sort();
+    assert_eq!(fields, columns);
+}

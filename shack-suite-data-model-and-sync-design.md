@@ -266,11 +266,40 @@ Migration `0001_initial_schema.sql` (in `crates/shack-server/migrations/`) imple
 
 - **Strict typing:** every table is a SQLite `STRICT` table, so column types are enforced.
 - **Dates and units:** dates and times are ISO 8601 text in UTC (`YYYY-MM-DD`, `HH:MM:SS`), converted to and from ADIF's compact forms on import and export. `freq` is in MHz, `tx_power` in watts, and the DXCC entity is an integer.
-- **Required columns:** `callsign`, `mode`, `qso_date` and `time_on`. `band` and `freq` are both optional in the database; the rule that one of them must be present is enforced at import and sync time, so imperfect ADIF logs can still be imported.
-- **Status columns:** the QSL and upload status columns hold ADIF enumeration codes and are validated in `shackcore` rather than by `CHECK` constraints, so the allowed values can change without rebuilding the table.
+- **Required columns:** `callsign`, `mode`, `qso_date` and `time_on`. `band` and `freq` are both optional in the database; the rule that one of them must be present is enforced by validation in `shackcore` (when a QSO is created through the API and when an ADIF file is imported), not by the database, so the schema can still hold imperfect historical data.
+- **Status columns:** the QSL and upload status columns hold ADIF enumeration codes and are validated in `shackcore` (as a single upper-case letter) rather than by `CHECK` constraints, so the allowed values can change without rebuilding the table. The meaning of each letter per service is not yet enforced.
 - **`updated_at`:** maintained by a trigger, unless the caller sets it explicitly (needed when restoring from a backup).
 - **Station Settings** is a singleton: only `id = 1` is allowed.
 - **Contests** holds only the id, name, instance label, dates and creation time for now. The Cabrillo category and club columns, and the contest exchange format (Section 10, item 4), follow in later migrations, since adding columns is cheap in SQLite.
 - **Indexes:** log ordering (`qso_date`, `time_on`), worked-before lookups (`callsign`, `band`, `mode`), and `contest_id` for Cabrillo export.
+
+### 12.1 API and ADIF (first implementation)
+
+Endpoints under `/api/v1` (the OpenAPI document at `/api/v1/openapi.json` is authoritative):
+
+| Endpoint | Purpose |
+|---|---|
+| `GET`, `PUT /station` | Read or replace the single station settings row |
+| `POST /qsos` | Add a QSO (validated and normalised; 400 with a message if invalid) |
+| `GET /qsos?limit&offset` | Page through the log, newest first (default 100, maximum 1000) |
+| `GET /qsos/{id}` | Fetch one QSO |
+| `POST /adif/import` | Import an `.adi` file (body is the file); returns an import report |
+| `GET /adif/export` | Download the whole log as ADIF |
+
+Behaviour worth knowing:
+
+- **Validation** lives in `shackcore` and is shared by the API and the importer. Callsigns are upper-cased; grids are normalised to `IO91wm`; dates are calendar-checked; times become `HH:MM:SS`; bands are lower-cased. The API is strict (any invalid field is an error). The importer is lenient: an invalid optional field is dropped with a warning, but a record without a callsign, mode, date, time or band/frequency is skipped and reported.
+- **One field table** in `shackcore::adif` maps ADIF names to QSO fields for both import and export, and a test checks it covers every column.
+- **Duplicates:** an imported QSO is skipped if the log already holds one with the same callsign, date, start time, band and mode. Importing the same file twice is therefore harmless.
+- **Atomic:** an import runs in one transaction. A malformed file (or a database error) imports nothing; individual unusable records are skipped and listed in the report (the first 200 messages are kept).
+- **Round trip:** exports carry the record's creation and update times in `APP_SHACKSUITE_CREATED_AT` and `APP_SHACKSUITE_UPDATED_AT`, plus `APP_SHACKSUITE_SOURCE` and `APP_SHACKSUITE_CLIENT`, so exporting and re-importing into an empty log reproduces the records exactly. Other programs ignore these fields.
+
+Known gaps, to be addressed later:
+
+- `CONTEST_ID` is not mapped (a contest is a `contests` row an ADIF file cannot identify), so contest membership is not carried by ADIF. Cabrillo export is a separate feature.
+- `QSO_DATE_OFF` is dropped (there is no end-date column); `*_INTL` fields and other unknown fields are ignored and counted in the report.
+- Band is not derived from frequency, so a QSO logged with only a frequency exports without `BAND`.
+- ADIF field lengths are counted in bytes, and input that is not valid UTF-8 is read as Latin-1.
+- QSOs cannot yet be edited or deleted through the API, and the duplicate rule is fixed.
 
 **Not yet implemented:** Spots, Watchlist and the sync credentials table.

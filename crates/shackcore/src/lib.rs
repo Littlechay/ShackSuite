@@ -8,6 +8,11 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+pub mod adif;
+pub mod qso;
+pub mod station;
+pub mod validate;
+
 /// URL prefix under which the versioned API is served.
 pub const API_PREFIX: &str = "/api/v1";
 
@@ -39,6 +44,13 @@ impl HealthResponse {
             api_version: API_VERSION.to_owned(),
         }
     }
+}
+
+/// Body of every error response from the API.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ErrorResponse {
+    /// Human-readable description of what went wrong.
+    pub error: String,
 }
 
 #[cfg(test)]
