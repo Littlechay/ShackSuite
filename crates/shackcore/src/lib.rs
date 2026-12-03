@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 pub mod adif;
+pub mod merge;
 pub mod qso;
 pub mod station;
 pub mod validate;

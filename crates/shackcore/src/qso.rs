@@ -1,9 +1,14 @@
 //! The QSO record as exchanged over the API.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::validate::{self, Checker, Strictness};
+
+/// The most ADIF fields kept in `extra_fields` for one QSO.
+const MAX_EXTRA_FIELDS: usize = 500;
 
 /// The editable content of a QSO: everything except the id and the server-managed
 /// timestamps. Every field is optional on the wire; [`QsoData::normalise`] enforces the
@@ -116,6 +121,15 @@ pub struct QsoData {
     pub eqsl_sent_date: Option<String>,
     /// eQSL received date.
     pub eqsl_rcvd_date: Option<String>,
+    /// Free-text comment.
+    pub comment: Option<String>,
+    /// Private notes.
+    pub notes: Option<String>,
+    /// QSO end date (UTC), if different from the start date.
+    pub qso_date_off: Option<String>,
+    /// ADIF fields this program doesn't use yet, kept exactly as imported (name to value)
+    /// and written back on export, so importing a log loses nothing.
+    pub extra_fields: Option<BTreeMap<String, String>>,
     /// How the record was created (`manual`, `adif_import`, ...). Defaults to `manual`.
     pub source: Option<String>,
     /// Which client created the record.
@@ -228,6 +242,31 @@ impl QsoData {
             c.opt_str(name, value, validate::date);
         }
 
+        c.opt_str("comment", &mut self.comment, validate::long_text);
+        c.opt_str("notes", &mut self.notes, validate::long_text);
+        c.opt_str("qso_date_off", &mut self.qso_date_off, validate::date);
+        if let Some(extra) = self.extra_fields.take() {
+            let mut kept = BTreeMap::new();
+            for (name, value) in extra {
+                if kept.len() >= MAX_EXTRA_FIELDS {
+                    c.problem("extra_fields", "has too many entries");
+                    break;
+                }
+                let checked = validate::adif_field_name(&name)
+                    .and_then(|n| validate::long_text(&value).map(|v| (n, v)));
+                match checked {
+                    Ok((n, v)) if !v.is_empty() => {
+                        kept.insert(n, v);
+                    }
+                    Ok(_) => {}
+                    Err(msg) => c.problem(&format!("extra_fields.{name}"), &msg),
+                }
+            }
+            if !kept.is_empty() {
+                self.extra_fields = Some(kept);
+            }
+        }
+
         c.opt_str("source", &mut self.source, validate::token);
         c.opt_str(
             "created_by_client",
@@ -330,14 +369,31 @@ mod tests {
     }
 
     #[test]
+    fn extra_fields_are_checked_individually() {
+        let mut q = minimal();
+        q.extra_fields = Some(BTreeMap::from([
+            ("APP_X_ID".to_owned(), "42".to_owned()),
+            ("bad name".to_owned(), "x".to_owned()),
+            ("EMPTY".to_owned(), "  ".to_owned()),
+        ]));
+        assert!(q.clone().normalise(Strictness::Strict).is_err());
+
+        let warnings = q.normalise(Strictness::Lenient).unwrap();
+        assert_eq!(warnings.len(), 1);
+        let kept = q.extra_fields.unwrap();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept["APP_X_ID"], "42");
+    }
+
+    #[test]
     fn unknown_json_fields_are_rejected() {
         assert!(QsoData::from_json(br#"{"callsign":"G4ABC","bogus":1}"#).is_err());
         assert!(QsoData::from_json(br#"{"callsign":"G4ABC"}"#).is_ok());
     }
 
     #[test]
-    fn there_are_53_fields() {
-        assert_eq!(QsoData::field_names().len(), 53);
+    fn there_are_57_fields() {
+        assert_eq!(QsoData::field_names().len(), 57);
     }
 
     #[test]

@@ -1,0 +1,1115 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Shack Suite API",
+    "description": "API of the Shack Server, which owns the database and hardware connections.",
+    "license": {
+      "name": "GPL-3.0-only",
+      "identifier": "GPL-3.0-only"
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/adif/export": {
+      "get": {
+        "tags": [],
+        "summary": "Exports the whole log as an ADIF file.",
+        "operationId": "export_adif",
+        "responses": {
+          "200": {
+            "description": "The log as ADIF",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/adif/import": {
+      "post": {
+        "tags": [],
+        "summary": "Imports an ADIF file.",
+        "description": "A QSO in the file is matched to one already in the log by callsign, mode, band and start\ntime (within the tolerance). With `mode=merge` (the default) a match gains any information\nit lacked and has its confirmations updated, without losing anything already there. With\n`overwrite` the imported values replace existing ones, except the QSO's callsign, date,\ntime and mode. With `skip` matches are left alone. QSOs with no match are added. The\nresponse says what was added, updated and kept; with `dry_run` nothing is changed.",
+        "operationId": "import_adif",
+        "parameters": [
+          {
+            "name": "mode",
+            "in": "query",
+            "description": "What to do with QSOs already in the log: `skip`, `merge` (the default) or `overwrite`.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ImportMode"
+            }
+          },
+          {
+            "name": "dry_run",
+            "in": "query",
+            "description": "If true, report what would happen but change nothing.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "time_tolerance_minutes",
+            "in": "query",
+            "description": "How many minutes apart two start times may be for the QSOs to count as the same\n(0 to 60, default 5).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The contents of an .adi file",
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Import summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The file is not valid ADIF, or an option is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "tags": [],
+        "summary": "Reports that the server is up.",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "The server is up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/qsos": {
+      "get": {
+        "tags": [],
+        "summary": "Lists QSOs, newest first.",
+        "operationId": "list_qsos",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, 1 to 1000 (default 100).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Number of QSOs to skip (default 0).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of QSOs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QsoList"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "summary": "Adds a QSO to the log.",
+        "operationId": "create_qso",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QsoData"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The stored QSO",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Qso"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid QSO",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/qsos/{id}": {
+      "get": {
+        "tags": [],
+        "summary": "Returns one QSO.",
+        "operationId": "get_qso",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "QSO id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The QSO",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Qso"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such QSO",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/station": {
+      "get": {
+        "tags": [],
+        "summary": "Returns the station settings.",
+        "operationId": "get_station",
+        "responses": {
+          "200": {
+            "description": "The station settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationSettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Settings have not been set yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "summary": "Creates or replaces the station settings.",
+        "operationId": "put_station",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StationSettingsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The stored settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Body of every error response from the API.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Human-readable description of what went wrong."
+          }
+        }
+      },
+      "HealthResponse": {
+        "type": "object",
+        "description": "Response body of the server health endpoint.",
+        "required": [
+          "status",
+          "server_version",
+          "api_version"
+        ],
+        "properties": {
+          "api_version": {
+            "type": "string",
+            "description": "API version the server speaks."
+          },
+          "server_version": {
+            "type": "string",
+            "description": "Version of the running server binary."
+          },
+          "status": {
+            "type": "string",
+            "description": "Always `\"ok\"` when the server is up."
+          }
+        }
+      },
+      "ImportMode": {
+        "type": "string",
+        "description": "What to do when an imported QSO matches one already in the log.",
+        "enum": [
+          "skip",
+          "merge",
+          "overwrite"
+        ]
+      },
+      "ImportReport": {
+        "type": "object",
+        "description": "Summary of an ADIF import.",
+        "required": [
+          "dry_run",
+          "total_records",
+          "imported",
+          "updated",
+          "unchanged",
+          "skipped_duplicates",
+          "invalid",
+          "field_updates",
+          "preserved_fields",
+          "messages",
+          "messages_truncated",
+          "incomplete_final_record"
+        ],
+        "properties": {
+          "dry_run": {
+            "type": "boolean",
+            "description": "True if this was a preview: nothing was changed."
+          },
+          "field_updates": {
+            "type": "object",
+            "description": "For updated QSOs, how many had each field filled in or changed.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "imported": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records added to the log.",
+            "minimum": 0
+          },
+          "incomplete_final_record": {
+            "type": "boolean",
+            "description": "True if the file ended part-way through a record."
+          },
+          "invalid": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records skipped because they lack required data or are unusable.",
+            "minimum": 0
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Details of warnings and invalid records, capped at 200."
+          },
+          "messages_truncated": {
+            "type": "boolean",
+            "description": "True if more messages were produced than are listed."
+          },
+          "preserved_fields": {
+            "type": "object",
+            "description": "Fields the program doesn't use yet, with how many records had each. They are kept\nexactly as written and included again when the log is exported.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "skipped_duplicates": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records that matched a QSO in the log and were left alone (skip mode).",
+            "minimum": 0
+          },
+          "total_records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Complete records found in the file.",
+            "minimum": 0
+          },
+          "unchanged": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records that matched a QSO in the log and had nothing new to add.",
+            "minimum": 0
+          },
+          "updated": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records that matched a QSO in the log and changed it (merge and overwrite modes).",
+            "minimum": 0
+          }
+        }
+      },
+      "Qso": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/QsoData",
+            "description": "The QSO content."
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "created_at",
+              "updated_at"
+            ],
+            "properties": {
+              "created_at": {
+                "type": "string",
+                "description": "When the record was created, `YYYY-MM-DDTHH:MM:SS.sssZ`."
+              },
+              "id": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Server-assigned id."
+              },
+              "updated_at": {
+                "type": "string",
+                "description": "When the record was last changed."
+              }
+            }
+          }
+        ],
+        "description": "A stored QSO: its content plus the server-assigned id and timestamps (UTC)."
+      },
+      "QsoData": {
+        "type": "object",
+        "description": "The editable content of a QSO: everything except the id and the server-managed\ntimestamps. Every field is optional on the wire; [`QsoData::normalise`] enforces the\nfields a QSO must have.\n\nConventions: dates are `YYYY-MM-DD` and times `HH:MM:SS`, both UTC; `freq` is in MHz;\n`tx_power` is in watts; status fields hold ADIF single-letter codes (`Y`, `N`, `R`, `Q`...).",
+        "properties": {
+          "band": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Band, e.g. `20m`. Either `band` or `freq` is required.",
+            "default": null
+          },
+          "callsign": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The worked station's callsign. Required.",
+            "default": null
+          },
+          "clublog_upload_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Club Log upload date.",
+            "default": null
+          },
+          "clublog_upload_status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Club Log upload status.",
+            "default": null
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Free-text comment.",
+            "default": null
+          },
+          "contest_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Contest instance this QSO belongs to (a `contests` row id).",
+            "default": null
+          },
+          "continent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Continent code.",
+            "default": null
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Worked station's country.",
+            "default": null
+          },
+          "county": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "County.",
+            "default": null
+          },
+          "created_by_client": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which client created the record.",
+            "default": null
+          },
+          "dxcc": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "DXCC entity number.",
+            "default": null
+          },
+          "eqsl_qsl_rcvd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "eQSL received status.",
+            "default": null
+          },
+          "eqsl_qsl_sent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "eQSL sent status.",
+            "default": null
+          },
+          "eqsl_rcvd_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "eQSL received date.",
+            "default": null
+          },
+          "eqsl_sent_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "eQSL sent date.",
+            "default": null
+          },
+          "exchange_rcvd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Contest exchange received.",
+            "default": null
+          },
+          "exchange_sent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Contest exchange sent.",
+            "default": null
+          },
+          "extra_fields": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "ADIF fields this program doesn't use yet, kept exactly as imported (name to value)\nand written back on export, so importing a log loses nothing.",
+            "default": null,
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "freq": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Frequency in MHz.",
+            "default": null
+          },
+          "grid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Worked station's grid square.",
+            "default": null
+          },
+          "iota": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IOTA reference.",
+            "default": null
+          },
+          "lotw_qsl_rcvd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "LoTW received status.",
+            "default": null
+          },
+          "lotw_qsl_sent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "LoTW sent status.",
+            "default": null
+          },
+          "lotw_rcvd_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "LoTW received date.",
+            "default": null
+          },
+          "lotw_sent_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "LoTW sent date.",
+            "default": null
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mode, e.g. `SSB`, `FT8`. Required.",
+            "default": null
+          },
+          "my_country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Own country.",
+            "default": null
+          },
+          "my_gridsquare": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Own grid square for this QSO.",
+            "default": null
+          },
+          "my_state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Own state or province.",
+            "default": null
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the worked operator.",
+            "default": null
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Private notes.",
+            "default": null
+          },
+          "operator_callsign": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Callsign of the operator, if different from the station callsign.",
+            "default": null
+          },
+          "pota_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "POTA reference.",
+            "default": null
+          },
+          "propagation_mode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Propagation mode, e.g. `SAT`, `EME`.",
+            "default": null
+          },
+          "qrz_upload_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "QRZ.com upload date.",
+            "default": null
+          },
+          "qrz_upload_status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "QRZ.com upload status.",
+            "default": null
+          },
+          "qsl_rcvd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Paper QSL received status.",
+            "default": null
+          },
+          "qsl_rcvd_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Paper QSL received date.",
+            "default": null
+          },
+          "qsl_sent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Paper QSL sent status.",
+            "default": null
+          },
+          "qsl_sent_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Paper QSL sent date.",
+            "default": null
+          },
+          "qso_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "QSO start date (UTC). Required.",
+            "default": null
+          },
+          "qso_date_off": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "QSO end date (UTC), if different from the start date.",
+            "default": null
+          },
+          "qth": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Worked station's QTH.",
+            "default": null
+          },
+          "rst_rcvd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Signal report received.",
+            "default": null
+          },
+          "rst_sent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Signal report sent.",
+            "default": null
+          },
+          "sat_mode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Satellite mode.",
+            "default": null
+          },
+          "sat_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Satellite name.",
+            "default": null
+          },
+          "sota_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SOTA reference.",
+            "default": null
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How the record was created (`manual`, `adif_import`, ...). Defaults to `manual`.",
+            "default": null
+          },
+          "srx": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Serial number received.",
+            "default": null
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "State or province.",
+            "default": null
+          },
+          "station_callsign": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Callsign used on air.",
+            "default": null
+          },
+          "stx": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Serial number sent.",
+            "default": null
+          },
+          "submode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Submode, e.g. `USB`.",
+            "default": null
+          },
+          "time_off": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "QSO end time (UTC).",
+            "default": null
+          },
+          "time_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "QSO start time (UTC). Required.",
+            "default": null
+          },
+          "tx_power": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Transmit power in watts.",
+            "default": null
+          }
+        },
+        "additionalProperties": false
+      },
+      "QsoList": {
+        "type": "object",
+        "description": "One page of QSOs, newest first.",
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Qso"
+            },
+            "description": "The QSOs in this page."
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Page size used."
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Number of QSOs skipped."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total number of QSOs in the log."
+          }
+        }
+      },
+      "StationSettings": {
+        "type": "object",
+        "description": "The stored station settings.",
+        "required": [
+          "callsign",
+          "updated_at"
+        ],
+        "properties": {
+          "callsign": {
+            "type": "string",
+            "description": "The station's callsign."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Country."
+          },
+          "dxcc": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "DXCC entity number."
+          },
+          "grid_square": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Maidenhead grid square."
+          },
+          "qth": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Town or locality."
+          },
+          "station_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A name for the station."
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Time zone name."
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "When the settings last changed, `YYYY-MM-DDTHH:MM:SS.sssZ`."
+          }
+        }
+      },
+      "StationSettingsInput": {
+        "type": "object",
+        "description": "Station settings as submitted by a client.",
+        "required": [
+          "callsign"
+        ],
+        "properties": {
+          "callsign": {
+            "type": "string",
+            "description": "The station's callsign. Required."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Country."
+          },
+          "dxcc": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "DXCC entity number."
+          },
+          "grid_square": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Maidenhead grid square."
+          },
+          "qth": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Town or locality."
+          },
+          "station_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A name for the station, e.g. a club name."
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Time zone name, e.g. `Europe/London`."
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

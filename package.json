@@ -1,0 +1,16 @@
+{
+  "name": "shack-suite",
+  "private": true,
+  "description": "Shack Suite web frontends (npm workspace root)",
+  "license": "GPL-3.0-only",
+  "workspaces": [
+    "frontend/shack-ui",
+    "clients/logbook"
+  ],
+  "scripts": {
+    "gen:api": "npm run gen:api -w @shacksuite/ui",
+    "check": "npm run check -w @shacksuite/ui && npm run check -w logbook",
+    "test": "npm run test -w @shacksuite/ui",
+    "logbook": "npm run tauri dev -w logbook"
+  }
+}

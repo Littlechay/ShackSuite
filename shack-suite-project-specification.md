@@ -109,10 +109,10 @@ Interoperability with standard amateur radio data formats is a **core specificat
 | Real-time push | WebSocket | Per Section 3 |
 | Database | SQLite via sqlx | Migrations are embedded in the server binary and applied on startup; queries are checked at run time, so building needs no database |
 | Clients | Tauri (Rust shell + web frontend) | One thin binary per client app (Section 5.2) |
-| Frontend | Web technologies; framework to be chosen | Shared component library |
+| Frontend | Svelte 5 + TypeScript, built with Vite; npm workspaces for the shared package | Shared package `@shacksuite/ui` (generated API types and client, helpers); components are shared once a second client needs them |
 | Maps | Web mapping library (MapLibre GL or Leaflet) | Greyline, spot map, satellite ground tracks |
 | Shared code | `shackcore` crate, generated TypeScript client, UI component library | Section 3.3 |
-| CI | GitHub Actions: `cargo test`, `clippy`, `rustfmt`; frontend checks once the framework is chosen | Section 10 |
+| CI | GitHub Actions: `cargo test`, `clippy`, `rustfmt`; frontend type-check, tests and build | Section 10 |
 
 ### 5.2 Client packaging: separate apps, shared components
 
@@ -249,7 +249,7 @@ Shack Suite is intended to be open-sourced on GitHub once an initial working for
 - **Documentation as a deliverable, not an afterthought** — each app and the server should carry enough documentation (setup, architecture, how to run it locally, how its API works) for an external contributor to get oriented without asking the maintainer
 - **Consistent code style and structure** across apps, since multiple contributors working on different apps in the suite will need to move between them
 - **Language-neutral API** — the server publishes an OpenAPI description, so contributors who prefer another language (for example Python) can write clients, tools and integrations without touching the Rust code
-- Specific open-source mechanics: license is **GPL-3.0-only**; CI is **GitHub Actions** running tests and linting on every PR, using `cargo test`, `clippy` and `rustfmt` for the Rust code (frontend linting and tests to be added once the frontend framework is chosen); a `CONTRIBUTING.md` covering PR/issue conventions is still to be written but the tooling choice is settled
+- Specific open-source mechanics: license is **GPL-3.0-only**; CI is **GitHub Actions** running tests and linting on every PR, using `cargo test`, `clippy` and `rustfmt` for the Rust code (plus `svelte-check`, `vitest` and a production build for the frontend); a `CONTRIBUTING.md` covering PR/issue conventions is still to be written but the tooling choice is settled
 
 ---
 
@@ -266,7 +266,7 @@ These are known gaps to resolve in follow-up sessions:
 7. **Satellite tracking data sources** — TLE sources, update frequency, offline behaviour
 8. ~~Open-source license~~ — **Resolved:** GPL-3.0-only
 9. ~~Contribution process~~ — **Resolved:** GitHub Actions for CI (`cargo test`, `clippy`, `rustfmt`; frontend checks to follow), plus a `CONTRIBUTING.md` covering PR/issue conventions
-10. **Frontend framework** — which web framework (e.g. React, Svelte, Solid) and which monorepo tooling for the shared component library
+10. ~~Frontend framework~~ — **Resolved:** Svelte 5 with TypeScript and Vite, in an npm workspace (`frontend/shack-ui` shared, `clients/logbook` the first client). The map library (item 12) is independent of this choice: MapLibre GL JS and Leaflet both work as wrapped components
 11. ~~SQLite access crate~~ — **Resolved:** sqlx, which also provides the migration runner
 12. **Map library** — MapLibre GL vs Leaflet, plus tile sources and their licensing/attribution terms (relevant to a GPLv3 release)
 13. **Rig and rotator control approach** — talk to Hamlib's rigctld/rotctld over TCP vs native drivers in the server

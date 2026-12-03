@@ -273,6 +273,8 @@ Migration `0001_initial_schema.sql` (in `crates/shack-server/migrations/`) imple
 - **Contests** holds only the id, name, instance label, dates and creation time for now. The Cabrillo category and club columns, and the contest exchange format (Section 10, item 4), follow in later migrations, since adding columns is cheap in SQLite.
 - **Indexes:** log ordering (`qso_date`, `time_on`), worked-before lookups (`callsign`, `band`, `mode`), and `contest_id` for Cabrillo export.
 
+Migration `0002_comment_notes_extra_fields.sql` adds `comment`, `notes`, `qso_date_off` and the `extra_fields` catch-all described in 12.1.
+
 ### 12.1 API and ADIF (first implementation)
 
 Endpoints under `/api/v1` (the OpenAPI document at `/api/v1/openapi.json` is authoritative):
@@ -283,23 +285,28 @@ Endpoints under `/api/v1` (the OpenAPI document at `/api/v1/openapi.json` is aut
 | `POST /qsos` | Add a QSO (validated and normalised; 400 with a message if invalid) |
 | `GET /qsos?limit&offset` | Page through the log, newest first (default 100, maximum 1000) |
 | `GET /qsos/{id}` | Fetch one QSO |
-| `POST /adif/import` | Import an `.adi` file (body is the file); returns an import report |
+| `POST /adif/import?mode&dry_run&time_tolerance_minutes` | Import an `.adi` file (body is the file); returns an import report. `mode` is `merge` (default), `overwrite` or `skip`; `dry_run=true` reports without changing anything |
 | `GET /adif/export` | Download the whole log as ADIF |
 
 Behaviour worth knowing:
 
-- **Validation** lives in `shackcore` and is shared by the API and the importer. Callsigns are upper-cased; grids are normalised to `IO91wm`; dates are calendar-checked; times become `HH:MM:SS`; bands are lower-cased. The API is strict (any invalid field is an error). The importer is lenient: an invalid optional field is dropped with a warning, but a record without a callsign, mode, date, time or band/frequency is skipped and reported.
+- **Validation** lives in `shackcore` and is shared by the API and the importer. Continent codes are the ADIF ones (`AF AN AS EU NA OC SA`). Callsigns are upper-cased; grids are normalised to `IO91wm`; dates are calendar-checked; times become `HH:MM:SS`; bands are lower-cased. The API is strict (any invalid field is an error). The importer is lenient: an invalid optional field is dropped with a warning, but a record without a callsign, mode, date, time or band/frequency is skipped and reported.
 - **One field table** in `shackcore::adif` maps ADIF names to QSO fields for both import and export, and a test checks it covers every column.
-- **Duplicates:** an imported QSO is skipped if the log already holds one with the same callsign, date, start time, band and mode. Importing the same file twice is therefore harmless.
+- **Matching and merging:** an imported QSO matches one already in the log when the callsign and mode are equal, the bands are equal (or either has none), and the start times are within a tolerance (default 5 minutes, 0 to 60, handles midnight). Matching is one-to-one: only QSOs that were in the log before the import can match, and each is claimed by at most one incoming record, so two real QSOs a minute apart in one file stay two, and re-importing a file changes nothing. What happens to a match depends on the mode:
+  - `merge` (default, "update"): fills fields the log lacks and applies confirmations; never replaces a value already there. QSL, LoTW, eQSL, Club Log and QRZ status letters are taken from the import, except that a confirmed `Y` or `V` is never downgraded. Confirmation and upload dates follow the service. `extra_fields` gain new names only.
+  - `overwrite`: imported values replace existing ones.
+  - `skip`: matches are left untouched and counted as already in the log.
+  In every mode callsign, date, time, mode, source and the originating client never change. This is how data from online logbooks reaches the shack database, and the rules live in `shackcore::merge` so the later direct sync with QRZ, LoTW, Club Log and eQSL can reuse them. The report gives added, updated, unchanged and skipped counts and the number of QSOs changed per field.
 - **Atomic:** an import runs in one transaction. A malformed file (or a database error) imports nothing; individual unusable records are skipped and listed in the report (the first 200 messages are kept).
+- **Lossless import:** `qsos.extra_fields` (migration 0002) holds a JSON object of ADIF field name to value for everything the program doesn't use yet, plus the original text of any mapped value that failed validation. It is written back on export. Only file-level header fields (`ADIF_VER`, `PROGRAMID`, `PROGRAMVERSION`, `CREATED_TIMESTAMP`, `USERDEFn`) are dropped. A field is promoted to a real column when a feature needs it (`comment`, `notes` and `qso_date_off` already have been). The import report lists the preserved fields with counts.
 - **Round trip:** exports carry the record's creation and update times in `APP_SHACKSUITE_CREATED_AT` and `APP_SHACKSUITE_UPDATED_AT`, plus `APP_SHACKSUITE_SOURCE` and `APP_SHACKSUITE_CLIENT`, so exporting and re-importing into an empty log reproduces the records exactly. Other programs ignore these fields.
 
 Known gaps, to be addressed later:
 
-- `CONTEST_ID` is not mapped (a contest is a `contests` row an ADIF file cannot identify), so contest membership is not carried by ADIF. Cabrillo export is a separate feature.
-- `QSO_DATE_OFF` is dropped (there is no end-date column); `*_INTL` fields and other unknown fields are ignored and counted in the report.
+- `CONTEST_ID` is not mapped (a contest is a `contests` row an ADIF file cannot identify). Like every other ADIF field the program doesn't use yet, it is kept in `extra_fields` (see below), so contest membership still isn't lost; Cabrillo export is a separate feature.
 - Band is not derived from frequency, so a QSO logged with only a frequency exports without `BAND`.
-- ADIF field lengths are counted in bytes, and input that is not valid UTF-8 is read as Latin-1.
+- ADIF field lengths are read as bytes, but if that doesn't land on the next tag they are tried as characters, because QRZ and some other programs count characters (which differs for accented and non-Latin text). Values that aren't valid UTF-8 are read as Windows-1252, since real files mix both. Exports use UTF-8 with byte lengths.
 - QSOs cannot yet be edited or deleted through the API, and the duplicate rule is fixed.
+- Browser requests are accepted only from the desktop client's origins (Tauri's webview and the Vite dev server on port 1420), so a web page you happen to visit cannot read or change the log through localhost. Requests with no `Origin` header, such as curl or native clients, are unaffected. This is a stopgap until Phase 2 authentication.
 
 **Not yet implemented:** Spots, Watchlist and the sync credentials table.

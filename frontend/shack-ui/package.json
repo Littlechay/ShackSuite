@@ -1,0 +1,21 @@
+{
+  "name": "@shacksuite/ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "Shared code for Shack Suite clients: typed API client and helpers",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "gen:api": "cargo run -q -p shack-server -- --print-openapi > openapi.json && openapi-typescript openapi.json --default-non-nullable false -o src/schema.d.ts",
+    "check": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

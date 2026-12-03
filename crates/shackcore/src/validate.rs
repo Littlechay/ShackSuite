@@ -136,10 +136,10 @@ pub fn status(s: &str) -> Result<String, String> {
 /// Checks a continent code.
 pub fn continent(s: &str) -> Result<String, String> {
     let s = s.trim().to_ascii_uppercase();
-    if ["AF", "AN", "AS", "EU", "NA", "OA", "SA"].contains(&s.as_str()) {
+    if ["AF", "AN", "AS", "EU", "NA", "OC", "SA"].contains(&s.as_str()) {
         Ok(s)
     } else {
-        Err("must be one of AF, AN, AS, EU, NA, OA, SA".into())
+        Err("must be one of AF, AN, AS, EU, NA, OC, SA".into())
     }
 }
 
@@ -149,10 +149,38 @@ pub fn text(s: &str) -> Result<String, String> {
     if s.chars().count() > 255 {
         return Err("is longer than 255 characters".into());
     }
-    if s.chars().any(char::is_control) {
+    if s.chars().any(|c| c.is_ascii_control()) {
         return Err("contains control characters".into());
     }
     Ok(s.to_owned())
+}
+
+/// Checks longer free text such as comments: at most 4000 characters; line breaks and tabs
+/// are allowed, other control characters are not.
+pub fn long_text(s: &str) -> Result<String, String> {
+    let s = s.trim();
+    if s.chars().count() > 4000 {
+        return Err("is longer than 4000 characters".into());
+    }
+    if s.chars()
+        .any(|c| c.is_ascii_control() && !matches!(c, '\n' | '\r' | '\t'))
+    {
+        return Err("contains control characters".into());
+    }
+    Ok(s.to_owned())
+}
+
+/// Checks the name of a preserved ADIF field: upper-case letters, digits and `_`.
+pub fn adif_field_name(s: &str) -> Result<String, String> {
+    if !s.is_empty()
+        && s.len() <= 64
+        && s.chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+    {
+        Ok(s.to_owned())
+    } else {
+        Err("is not a valid ADIF field name".into())
+    }
 }
 
 /// Like [`text`] but upper-cased (states, IOTA and SOTA references and the like).
@@ -261,8 +289,13 @@ impl Checker {
         let line = format!("{field} {msg}");
         match self.strictness {
             Strictness::Strict => self.errors.push(line),
-            Strictness::Lenient => self.warnings.push(format!("{line}; field ignored")),
+            Strictness::Lenient => self.warnings.push(format!("{line}; not used")),
         }
+    }
+
+    /// Reports a problem with a field: an error when strict, a warning when lenient.
+    pub fn problem(&mut self, field: &str, message: &str) {
+        self.reject(field, message);
     }
 
     /// Records an error regardless of strictness.
@@ -395,6 +428,27 @@ mod tests {
         assert_eq!(status("y").unwrap(), "Y");
         assert!(status("YY").is_err());
         assert!(status("1").is_err());
+    }
+
+    #[test]
+    fn continent_uses_the_adif_codes() {
+        assert_eq!(continent("oc").unwrap(), "OC");
+        assert!(continent("OA").is_err());
+    }
+
+    #[test]
+    fn long_text_allows_line_breaks_but_not_other_controls() {
+        assert!(long_text("line one\r\nline two").is_ok());
+        assert!(long_text("bell\u{7}").is_err());
+        assert!(long_text(&"x".repeat(4001)).is_err());
+        assert!(text("line one\nline two").is_err());
+    }
+
+    #[test]
+    fn adif_field_names_are_checked() {
+        assert!(adif_field_name("APP_LOTW_RXQSL").is_ok());
+        assert!(adif_field_name("lower").is_err());
+        assert!(adif_field_name("").is_err());
     }
 
     #[test]

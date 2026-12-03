@@ -1,0 +1,18 @@
+[package]
+name = "shack-logbook"
+description = "Shack Suite Logbook: the logbook client, a Tauri shell around the Svelte UI"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+# This crate is deliberately its own Cargo workspace, separate from the server's. Building it
+# needs the platform's webview libraries (WebKitGTK on Linux), which the server's CI jobs
+# and developers don't need.
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }

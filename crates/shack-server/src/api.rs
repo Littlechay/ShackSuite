@@ -3,21 +3,24 @@
 use axum::{
     Json, Router,
     body::Bytes,
-    extract::{DefaultBodyLimit, Path, Query, State},
-    http::{StatusCode, header},
+    extract::{DefaultBodyLimit, Path, Query, Request, State},
+    http::{HeaderValue, StatusCode, header},
+    middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::get,
 };
 use serde::Deserialize;
 use shackcore::adif::ImportReport;
+use shackcore::merge::ImportMode;
 use shackcore::qso::{Qso, QsoData, QsoList};
 use shackcore::station::{StationSettings, StationSettingsInput};
 use shackcore::validate::Strictness;
 use shackcore::{API_PREFIX, ErrorResponse, HealthResponse};
+use tower_http::cors::{AllowOrigin, CorsLayer};
 use utoipa::{IntoParams, OpenApi};
 
 use crate::AppState;
-use crate::store::{self, ImportError};
+use crate::store::{self, ImportError, ImportOptions};
 
 /// Largest ADIF file accepted for import.
 const MAX_IMPORT_BYTES: usize = 64 * 1024 * 1024;
@@ -45,7 +48,8 @@ const MAX_PAGE_SIZE: i64 = 1000;
         QsoData,
         Qso,
         QsoList,
-        ImportReport
+        ImportReport,
+        ImportMode
     )),
     info(
         title = "Shack Suite API",
@@ -59,6 +63,7 @@ pub struct ApiDoc;
 enum ApiError {
     BadRequest(String),
     NotFound(String),
+    Forbidden(String),
     Internal,
 }
 
@@ -67,6 +72,7 @@ impl IntoResponse for ApiError {
         let (status, error) = match self {
             Self::BadRequest(m) => (StatusCode::BAD_REQUEST, m),
             Self::NotFound(m) => (StatusCode::NOT_FOUND, m),
+            Self::Forbidden(m) => (StatusCode::FORBIDDEN, m),
             Self::Internal => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal server error".to_owned(),
@@ -225,22 +231,57 @@ async fn get_qso(
         .ok_or_else(|| ApiError::NotFound(format!("no QSO with id {id}")))
 }
 
-/// Imports an ADIF file. QSOs already in the log (same callsign, date, start time, band and
-/// mode) are skipped. The response says what was imported, skipped and ignored.
+/// Options for an ADIF import.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct ImportParams {
+    /// What to do with QSOs already in the log: `skip`, `merge` (the default) or `overwrite`.
+    mode: Option<ImportMode>,
+    /// If true, report what would happen but change nothing.
+    dry_run: Option<bool>,
+    /// How many minutes apart two start times may be for the QSOs to count as the same
+    /// (0 to 60, default 5).
+    time_tolerance_minutes: Option<i64>,
+}
+
+/// Imports an ADIF file.
+///
+/// A QSO in the file is matched to one already in the log by callsign, mode, band and start
+/// time (within the tolerance). With `mode=merge` (the default) a match gains any information
+/// it lacked and has its confirmations updated, without losing anything already there. With
+/// `overwrite` the imported values replace existing ones, except the QSO's callsign, date,
+/// time and mode. With `skip` matches are left alone. QSOs with no match are added. The
+/// response says what was added, updated and kept; with `dry_run` nothing is changed.
 #[utoipa::path(
     post,
     path = "/api/v1/adif/import",
+    params(ImportParams),
     request_body(content = String, content_type = "text/plain", description = "The contents of an .adi file"),
     responses(
         (status = 200, description = "Import summary", body = ImportReport),
-        (status = 400, description = "The file is not valid ADIF", body = ErrorResponse)
+        (status = 400, description = "The file is not valid ADIF, or an option is invalid", body = ErrorResponse)
     )
 )]
 async fn import_adif(
     State(state): State<AppState>,
+    Query(params): Query<ImportParams>,
     body: Bytes,
 ) -> Result<Json<ImportReport>, ApiError> {
-    match store::import_adif(&state.db, &body).await {
+    let defaults = ImportOptions::default();
+    let tolerance = params
+        .time_tolerance_minutes
+        .unwrap_or(defaults.time_tolerance_minutes);
+    if !(0..=60).contains(&tolerance) {
+        return Err(ApiError::BadRequest(
+            "time_tolerance_minutes must be between 0 and 60".into(),
+        ));
+    }
+    let options = ImportOptions {
+        mode: params.mode.unwrap_or(defaults.mode),
+        dry_run: params.dry_run.unwrap_or(false),
+        time_tolerance_minutes: tolerance,
+    };
+    match store::import_adif(&state.db, &body, options).await {
         Ok(report) => Ok(Json(report)),
         Err(ImportError::Parse(message)) => Err(ApiError::BadRequest(format!(
             "not a valid ADIF file: {message}"
@@ -270,6 +311,37 @@ async fn export_adif(State(state): State<AppState>) -> Result<Response, ApiError
         .into_response())
 }
 
+/// Whether a browser `Origin` may use the API.
+///
+/// The server binds to localhost, but any web page the user visits could still make their
+/// browser call it. Only the Shack Suite desktop clients (Tauri's webview origins) and the
+/// development server of the client UI are allowed. Requests with no `Origin` header (curl,
+/// native clients) are unaffected. Phase 2 will replace this with real authentication.
+fn origin_allowed(origin: &str) -> bool {
+    matches!(
+        origin,
+        "tauri://localhost"
+            | "http://tauri.localhost"
+            | "https://tauri.localhost"
+            | "http://localhost:1420"
+            | "http://127.0.0.1:1420"
+    )
+}
+
+/// Rejects browser requests from origins that aren't allowed, before any handler runs. This
+/// matters for "simple" cross-site POSTs, which browsers send without a CORS preflight.
+async fn check_origin(request: Request, next: Next) -> Response {
+    let allowed = request
+        .headers()
+        .get(header::ORIGIN)
+        .is_none_or(|v| v.to_str().is_ok_and(origin_allowed));
+    if allowed {
+        next.run(request).await
+    } else {
+        ApiError::Forbidden("this origin is not allowed to use the API".into()).into_response()
+    }
+}
+
 /// Builds the server's router.
 pub fn app(state: AppState) -> Router {
     let api = Router::new()
@@ -283,5 +355,20 @@ pub fn app(state: AppState) -> Router {
             axum::routing::post(import_adif).layer(DefaultBodyLimit::max(MAX_IMPORT_BYTES)),
         )
         .route("/adif/export", get(export_adif));
-    Router::new().nest(API_PREFIX, api).with_state(state)
+    let cors = CorsLayer::new()
+        .allow_origin(AllowOrigin::predicate(|origin: &HeaderValue, _| {
+            origin.to_str().is_ok_and(origin_allowed)
+        }))
+        .allow_methods([
+            axum::http::Method::GET,
+            axum::http::Method::POST,
+            axum::http::Method::PUT,
+        ])
+        .allow_headers([header::CONTENT_TYPE])
+        .expose_headers([header::CONTENT_DISPOSITION]);
+    Router::new()
+        .nest(API_PREFIX, api)
+        .with_state(state)
+        .layer(middleware::from_fn(check_origin))
+        .layer(cors)
 }

@@ -5,9 +5,14 @@
 //! with a warning); a record that lacks what a QSO needs is reported as invalid.
 //!
 //! Notes on interpretation:
-//! - Field lengths are counted in bytes. Data that isn't valid UTF-8 is read as Latin-1.
+//! - Field lengths are read as bytes, but if that doesn't land on the next tag they are
+//!   tried as characters (QRZ and others count characters). Data that isn't valid UTF-8 is
+//!   read as Windows-1252.
+//! - Import is lossless: any field the program doesn't use yet (and any value that fails
+//!   validation) is kept exactly as written in `extra_fields` and written back on export.
+//!   Only file-level header fields (`ADIF_VER`, `PROGRAMID` and the like) are dropped.
 //! - `CONTEST_ID` is not mapped: contests link to a `contests` row, which an ADIF file
-//!   cannot identify. `QSO_DATE_OFF` and the `*_INTL` fields are ignored.
+//!   cannot identify, so it is kept in `extra_fields` like any other.
 //! - Shack Suite's own values travel in `APP_SHACKSUITE_*` fields so an export re-imports
 //!   without losing them.
 
@@ -94,12 +99,23 @@ const FIELDS: &[(&str, &str, Kind)] = &[
     ("EQSL_QSL_RCVD", "eqsl_qsl_rcvd", Text),
     ("EQSL_QSLSDATE", "eqsl_sent_date", Date),
     ("EQSL_QSLRDATE", "eqsl_rcvd_date", Date),
+    ("COMMENT", "comment", Text),
+    ("NOTES", "notes", Text),
+    ("QSO_DATE_OFF", "qso_date_off", Date),
     ("APP_SHACKSUITE_SOURCE", "source", Text),
     ("APP_SHACKSUITE_CLIENT", "created_by_client", Text),
 ];
 
-/// The `QsoData` fields that have no ADIF mapping.
-pub const UNMAPPED_FIELDS: &[&str] = &["contest_id"];
+/// The `QsoData` fields that have no ADIF mapping (`extra_fields` is handled separately).
+pub const UNMAPPED_FIELDS: &[&str] = &["contest_id", "extra_fields"];
+
+/// Fields that describe the file rather than a QSO. They are dropped on import.
+fn is_header_field(name: &str) -> bool {
+    matches!(
+        name,
+        "ADIF_VER" | "PROGRAMID" | "PROGRAMVERSION" | "CREATED_TIMESTAMP" | "EOF"
+    ) || (name.starts_with("USERDEF") && name[7..].chars().all(|c| c.is_ascii_digit()))
+}
 
 /// One ADIF record: upper-case field names to values.
 pub type AdifRecord = HashMap<String, String>;
@@ -113,8 +129,66 @@ pub struct ParsedAdif {
     pub incomplete_final_record: bool,
 }
 
+/// Windows-1252 characters for the bytes 0x80 to 0x9F (the rest of Latin-1 matches Unicode).
+const CP1252_HIGH: [char; 32] = [
+    '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}',
+    '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
+];
+
+/// Decodes field data as UTF-8, or as Windows-1252 if it isn't valid UTF-8 (files from older
+/// Windows programs; the files seen in practice mix both).
 fn decode(bytes: &[u8]) -> String {
-    String::from_utf8(bytes.to_vec()).unwrap_or_else(|_| bytes.iter().map(|&b| b as char).collect())
+    String::from_utf8(bytes.to_vec()).unwrap_or_else(|_| {
+        bytes
+            .iter()
+            .map(|&b| match b {
+                0x80..=0x9F => CP1252_HIGH[usize::from(b - 0x80)],
+                _ => char::from(b),
+            })
+            .collect()
+    })
+}
+
+/// True if what follows `end` is the next tag (or the end of the file), which is how a
+/// correctly measured field is followed.
+fn field_ends_cleanly(data: &[u8], end: usize) -> bool {
+    data.get(end..).is_some_and(|rest| {
+        rest.iter()
+            .find(|b| !b.is_ascii_whitespace())
+            .is_none_or(|&b| b == b'<')
+    })
+}
+
+/// The offset after `chars` UTF-8 characters starting at `start`, if the data allows.
+fn utf8_chars_end(data: &[u8], start: usize, chars: usize) -> Option<usize> {
+    let mut pos = start;
+    for _ in 0..chars {
+        let width = match *data.get(pos)? {
+            0x00..=0x7F => 1,
+            0xC0..=0xDF => 2,
+            0xE0..=0xEF => 3,
+            0xF0..=0xF7 => 4,
+            _ => return None,
+        };
+        pos += width;
+    }
+    (pos <= data.len()).then_some(pos)
+}
+
+/// Finds where a field's data ends. The ADIF length counts bytes, but many programs (QRZ
+/// among them) count characters, which differ for accented or non-Latin text. Bytes are
+/// tried first; if that doesn't land on the next tag, characters are tried.
+fn field_end(data: &[u8], start: usize, len: usize) -> Option<usize> {
+    let by_bytes = start.saturating_add(len);
+    if by_bytes <= data.len() && field_ends_cleanly(data, by_bytes) {
+        return Some(by_bytes);
+    }
+    if let Some(by_chars) =
+        utf8_chars_end(data, start, len).filter(|&e| field_ends_cleanly(data, e))
+    {
+        return Some(by_chars);
+    }
+    (by_bytes <= data.len()).then_some(by_bytes)
 }
 
 /// Splits an ADIF file into records. The header (everything up to `<EOH>`) is discarded.
@@ -147,12 +221,12 @@ pub fn parse(data: &[u8]) -> Result<ParsedAdif, String> {
                     .next()
                     .and_then(|l| l.trim().parse().ok())
                     .ok_or_else(|| format!("field '{name}' at byte {start} has no valid length"))?;
-                let Some(value) = data.get(pos..pos.saturating_add(len)) else {
+                let Some(value_end) = field_end(data, pos, len) else {
                     incomplete = true;
                     break;
                 };
-                current.insert(name, decode(value));
-                pos += len;
+                current.insert(name, decode(&data[pos..value_end]));
+                pos = value_end;
             }
         }
     }
@@ -174,8 +248,8 @@ pub struct ImportedQso {
     pub updated_at: Option<String>,
     /// Problems that did not stop the record being imported.
     pub warnings: Vec<String>,
-    /// Names of fields in the record that were not understood.
-    pub ignored_fields: Vec<String>,
+    /// Names of fields the program doesn't use yet, kept as-is in `extra_fields`.
+    pub preserved_fields: Vec<String>,
 }
 
 fn convert(kind: Kind, raw: &str) -> Result<Value, String> {
@@ -223,7 +297,9 @@ fn convert(kind: Kind, raw: &str) -> Result<Value, String> {
 pub fn record_to_qso(record: &AdifRecord) -> Result<ImportedQso, Vec<String>> {
     let mut map = Map::new();
     let mut warnings = Vec::new();
-    let mut ignored_fields = Vec::new();
+    let mut preserved_fields = Vec::new();
+    let mut extra: BTreeMap<String, String> = BTreeMap::new();
+    let mut mapped: Vec<(&str, &str, String)> = Vec::new();
     let mut created_at = None;
     let mut updated_at = None;
 
@@ -242,16 +318,27 @@ pub fn record_to_qso(record: &AdifRecord) -> Result<ImportedQso, Vec<String>> {
             }
             continue;
         }
-        let Some((_, column, kind)) = FIELDS.iter().find(|(adif, _, _)| adif == name) else {
-            ignored_fields.push(name.clone());
+        if is_header_field(name) {
+            continue;
+        }
+        let Some((adif, column, kind)) = FIELDS.iter().find(|(adif, _, _)| adif == name) else {
+            preserved_fields.push(name.clone());
+            extra.insert(name.clone(), raw.to_owned());
             continue;
         };
         match convert(*kind, raw) {
             Ok(value) => {
                 map.insert((*column).to_owned(), value);
             }
-            Err(msg) => warnings.push(format!("{name}: {msg}; field ignored")),
+            Err(msg) => warnings.push(format!("{name}: {msg}; kept as written")),
         }
+        mapped.push((adif, column, raw.to_owned()));
+    }
+    if !extra.is_empty() {
+        map.insert(
+            "extra_fields".to_owned(),
+            serde_json::to_value(&extra).unwrap_or(Value::Null),
+        );
     }
 
     let mut data: QsoData =
@@ -265,12 +352,24 @@ pub fn record_to_qso(record: &AdifRecord) -> Result<ImportedQso, Vec<String>> {
         errors
     })?);
 
+    // Keep the original text of any mapped field that didn't survive conversion or
+    // validation, so nothing in the file is lost.
+    if let Ok(Value::Object(stored)) = serde_json::to_value(&data) {
+        for (adif, column, raw) in mapped {
+            if stored.get(column).is_none_or(Value::is_null) {
+                data.extra_fields
+                    .get_or_insert_with(BTreeMap::new)
+                    .insert(adif.to_owned(), raw);
+            }
+        }
+    }
+
     Ok(ImportedQso {
         data,
         created_at,
         updated_at,
         warnings,
-        ignored_fields,
+        preserved_fields,
     })
 }
 
@@ -311,6 +410,14 @@ pub fn write_record(qso: &Qso) -> String {
         out.push_str(&field(adif, &text));
         out.push('\n');
     }
+    if let Some(Value::Object(extra)) = map.get("extra_fields") {
+        for (name, value) in extra {
+            if let Value::String(text) = value {
+                out.push_str(&field(name, text));
+                out.push('\n');
+            }
+        }
+    }
     out.push_str(&field(CREATED_AT_FIELD, &qso.created_at));
     out.push('\n');
     out.push_str(&field(UPDATED_AT_FIELD, &qso.updated_at));
@@ -324,16 +431,25 @@ pub const MAX_REPORT_MESSAGES: usize = 200;
 /// Summary of an ADIF import.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct ImportReport {
+    /// True if this was a preview: nothing was changed.
+    pub dry_run: bool,
     /// Complete records found in the file.
     pub total_records: u64,
     /// Records added to the log.
     pub imported: u64,
-    /// Records skipped because the log already holds the same QSO.
+    /// Records that matched a QSO in the log and changed it (merge and overwrite modes).
+    pub updated: u64,
+    /// Records that matched a QSO in the log and had nothing new to add.
+    pub unchanged: u64,
+    /// Records that matched a QSO in the log and were left alone (skip mode).
     pub skipped_duplicates: u64,
     /// Records skipped because they lack required data or are unusable.
     pub invalid: u64,
-    /// Fields that weren't understood, with how many records had each.
-    pub ignored_fields: BTreeMap<String, u64>,
+    /// For updated QSOs, how many had each field filled in or changed.
+    pub field_updates: BTreeMap<String, u64>,
+    /// Fields the program doesn't use yet, with how many records had each. They are kept
+    /// exactly as written and included again when the log is exported.
+    pub preserved_fields: BTreeMap<String, u64>,
     /// Details of warnings and invalid records, capped at 200.
     pub messages: Vec<String>,
     /// True if more messages were produced than are listed.
@@ -379,11 +495,25 @@ mod tests {
     }
 
     #[test]
-    fn invalid_utf8_is_read_as_latin1() {
+    fn invalid_utf8_is_read_as_windows_1252() {
         let mut data = b"<NAME:1>".to_vec();
         data.push(0xE9);
+        data.extend_from_slice(b"<QTH:3>It");
+        data.push(0x92);
         data.extend_from_slice(b"<EOR>");
-        assert_eq!(parse(&data).unwrap().records[0]["NAME"], "é");
+        let record = &parse(&data).unwrap().records[0];
+        assert_eq!(record["NAME"], "é");
+        assert_eq!(record["QTH"], "It’");
+    }
+
+    #[test]
+    fn lengths_counted_in_characters_are_detected() {
+        // "Éric!" is 5 characters but 6 bytes; 田中 is 2 characters but 6 bytes.
+        let adif = "<NAME:5>Éric!<QTH:2>田中<CALL:5>G4ABC<EOR>";
+        let record = &parse(adif.as_bytes()).unwrap().records[0];
+        assert_eq!(record["NAME"], "Éric!");
+        assert_eq!(record["QTH"], "田中");
+        assert_eq!(record["CALL"], "G4ABC");
     }
 
     #[test]
@@ -447,9 +577,41 @@ mod tests {
             record.insert(k.to_owned(), v.to_owned());
         }
         let imported = record_to_qso(&record).unwrap();
-        assert_eq!(imported.ignored_fields, vec!["MY_UNKNOWN"]);
+        assert_eq!(imported.preserved_fields, vec!["MY_UNKNOWN"]);
         assert_eq!(imported.warnings.len(), 2);
         assert_eq!(imported.data.grid, None);
+        // Nothing is lost: the unusable values are kept as written.
+        let extra = imported.data.extra_fields.unwrap();
+        assert_eq!(extra["MY_UNKNOWN"], "x");
+        assert_eq!(extra["GRIDSQUARE"], "nonsense");
+        assert_eq!(extra["TX_PWR"], "lots");
+    }
+
+    #[test]
+    fn header_fields_are_dropped_and_other_fields_preserved_through_a_round_trip() {
+        let adif = "<CALL:5>G4ABC<QSO_DATE:8>20260131<TIME_ON:4>1234<BAND:3>20m<MODE:3>FT8\
+            <PROGRAMID:4>Test<ADIF_VER:5>3.1.4<CONT:2>OC<QSO_DATE_OFF:8>20260201\
+            <COMMENT:12>line1\r\nline2<CQZ:2>14<APP_LOTW_RXQSL:1>Y<EOR>";
+        let parsed = parse(adif.as_bytes()).unwrap();
+        let imported = record_to_qso(&parsed.records[0]).unwrap();
+        assert!(imported.warnings.is_empty(), "{:?}", imported.warnings);
+        assert_eq!(imported.data.continent.as_deref(), Some("OC"));
+        assert_eq!(imported.data.qso_date_off.as_deref(), Some("2026-02-01"));
+        assert_eq!(imported.data.comment.as_deref(), Some("line1\r\nline2"));
+        assert_eq!(imported.preserved_fields, vec!["APP_LOTW_RXQSL", "CQZ"]);
+
+        let qso = Qso {
+            id: 1,
+            data: imported.data,
+            created_at: "2026-01-31T12:40:00.123Z".into(),
+            updated_at: "2026-01-31T12:41:00.456Z".into(),
+        };
+        let text = write_record(&qso);
+        assert!(text.contains("<CQZ:2>14"));
+        assert!(text.contains("<APP_LOTW_RXQSL:1>Y"));
+        assert!(!text.contains("PROGRAMID"));
+        let again = record_to_qso(&parse(text.as_bytes()).unwrap().records[0]).unwrap();
+        assert_eq!(again.data, qso.data);
     }
 
     #[test]
@@ -493,7 +655,7 @@ mod tests {
         assert_eq!(back.data, data);
         assert_eq!(back.created_at.as_deref(), Some("2026-01-31T12:40:00.123Z"));
         assert_eq!(back.updated_at.as_deref(), Some("2026-01-31T12:41:00.456Z"));
-        assert!(back.ignored_fields.is_empty());
+        assert!(back.preserved_fields.is_empty());
         assert!(text.contains("<QSO_DATE:8>20260131"));
         assert!(text.contains("<TIME_ON:6>123456"));
     }

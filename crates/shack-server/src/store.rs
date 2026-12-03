@@ -3,9 +3,12 @@
 //! Queries are runtime-checked, so building needs no database. The `qsos` table columns and
 //! the fields of [`QsoData`] share names; a test in `tests/schema.rs` keeps them in step.
 
+use std::collections::HashSet;
+
 use futures_util::TryStreamExt;
 use serde_json::{Map, Value};
 use shackcore::adif::{self, ImportReport};
+use shackcore::merge::{ImportMode, merge};
 use shackcore::qso::{Qso, QsoData};
 use shackcore::station::{StationSettings, StationSettingsInput};
 use sqlx::sqlite::SqliteRow;
@@ -134,7 +137,15 @@ fn row_to_qso(row: &SqliteRow) -> Result<Qso, sqlx::Error> {
             match raw.type_info().name() {
                 "INTEGER" => Value::from(row.try_get::<i64, _>(name.as_str())?),
                 "REAL" => Value::from(row.try_get::<f64, _>(name.as_str())?),
-                _ => Value::from(row.try_get::<String, _>(name.as_str())?),
+                _ => {
+                    let text = row.try_get::<String, _>(name.as_str())?;
+                    if name == "extra_fields" {
+                        // Stored as JSON text.
+                        serde_json::from_str(&text).map_err(|e| decode_error(e.to_string()))?
+                    } else {
+                        Value::from(text)
+                    }
+                }
             }
         };
         map.insert(name, value);
@@ -179,21 +190,108 @@ pub async fn list_qsos(
     Ok((total, items))
 }
 
-/// True if the log already holds this QSO: same callsign, date, start time, band and mode.
-async fn qso_exists(conn: &mut SqliteConnection, data: &QsoData) -> Result<bool, sqlx::Error> {
-    let found: Option<i64> = sqlx::query_scalar(
-        "SELECT 1 FROM qsos \
-         WHERE callsign = ? AND qso_date = ? AND time_on = ? AND mode = ? AND band IS ? \
-         LIMIT 1",
+/// How an import treats QSOs that are already in the log.
+#[derive(Debug, Clone, Copy)]
+pub struct ImportOptions {
+    /// What to do with a matching QSO.
+    pub mode: ImportMode,
+    /// Report what would happen without changing anything.
+    pub dry_run: bool,
+    /// How far apart (minutes) the start times of two QSOs may be and still be the same QSO.
+    pub time_tolerance_minutes: i64,
+}
+
+impl Default for ImportOptions {
+    fn default() -> Self {
+        Self {
+            mode: ImportMode::default(),
+            dry_run: false,
+            time_tolerance_minutes: 5,
+        }
+    }
+}
+
+/// Finds the QSO already in the log that an incoming one describes: same callsign and mode,
+/// the same band when both have one, and a start time within `tolerance_minutes`. Only QSOs
+/// that were in the log before the import started (`id <= last_id`) can match, and each can be
+/// claimed by one incoming record only, so two QSOs a minute apart in one file stay two QSOs.
+/// Of the candidates, the closest in time wins.
+async fn find_match(
+    conn: &mut SqliteConnection,
+    data: &QsoData,
+    tolerance_minutes: i64,
+    last_id: i64,
+    claimed: &HashSet<i64>,
+) -> Result<Option<Qso>, sqlx::Error> {
+    let rows = sqlx::query(
+        "SELECT * FROM qsos \
+         WHERE callsign = ?1 AND mode = ?2 \
+           AND (band IS NULL OR ?3 IS NULL OR band = ?3) \
+           AND id <= ?7 \
+           AND ABS(CAST(strftime('%s', qso_date || ' ' || time_on) AS INTEGER) \
+                 - CAST(strftime('%s', ?4 || ' ' || ?5) AS INTEGER)) <= ?6 \
+         ORDER BY ABS(CAST(strftime('%s', qso_date || ' ' || time_on) AS INTEGER) \
+                    - CAST(strftime('%s', ?4 || ' ' || ?5) AS INTEGER)), id \
+         LIMIT 50",
     )
     .bind(&data.callsign)
-    .bind(&data.qso_date)
-    .bind(&data.time_on)
     .bind(&data.mode)
     .bind(&data.band)
-    .fetch_optional(&mut *conn)
+    .bind(&data.qso_date)
+    .bind(&data.time_on)
+    .bind(tolerance_minutes * 60)
+    .bind(last_id)
+    .fetch_all(&mut *conn)
     .await?;
-    Ok(found.is_some())
+    for row in rows {
+        let qso = row_to_qso(&row)?;
+        if !claimed.contains(&qso.id) {
+            return Ok(Some(qso));
+        }
+    }
+    Ok(None)
+}
+
+/// Writes the named fields of `data` to an existing QSO.
+async fn update_qso_fields(
+    conn: &mut SqliteConnection,
+    id: i64,
+    data: &QsoData,
+    fields: &[String],
+) -> Result<(), sqlx::Error> {
+    let Value::Object(map) = serde_json::to_value(data).map_err(|e| decode_error(e.to_string()))?
+    else {
+        return Err(decode_error("QSO did not serialise to an object"));
+    };
+    let mut builder = sqlx::QueryBuilder::new("UPDATE qsos SET ");
+    let mut set = builder.separated(", ");
+    for name in fields {
+        match map.get(name) {
+            None | Some(Value::Null) => {
+                set.push(format!("{name} = NULL"));
+            }
+            Some(Value::String(s)) => {
+                set.push(format!("{name} = "))
+                    .push_bind_unseparated(s.clone());
+            }
+            Some(Value::Number(n)) => match n.as_i64() {
+                Some(i) => {
+                    set.push(format!("{name} = ")).push_bind_unseparated(i);
+                }
+                None => {
+                    set.push(format!("{name} = "))
+                        .push_bind_unseparated(n.as_f64());
+                }
+            },
+            Some(other) => {
+                set.push(format!("{name} = "))
+                    .push_bind_unseparated(other.to_string());
+            }
+        }
+    }
+    builder.push(" WHERE id = ").push_bind(id);
+    builder.build().execute(&mut *conn).await?;
+    Ok(())
 }
 
 /// Why an ADIF import failed as a whole.
@@ -213,15 +311,25 @@ impl From<sqlx::Error> for ImportError {
 
 /// Imports an ADIF file in a single transaction: all of it, or nothing if the database fails.
 /// Individual unusable records are skipped and reported rather than failing the import.
-pub async fn import_adif(pool: &SqlitePool, bytes: &[u8]) -> Result<ImportReport, ImportError> {
+/// With `dry_run` the transaction is rolled back, so the report shows what would happen.
+pub async fn import_adif(
+    pool: &SqlitePool,
+    bytes: &[u8],
+    options: ImportOptions,
+) -> Result<ImportReport, ImportError> {
     let parsed = adif::parse(bytes).map_err(ImportError::Parse)?;
     let mut report = ImportReport {
+        dry_run: options.dry_run,
         total_records: parsed.records.len() as u64,
         incomplete_final_record: parsed.incomplete_final_record,
         ..ImportReport::default()
     };
 
     let mut tx = pool.begin().await?;
+    let last_id: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(id), 0) FROM qsos")
+        .fetch_one(&mut *tx)
+        .await?;
+    let mut claimed: HashSet<i64> = HashSet::new();
     for (index, record) in parsed.records.iter().enumerate() {
         let n = index + 1;
         let imported = match adif::record_to_qso(record) {
@@ -235,23 +343,51 @@ pub async fn import_adif(pool: &SqlitePool, bytes: &[u8]) -> Result<ImportReport
         for warning in &imported.warnings {
             report.note(format!("record {n}: {warning}"));
         }
-        for name in &imported.ignored_fields {
-            *report.ignored_fields.entry(name.clone()).or_insert(0) += 1;
+        for name in &imported.preserved_fields {
+            *report.preserved_fields.entry(name.clone()).or_insert(0) += 1;
         }
-        if qso_exists(&mut tx, &imported.data).await? {
+
+        let existing = find_match(
+            &mut tx,
+            &imported.data,
+            options.time_tolerance_minutes,
+            last_id,
+            &claimed,
+        )
+        .await?;
+        let Some(existing) = existing else {
+            insert_qso(
+                &mut tx,
+                &imported.data,
+                imported.created_at.as_deref(),
+                imported.updated_at.as_deref(),
+            )
+            .await?;
+            report.imported += 1;
+            continue;
+        };
+
+        claimed.insert(existing.id);
+        if options.mode == ImportMode::Skip {
             report.skipped_duplicates += 1;
             continue;
         }
-        insert_qso(
-            &mut tx,
-            &imported.data,
-            imported.created_at.as_deref(),
-            imported.updated_at.as_deref(),
-        )
-        .await?;
-        report.imported += 1;
+        let result = merge(&existing.data, &imported.data, options.mode);
+        if result.changed.is_empty() {
+            report.unchanged += 1;
+            continue;
+        }
+        update_qso_fields(&mut tx, existing.id, &result.merged, &result.changed).await?;
+        report.updated += 1;
+        for field in result.changed {
+            *report.field_updates.entry(field).or_insert(0) += 1;
+        }
     }
-    tx.commit().await?;
+    if options.dry_run {
+        tx.rollback().await?;
+    } else {
+        tx.commit().await?;
+    }
     Ok(report)
 }
 

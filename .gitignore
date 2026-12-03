@@ -5,6 +5,9 @@ target/
 node_modules/
 dist/
 
+# Tauri generated schemas
+clients/logbook/src-tauri/gen/
+
 # Local data and secrets
 *.db
 *.sqlite

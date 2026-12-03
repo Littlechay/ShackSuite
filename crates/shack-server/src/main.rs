@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use shack_server::{AppState, db};
 use shackcore::DEFAULT_SERVER_PORT;
+use utoipa::OpenApi;
 
 /// Reads the listening port from `SHACK_SERVER_PORT`, falling back to the default.
 fn configured_port() -> Result<u16, String> {
@@ -37,6 +38,16 @@ fn configured_db_path() -> Result<PathBuf, Box<dyn Error>> {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
+    // `--print-openapi` writes the API description to stdout and exits, so the client's
+    // TypeScript types can be generated without a running server or database.
+    if std::env::args().any(|a| a == "--print-openapi") {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&shack_server::ApiDoc::openapi())?
+        );
+        return Ok(());
+    }
+
     let port = configured_port()?;
     let db_path = configured_db_path()?;
 
