@@ -1,0 +1,68 @@
+//! Shared types and logic for Shack Suite.
+//!
+//! `shackcore` is used by the Shack Server and by the native (Rust) side of each client.
+//! The server's OpenAPI description is generated from the types defined here, which keeps
+//! the generated TypeScript client in step with the server (see the project specification,
+//! Section 3.3).
+
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+/// URL prefix under which the versioned API is served.
+pub const API_PREFIX: &str = "/api/v1";
+
+/// Version of the API served under [`API_PREFIX`].
+pub const API_VERSION: &str = "v1";
+
+/// Default TCP port the Shack Server listens on (localhost only in Phase 1).
+///
+/// This is a placeholder until a port is formally chosen.
+pub const DEFAULT_SERVER_PORT: u16 = 8731;
+
+/// Response body of the server health endpoint.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct HealthResponse {
+    /// Always `"ok"` when the server is up.
+    pub status: String,
+    /// Version of the running server binary.
+    pub server_version: String,
+    /// API version the server speaks.
+    pub api_version: String,
+}
+
+impl HealthResponse {
+    /// Builds the response for a healthy server running the given version.
+    pub fn ok(server_version: impl Into<String>) -> Self {
+        Self {
+            status: "ok".to_owned(),
+            server_version: server_version.into(),
+            api_version: API_VERSION.to_owned(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn health_response_reports_ok_and_api_version() {
+        let health = HealthResponse::ok("1.2.3");
+        assert_eq!(health.status, "ok");
+        assert_eq!(health.server_version, "1.2.3");
+        assert_eq!(health.api_version, API_VERSION);
+    }
+
+    #[test]
+    fn health_response_round_trips_through_json() {
+        let health = HealthResponse::ok("1.2.3");
+        let json = serde_json::to_string(&health).unwrap();
+        let parsed: HealthResponse = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, health);
+    }
+
+    #[test]
+    fn api_prefix_matches_api_version() {
+        assert_eq!(API_PREFIX, format!("/api/{API_VERSION}"));
+    }
+}

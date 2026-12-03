@@ -1,0 +1,4 @@
+* text=auto
+
+# sqlx checksums migration files, so they must keep LF line endings on every platform
+*.sql text eol=lf
