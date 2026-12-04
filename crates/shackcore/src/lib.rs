@@ -9,10 +9,20 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 pub mod adif;
+pub mod awards;
+pub mod cluster;
+pub mod dxcc;
+pub mod geo;
 pub mod merge;
+pub mod pskreporter;
+pub mod qrz;
 pub mod qso;
+pub mod rig;
+pub mod spot;
 pub mod station;
+pub mod telnet;
 pub mod validate;
+pub mod wsjtx;
 
 /// URL prefix under which the versioned API is served.
 pub const API_PREFIX: &str = "/api/v1";

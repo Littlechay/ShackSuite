@@ -1,10 +1,10 @@
 /** Modes offered in the entry form (ADIF mode names). */
 export const COMMON_MODES: readonly string[] = [
-  "SSB", "CW", "FM", "AM", "RTTY", "FT8", "FT4", "JT65", "JT9", "MSK144", "Q65", "MFSK", "PSK",
+  "SSB", "CW", "FM", "AM", "RTTY", "FT8", "FT4", "FT2", "JT65", "JT9", "MSK144", "Q65", "MFSK", "PSK",
   "DIGITALVOICE", "SSTV",
 ];
 
-const DIGITAL_REPORT_MODES = new Set(["FT8", "FT4", "JT65", "JT9", "MSK144", "Q65"]);
+const DIGITAL_REPORT_MODES = new Set(["FT8", "FT4", "FT2", "JT65", "JT9", "MSK144", "Q65"]);
 
 /** The usual signal report to start from for a mode. */
 export function defaultRst(mode: string): string {

@@ -2,6 +2,8 @@ use std::error::Error;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 
+use shack_server::qrz::QrzUrls;
+use shack_server::secrets::MachineKey;
 use shack_server::{AppState, db};
 use shackcore::DEFAULT_SERVER_PORT;
 use utoipa::OpenApi;
@@ -63,12 +65,25 @@ async fn main() -> Result<(), Box<dyn Error>> {
         db_path.display()
     );
 
+    // Stored passwords and API keys are sealed with a key kept next to the database.
+    let key_path = db_path.with_file_name("machine.key");
+    let key = MachineKey::load_or_create(&key_path)?;
+
     // Phase 1: bind to localhost only. Network exposure belongs to Phase 2
     // (see the project specification, Section 7).
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let listener = tokio::net::TcpListener::bind(addr).await?;
     println!("Shack Server listening on http://{addr}");
 
-    axum::serve(listener, shack_server::app(AppState { db: pool })).await?;
+    // QRZ's addresses can be overridden, to test against a stand-in without an account.
+    let mut qrz_urls = QrzUrls::default();
+    if let Ok(url) = std::env::var("SHACK_QRZ_XML_URL") {
+        qrz_urls.xml = url;
+    }
+    if let Ok(url) = std::env::var("SHACK_QRZ_LOGBOOK_URL") {
+        qrz_urls.logbook = url;
+    }
+    let state = AppState::with(pool, key, qrz_urls);
+    axum::serve(listener, shack_server::app(state)).await?;
     Ok(())
 }

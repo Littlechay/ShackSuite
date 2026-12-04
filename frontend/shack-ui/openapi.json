@@ -100,6 +100,335 @@
         }
       }
     },
+    "/api/v1/awards/settings": {
+      "get": {
+        "tags": [],
+        "summary": "Which awards spots and decodes are checked against, and which confirmations count.",
+        "operationId": "get_award_settings",
+        "responses": {
+          "200": {
+            "description": "Award settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwardSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "summary": "Saves the award settings. Spots read afterwards, and decodes from then on, use them.",
+        "operationId": "put_award_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AwardSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwardSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cluster/command": {
+      "post": {
+        "tags": [],
+        "summary": "Sends a command (such as `sh/dx 10`) to the node. Its reply arrives on the event stream.",
+        "operationId": "cluster_command",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClusterCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Sent"
+          },
+          "400": {
+            "description": "Invalid command",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cluster/connect": {
+      "post": {
+        "tags": [],
+        "summary": "Connects to the configured cluster node (switching if already connected). Returns at once;\nfollow progress with the status or the event stream.",
+        "operationId": "cluster_connect",
+        "responses": {
+          "200": {
+            "description": "Connecting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No node or callsign configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cluster/disconnect": {
+      "post": {
+        "tags": [],
+        "summary": "Disconnects from the cluster node and stops any reconnection attempts.",
+        "operationId": "cluster_disconnect",
+        "responses": {
+          "200": {
+            "description": "Disconnecting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cluster/settings": {
+      "get": {
+        "tags": [],
+        "summary": "Returns the cluster connection settings.",
+        "operationId": "get_cluster_settings",
+        "responses": {
+          "200": {
+            "description": "The settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "summary": "Replaces the cluster connection settings. They apply the next time a connection is made.",
+        "operationId": "put_cluster_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClusterSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The stored settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cluster/status": {
+      "get": {
+        "tags": [],
+        "summary": "Reports the state of the cluster connection.",
+        "operationId": "get_cluster_status",
+        "responses": {
+          "200": {
+            "description": "The connection state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dxcc": {
+      "get": {
+        "tags": [],
+        "summary": "Whether DXCC data (a Country Files `cty.dat`) has been loaded.",
+        "operationId": "get_dxcc_status",
+        "responses": {
+          "200": {
+            "description": "DXCC data status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DxccStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dxcc/cty": {
+      "put": {
+        "tags": [],
+        "summary": "Loads (or replaces) the DXCC data from the text of a Country Files `cty.dat`. With it, spots\ncarry their country and an ATNO status. Big CTY is available from country-files.com.",
+        "operationId": "put_dxcc_cty",
+        "requestBody": {
+          "description": "The contents of cty.dat",
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DxccStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a cty.dat file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dxcc/lookup": {
+      "get": {
+        "tags": [],
+        "summary": "Finds the DXCC entity of a callsign.",
+        "operationId": "lookup_dxcc",
+        "parameters": [
+          {
+            "name": "call",
+            "in": "query",
+            "description": "The callsign to look up.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entity"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No DXCC data loaded, or the callsign matches no entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events": {
+      "get": {
+        "tags": [],
+        "summary": "A stream of live events as server-sent events: `cluster_status` (sent first, then on every\nchange), `spot` (a new spot), `cluster_line` (a raw line from the node), `wsjtx_status`,\n`wsjtx_decode`, `wsjtx_clear`, `qso_logged` (WSJT-X logged a QSO), `qso_updated` (the\nserver changed a QSO), `psk_status` and `psk_report` (PSK Reporter), and `rig_state`.",
+        "operationId": "events",
+        "responses": {
+          "200": {
+            "description": "An event stream",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/health": {
       "get": {
         "tags": [],
@@ -112,6 +441,374 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/log/stations": {
+      "get": {
+        "tags": [],
+        "summary": "The stations in the log, one per callsign, most recently worked first, each with where it\nis (from its locator, or else the middle of its DXCC entity once `cty.dat` is loaded).\nMeant for plotting the log on a map.",
+        "operationId": "list_logged_stations",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Most stations returned, 1 to 20000 (default 5000).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "band",
+            "in": "query",
+            "description": "Only QSOs on these bands, comma-separated, for instance `20m,40m`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "description": "Only QSOs in these modes, comma-separated, for instance `FT8,CW`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stations in the log",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoggedStationList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lookup/{call}": {
+      "get": {
+        "tags": [],
+        "summary": "Looks a callsign up on QRZ.com. Answers are saved for 30 days; when QRZ can't be reached an\nolder saved answer is returned with `stale` set.",
+        "operationId": "lookup_callsign",
+        "parameters": [
+          {
+            "name": "call",
+            "in": "path",
+            "description": "Callsign",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "description": "Ask QRZ even if a recent answer is saved.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What QRZ knows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallsignInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a callsign",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "QRZ has no record of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Lookups aren't set up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "QRZ refused or couldn't be reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pskreporter/reports": {
+      "get": {
+        "tags": [],
+        "summary": "Reports of this station from PSK Reporter, newest first. Each receiver carries its\nposition and, with DXCC data loaded, its country.",
+        "operationId": "list_psk_reports",
+        "parameters": [
+          {
+            "name": "max_age_minutes",
+            "in": "query",
+            "description": "Only reports from the last this many minutes, 1 to 120 (default 30).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reports",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PskReport"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pskreporter/settings": {
+      "get": {
+        "tags": [],
+        "summary": "Whether the server follows PSK Reporter's live feed of reports of this station.",
+        "operationId": "get_pskreporter_settings",
+        "responses": {
+          "200": {
+            "description": "PSK Reporter settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PskReporterSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "summary": "Switches PSK Reporter on or off. Takes effect at once.",
+        "operationId": "put_pskreporter_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PskReporterSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PskReporterSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pskreporter/status": {
+      "get": {
+        "tags": [],
+        "summary": "The link to PSK Reporter's live feed, how many reports are held, and the credit to show.",
+        "operationId": "get_pskreporter_status",
+        "responses": {
+          "200": {
+            "description": "Link status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PskReporterStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/qrz/settings": {
+      "get": {
+        "tags": [],
+        "summary": "The QRZ.com settings. The password and API key are never returned, only whether they are\nstored.",
+        "operationId": "get_qrz_settings",
+        "responses": {
+          "200": {
+            "description": "QRZ settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrzSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "summary": "Replaces the QRZ.com settings. A password or API key left out is kept; an empty one is\nremoved. Secrets are stored encrypted with a key kept on this computer.",
+        "operationId": "put_qrz_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QrzSettingsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrzSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/qrz/sync": {
+      "get": {
+        "tags": [],
+        "summary": "How upload to the QRZ logbook stands: last run, QSOs waiting, and QSOs QRZ refused.",
+        "operationId": "get_qrz_sync",
+        "responses": {
+          "200": {
+            "description": "Upload status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrzSyncStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "summary": "Uploads waiting QSOs to the QRZ logbook now (up to 200 at a time), instead of waiting for\nthe next background run.",
+        "operationId": "run_qrz_sync",
+        "responses": {
+          "200": {
+            "description": "What the run did",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrzSyncReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/qrz/sync/retry": {
+      "post": {
+        "tags": [],
+        "summary": "Tries the QSOs QRZ refused again at the next upload.",
+        "operationId": "retry_qrz_sync",
+        "responses": {
+          "200": {
+            "description": "Upload status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrzSyncStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/qrz/test": {
+      "post": {
+        "tags": [],
+        "summary": "Tries the stored QRZ settings: logs in for lookups, and asks the logbook for its status.",
+        "operationId": "test_qrz",
+        "responses": {
+          "200": {
+            "description": "What worked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrzTestResult"
                 }
               }
             }
@@ -236,6 +933,410 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [],
+        "summary": "Deletes a QSO from the log.",
+        "operationId": "delete_qso",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "QSO id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "No such QSO",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [],
+        "summary": "Changes some fields of a QSO. The body is a JSON object holding only the fields to change;\na field set to `null` is cleared. The result must still be a valid QSO (callsign, mode, date,\ntime and band or frequency are required), otherwise nothing is changed.",
+        "operationId": "update_qso",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "QSO id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The fields to change",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QsoData"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The updated QSO",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Qso"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such QSO",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rig/mode": {
+      "post": {
+        "tags": [],
+        "summary": "Sets the radio's mode.",
+        "operationId": "set_rig_mode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RigModeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RigState"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The radio isn't connected or refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rig/models": {
+      "get": {
+        "tags": [],
+        "summary": "The radio models Hamlib's rigctld can drive (from `rigctld -l`).",
+        "operationId": "list_rig_models",
+        "responses": {
+          "200": {
+            "description": "Models",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RigModel"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "rigctld wasn't found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rig/ptt": {
+      "post": {
+        "tags": [],
+        "summary": "Keys or unkeys the radio. Keying lasts three seconds: repeat it (every second or so) while\nthe key is held. Transmissions are also cut off after the configured time-out.",
+        "operationId": "set_rig_ptt",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PttRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RigState"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The radio isn't connected or refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rig/settings": {
+      "get": {
+        "tags": [],
+        "summary": "How the radio is set up to be controlled.",
+        "operationId": "get_rig_settings",
+        "responses": {
+          "200": {
+            "description": "Rig settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RigSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "summary": "Saves the radio settings and reconnects with them (starting or stopping a managed\nrigctld as needed).",
+        "operationId": "put_rig_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RigSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RigSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rig/state": {
+      "get": {
+        "tags": [],
+        "summary": "What the radio is doing: frequency, mode, PTT, meters, and the link to it.",
+        "operationId": "get_rig_state",
+        "responses": {
+          "200": {
+            "description": "Rig state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RigState"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rig/tune": {
+      "post": {
+        "tags": [],
+        "summary": "Tunes the radio, as for a spot.",
+        "operationId": "tune_rig",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TuneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Tuned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RigState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No usable frequency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The radio isn't connected or refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/spots": {
+      "get": {
+        "tags": [],
+        "summary": "Lists recent DX spots, newest first, each marked with whether the log already holds the\nstation (on any band, on this band, on this band and mode).",
+        "operationId": "list_spots",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, 1 to 1000 (default 200).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "band",
+            "in": "query",
+            "description": "Comma-separated bands, for instance `20m,40m`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "description": "Comma-separated modes, for instance `FT8,CW`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "call",
+            "in": "query",
+            "description": "A callsign or pattern (`VP8*`, `G4?BC`); without wildcards it matches the start.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "max_age_minutes",
+            "in": "query",
+            "description": "Only spots from the last this-many minutes (1 to 10080).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Spots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpotList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/station": {
@@ -303,10 +1404,675 @@
           }
         }
       }
+    },
+    "/api/v1/wsjtx/call": {
+      "post": {
+        "tags": [],
+        "summary": "Asks WSJT-X (or WS, JTDX and other programs that speak its protocol) to call a station it\nhas decoded, exactly as if the operator had double-clicked the station's message: a recent\nCQ from the station if there is one, otherwise its latest message. WSJT-X only acts if\n\"Accept UDP requests\" is ticked in its Reporting settings, and doesn't say whether it did.",
+        "operationId": "call_in_wsjtx",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WsjtxCallRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Sent to WSJT-X",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WsjtxCallResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a callsign",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The station hasn't been decoded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "WSJT-X is not connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wsjtx/decodes": {
+      "get": {
+        "tags": [],
+        "summary": "Recent decodes from WSJT-X, newest first. CQ decodes carry the caller's status against the\nlog, and country when DXCC data is loaded.",
+        "operationId": "get_wsjtx_decodes",
+        "responses": {
+          "200": {
+            "description": "Recent decodes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Decode"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wsjtx/settings": {
+      "get": {
+        "tags": [],
+        "summary": "Where the server listens for WSJT-X.",
+        "operationId": "get_wsjtx_settings",
+        "responses": {
+          "200": {
+            "description": "WSJT-X listener settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WsjtxSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "summary": "Changes where the server listens for WSJT-X. Takes effect at once.",
+        "operationId": "put_wsjtx_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WsjtxSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WsjtxSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wsjtx/status": {
+      "get": {
+        "tags": [],
+        "summary": "The state of the link to WSJT-X: whether the listener is up, whether WSJT-X is talking, and\nwhat it last reported (frequency, mode, the station being worked).",
+        "operationId": "get_wsjtx_status",
+        "responses": {
+          "200": {
+            "description": "Link status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WsjtxLink"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "Award": {
+        "type": "string",
+        "description": "An award a station can count towards.",
+        "enum": [
+          "dxcc",
+          "waz",
+          "itu",
+          "was",
+          "grid",
+          "wpx",
+          "iota",
+          "sota",
+          "pota"
+        ]
+      },
+      "AwardSettings": {
+        "type": "object",
+        "description": "Which awards to look for, and which confirmations count.",
+        "required": [
+          "awards",
+          "confirm"
+        ],
+        "properties": {
+          "awards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Award"
+            },
+            "description": "The awards to show needs for. Empty shows none (only new call, worked, confirmed)."
+          },
+          "confirm": {
+            "$ref": "#/components/schemas/ConfirmSources"
+          }
+        }
+      },
+      "CallsignInfo": {
+        "type": "object",
+        "description": "What a lookup service knows about a callsign. Fields the service doesn't give are absent.",
+        "required": [
+          "callsign",
+          "source",
+          "fetched_at"
+        ],
+        "properties": {
+          "callsign": {
+            "type": "string",
+            "description": "The callsign as the service has it (it may differ from what was asked, for instance\nwithout a `/P`)."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cq_zone": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "dxcc": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "ADIF DXCC entity number."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "eqsl": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "fetched_at": {
+            "type": "string",
+            "description": "When the service was asked, ISO 8601 UTC."
+          },
+          "first_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Maidenhead locator."
+          },
+          "image_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A picture the station has put on QRZ."
+          },
+          "iota": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "itu_zone": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "lat": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Latitude and longitude from the service (degrees north and east)."
+          },
+          "lon": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "lotw": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the station uses LoTW, eQSL, and paper QSL cards (by mail)."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Full name: first name and surname."
+          },
+          "paper_qsl": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "qsl_via": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "QSL manager or routing (\"via ...\")."
+          },
+          "qth": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Town or city."
+          },
+          "source": {
+            "type": "string",
+            "description": "Which service answered: `qrz`."
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "True when the service couldn't be reached and this is an older saved answer."
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "State, province or county."
+          }
+        }
+      },
+      "ClusterCommand": {
+        "type": "object",
+        "description": "Body of a request to send a command to the node.",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "For instance `sh/dx 20` or `set/name Chris`."
+          }
+        }
+      },
+      "ClusterLine": {
+        "type": "object",
+        "description": "A line the node sent, passed to clients for the raw feed.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ClusterSettings": {
+        "type": "object",
+        "description": "How to reach a cluster node. One set of settings per server.",
+        "required": [
+          "host",
+          "port",
+          "retention_hours"
+        ],
+        "properties": {
+          "auto_connect": {
+            "type": "boolean",
+            "description": "Connect when the server starts."
+          },
+          "host": {
+            "type": "string",
+            "description": "Node host name or address. Empty until the user chooses a node."
+          },
+          "login_callsign": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Callsign to log in with, for instance one with an SSID. When absent the station\ncallsign is used."
+          },
+          "login_commands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Commands sent after logging in, such as `set/name Chris`."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Node TCP port (commonly 7300, 7373 or 23).",
+            "minimum": 0
+          },
+          "retention_hours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How long spots are kept, in hours (1 to 168).",
+            "minimum": 0
+          }
+        }
+      },
+      "ClusterState": {
+        "type": "string",
+        "description": "Where the connection to the node has got to.",
+        "enum": [
+          "disconnected",
+          "connecting",
+          "connected",
+          "reconnecting"
+        ]
+      },
+      "ClusterStatus": {
+        "type": "object",
+        "description": "The state of the cluster connection.",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "callsign": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The callsign logged in with."
+          },
+          "host": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The node being used, once a connection has been requested."
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last connection ended or failed, when it did."
+          },
+          "port": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/ClusterState"
+          }
+        }
+      },
+      "ConfirmSources": {
+        "type": "object",
+        "description": "Which confirmations count. DXCC accepts LoTW and QSL cards; eQSL and QRZ confirmations\ncount for some awards and some operators want them counted.",
+        "required": [
+          "lotw",
+          "card",
+          "eqsl",
+          "qrz"
+        ],
+        "properties": {
+          "card": {
+            "type": "boolean"
+          },
+          "eqsl": {
+            "type": "boolean"
+          },
+          "lotw": {
+            "type": "boolean"
+          },
+          "qrz": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Decode": {
+        "type": "object",
+        "description": "One decoded message.",
+        "required": [
+          "id",
+          "new",
+          "time",
+          "snr",
+          "dt",
+          "df",
+          "mode",
+          "message",
+          "low_confidence",
+          "off_air"
+        ],
+        "properties": {
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The calling station's DXCC entity, when DXCC data is loaded."
+          },
+          "cq_call": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The calling station, when the message is a CQ."
+          },
+          "df": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Audio frequency of the signal, hertz.",
+            "minimum": 0
+          },
+          "dt": {
+            "type": "number",
+            "format": "double",
+            "description": "Time offset of the signal, seconds."
+          },
+          "heard": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Heard",
+                "description": "The station that sent the message, when it is one of the standard forms (a CQ, a\nreply, a report or a sign-off). Unlike `status` this is filled in for every part of an\nexchange, not only CQs, so every station heard can be shown on a map."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "low_confidence": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "description": "WSJT-X's one-character mode code (`~` for FT8, `+` for FT4)."
+          },
+          "new": {
+            "type": "boolean",
+            "description": "False when this repeats an earlier decode (a re-decode after a window finished)."
+          },
+          "off_air": {
+            "type": "boolean"
+          },
+          "snr": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SpotStatus",
+                "description": "How the calling station stands against the log. Filled in by the server for CQs."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "time": {
+            "type": "string",
+            "description": "UTC time of the decode, `HH:MM:SS`."
+          },
+          "to_me": {
+            "type": "boolean",
+            "description": "The message is addressed to this station (`ZL2CH K1ABC FN42`, `ZL2CH K1ABC -12`), by\nsomeone else: a station calling or answering us. Filled in by the server."
+          }
+        }
+      },
+      "DxccStatus": {
+        "type": "object",
+        "description": "What is known about the loaded `cty.dat`.",
+        "required": [
+          "loaded",
+          "entities"
+        ],
+        "properties": {
+          "entities": {
+            "type": "integer",
+            "description": "How many entities (including WAE-only areas) the file defines.",
+            "minimum": 0
+          },
+          "loaded": {
+            "type": "boolean"
+          },
+          "loaded_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the file was loaded, ISO 8601 UTC."
+          }
+        }
+      },
+      "Entity": {
+        "type": "object",
+        "description": "A DXCC entity (or, for Country Files entries marked `*`, a WAE-only area).",
+        "required": [
+          "name",
+          "prefix",
+          "continent",
+          "cq_zone",
+          "itu_zone",
+          "lat",
+          "lon",
+          "dxcc"
+        ],
+        "properties": {
+          "adif": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The ADIF DXCC entity number. Only the `cty.csv` format carries it.",
+            "minimum": 0
+          },
+          "continent": {
+            "type": "string"
+          },
+          "cq_zone": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "dxcc": {
+            "type": "boolean",
+            "description": "False for WAE-only areas, which do not count towards DXCC."
+          },
+          "itu_zone": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "lat": {
+            "type": "number",
+            "format": "double"
+          },
+          "lon": {
+            "type": "number",
+            "format": "double",
+            "description": "Degrees east (Country Files give degrees west; this is converted)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string",
+            "description": "The entity's primary prefix, which identifies it (for example `ZL`)."
+          }
+        }
+      },
       "ErrorResponse": {
         "type": "object",
         "description": "Body of every error response from the API.",
@@ -340,6 +2106,72 @@
           "status": {
             "type": "string",
             "description": "Always `\"ok\"` when the server is up."
+          }
+        }
+      },
+      "Heard": {
+        "type": "object",
+        "description": "The station that sent a decoded message, and what is known about it.",
+        "required": [
+          "call"
+        ],
+        "properties": {
+          "call": {
+            "type": "string"
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The station's DXCC entity, when DXCC data is loaded. Filled in by the server."
+          },
+          "grid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The station's locator: from this message, or remembered from an earlier message of\nthe same station (a CQ or a reply carries it; reports and sign-offs don't)."
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Need"
+            },
+            "description": "What the station would add for each award. Filled in by the server."
+          },
+          "position": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Position",
+                "description": "Where the station is, from the locator or else its DXCC entity. Filled in by the server."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SpotStatus",
+                "description": "How the station stands against the log. Filled in by the server."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tier": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Tier",
+                "description": "The station summed up for colouring and sorting. Filled in by the server."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -448,6 +2280,529 @@
             "format": "int64",
             "description": "Records that matched a QSO in the log and changed it (merge and overwrite modes).",
             "minimum": 0
+          }
+        }
+      },
+      "ListenerState": {
+        "type": "string",
+        "description": "What the WSJT-X listener is doing.",
+        "enum": [
+          "disabled",
+          "listening",
+          "error"
+        ]
+      },
+      "LoggedStation": {
+        "type": "object",
+        "description": "A station in the log: every QSO with one callsign, summarised, with where the station is.\nUsed to plot the log on a map.",
+        "required": [
+          "callsign",
+          "qsos",
+          "bands",
+          "last_date",
+          "confirmed"
+        ],
+        "properties": {
+          "bands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The bands worked, in no particular order."
+          },
+          "callsign": {
+            "type": "string"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "Whether any of the QSOs is confirmed (QSL card, LoTW or eQSL)."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The DXCC entity: from `cty.dat` when it is loaded, otherwise as logged."
+          },
+          "grid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The locator from the most recent QSO that has one."
+          },
+          "last_date": {
+            "type": "string",
+            "description": "The most recent QSO, `YYYY-MM-DD`."
+          },
+          "position": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Position",
+                "description": "Where the station is: the locator if known, otherwise the middle of its DXCC entity.\nAbsent when neither is known."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "qsos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many QSOs the log has with the station."
+          }
+        }
+      },
+      "LoggedStationList": {
+        "type": "object",
+        "description": "Stations in the log, most recently worked first.",
+        "required": [
+          "total",
+          "stations"
+        ],
+        "properties": {
+          "stations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoggedStation"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many stations match the filter, before the limit."
+          }
+        }
+      },
+      "Need": {
+        "type": "object",
+        "description": "One thing a station would add: an award, how it is needed, and the entity, band, mode\ngroup, zone, state, square, prefix or reference concerned.",
+        "required": [
+          "award",
+          "kind",
+          "value"
+        ],
+        "properties": {
+          "award": {
+            "$ref": "#/components/schemas/Award"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NeedKind"
+          },
+          "value": {
+            "type": "string",
+            "description": "What is needed, ready to show: `Japan`, `20m`, `digital`, `25` (a zone), `NV`,\n`PM74`, `JA3`, `AS-007`, `W6/CT-001`, `K-1234`."
+          }
+        }
+      },
+      "NeedKind": {
+        "type": "string",
+        "description": "What kind of need a station is for an award.",
+        "enum": [
+          "new",
+          "new_band",
+          "new_mode",
+          "unconfirmed"
+        ]
+      },
+      "Position": {
+        "type": "object",
+        "description": "Where a station is.",
+        "required": [
+          "lat",
+          "lon",
+          "source"
+        ],
+        "properties": {
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "Degrees north (south negative)."
+          },
+          "lon": {
+            "type": "number",
+            "format": "double",
+            "description": "Degrees east (west negative)."
+          },
+          "source": {
+            "$ref": "#/components/schemas/PositionSource"
+          }
+        }
+      },
+      "PositionSource": {
+        "type": "string",
+        "description": "How a position was found, which says how far it can be trusted.",
+        "enum": [
+          "grid",
+          "dxcc"
+        ]
+      },
+      "PskLinkState": {
+        "type": "string",
+        "description": "The state of the server's link to the feed.",
+        "enum": [
+          "off",
+          "no_callsign",
+          "connecting",
+          "connected",
+          "retrying"
+        ]
+      },
+      "PskReport": {
+        "type": "object",
+        "description": "One station's report of hearing this station.",
+        "required": [
+          "sequence",
+          "time",
+          "unix",
+          "sender",
+          "receiver"
+        ],
+        "properties": {
+          "band": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For example `20m`."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The receiver's country, from the loaded Country Files data. Filled in by the server."
+          },
+          "frequency_hz": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The transmitted frequency in hertz.",
+            "minimum": 0
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For example `FT8`."
+          },
+          "position": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Position",
+                "description": "Where the receiver is: its locator, or the middle of its country. Filled in by the\nserver."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "receiver": {
+            "type": "string",
+            "description": "The station that heard it."
+          },
+          "receiver_dxcc": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The receiver's ADIF DXCC entity number, as PSK Reporter has it.",
+            "minimum": 0
+          },
+          "receiver_grid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The receiver's locator."
+          },
+          "sender": {
+            "type": "string",
+            "description": "The station heard (this station)."
+          },
+          "sender_grid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The locator the sender was sending, if any."
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The feed's sequence number, unique to each report.",
+            "minimum": 0
+          },
+          "snr": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Signal-to-noise ratio in dB, as the receiver measured it."
+          },
+          "time": {
+            "type": "string",
+            "description": "When the receiver reported it, ISO 8601 UTC (`2026-12-04T03:12:45Z`)."
+          },
+          "unix": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The same moment in seconds since 1970, for sorting and ageing."
+          }
+        }
+      },
+      "PskReporterSettings": {
+        "type": "object",
+        "description": "Whether to follow PSK Reporter.",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Receive live reports of this station's signal (by its station callsign)."
+          }
+        }
+      },
+      "PskReporterStatus": {
+        "type": "object",
+        "description": "How the link to the feed stands, and what has come through it.",
+        "required": [
+          "state",
+          "reports",
+          "credit"
+        ],
+        "properties": {
+          "callsign": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The callsign whose reports are followed."
+          },
+          "credit": {
+            "type": "string",
+            "description": "The credit to show with the data."
+          },
+          "last_report": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the latest report arrived, ISO 8601 UTC."
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What went wrong, when retrying."
+          },
+          "reports": {
+            "type": "integer",
+            "description": "Reports held (from the last two hours).",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/PskLinkState"
+          }
+        }
+      },
+      "PttRequest": {
+        "type": "object",
+        "description": "Keying the radio.",
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean"
+          }
+        }
+      },
+      "QrzSettings": {
+        "type": "object",
+        "description": "QRZ settings as the API shows them. Secrets are never sent back, only whether they are set.",
+        "required": [
+          "username",
+          "has_password",
+          "has_api_key",
+          "lookups_enabled",
+          "sync_enabled"
+        ],
+        "properties": {
+          "has_api_key": {
+            "type": "boolean",
+            "description": "Whether a Logbook API key is stored (it is needed for upload)."
+          },
+          "has_password": {
+            "type": "boolean",
+            "description": "Whether a QRZ.com password is stored (it is needed for lookups)."
+          },
+          "lookups_enabled": {
+            "type": "boolean",
+            "description": "Look callsigns up on QRZ when logging."
+          },
+          "sync_enabled": {
+            "type": "boolean",
+            "description": "Upload QSOs to the QRZ logbook."
+          },
+          "upload_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only QSOs on or after this date (`YYYY-MM-DD`) are uploaded. Set to the day upload is\nfirst switched on, so a whole history isn't sent by surprise; set it earlier to upload\nolder QSOs too."
+          },
+          "username": {
+            "type": "string",
+            "description": "The QRZ.com username (normally your callsign)."
+          }
+        }
+      },
+      "QrzSettingsInput": {
+        "type": "object",
+        "description": "QRZ settings as a client submits them.",
+        "required": [
+          "username"
+        ],
+        "properties": {
+          "api_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A new Logbook API key (from the logbook's Settings page on QRZ.com). Leave it out to\nkeep the stored one; an empty string removes it."
+          },
+          "lookups_enabled": {
+            "type": "boolean"
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A new password. Leave it out to keep the stored one; an empty string removes it."
+          },
+          "sync_enabled": {
+            "type": "boolean"
+          },
+          "upload_since": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "QrzSyncReport": {
+        "type": "object",
+        "description": "What one upload run did.",
+        "required": [
+          "uploaded",
+          "replaced",
+          "already_there",
+          "refused",
+          "status"
+        ],
+        "properties": {
+          "already_there": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs QRZ already had."
+          },
+          "refused": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs QRZ refused this time."
+          },
+          "replaced": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs changed since they were uploaded, replaced on QRZ."
+          },
+          "status": {
+            "$ref": "#/components/schemas/QrzSyncStatus",
+            "description": "How things stand afterwards."
+          },
+          "uploaded": {
+            "type": "integer",
+            "format": "int64",
+            "description": "New QSOs QRZ accepted."
+          }
+        }
+      },
+      "QrzSyncStatus": {
+        "type": "object",
+        "description": "How upload to QRZ stands.",
+        "required": [
+          "enabled",
+          "pending",
+          "failed"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncFailure"
+            },
+            "description": "QSOs QRZ refused. Each is tried again once it is changed, or with \"Retry\"."
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The error that stopped it, if one did."
+          },
+          "last_sync_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When upload last ran, ISO 8601 UTC."
+          },
+          "last_sync_status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What happened then, in words."
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs waiting to go (new, or changed since they went)."
+          }
+        }
+      },
+      "QrzTestResult": {
+        "type": "object",
+        "description": "The result of trying the stored settings against QRZ.",
+        "required": [
+          "lookups",
+          "logbook"
+        ],
+        "properties": {
+          "logbook": {
+            "$ref": "#/components/schemas/ServiceCheck",
+            "description": "Upload: whether the API key opens a logbook, and which."
+          },
+          "lookups": {
+            "$ref": "#/components/schemas/ServiceCheck",
+            "description": "Lookups: whether the username and password log in, and the subscription found."
           }
         }
       },
@@ -992,6 +3347,446 @@
           }
         }
       },
+      "QsoLoggedEvent": {
+        "type": "object",
+        "description": "Published when WSJT-X logs a QSO and the server has recorded it.",
+        "required": [
+          "added"
+        ],
+        "properties": {
+          "added": {
+            "type": "boolean",
+            "description": "True for a new QSO, false when it completed one already in the log."
+          },
+          "band": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "callsign": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The QSO in the log (new, or the one it completed), when it could be found."
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RigConnection": {
+        "type": "string",
+        "enum": [
+          "managed",
+          "external"
+        ]
+      },
+      "RigLink": {
+        "type": "string",
+        "enum": [
+          "off",
+          "connecting",
+          "connected",
+          "no_radio",
+          "retrying"
+        ]
+      },
+      "RigModeRequest": {
+        "type": "object",
+        "description": "A rig mode to set.",
+        "required": [
+          "rig_mode"
+        ],
+        "properties": {
+          "passband_hz": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Receive bandwidth in hertz; 0 or absent for the radio's usual width."
+          },
+          "rig_mode": {
+            "type": "string",
+            "description": "Hamlib's name: `USB`, `LSB`, `CW`, `CWR`, `AM`, `FM`, `RTTY`, `PKTUSB`…"
+          }
+        }
+      },
+      "RigModel": {
+        "type": "object",
+        "description": "A model `rigctld` can drive.",
+        "required": [
+          "number",
+          "maker",
+          "model",
+          "status"
+        ],
+        "properties": {
+          "maker": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "description": "Hamlib's own view of its support: `Stable`, `Beta`, `Alpha`, `Untested`."
+          }
+        }
+      },
+      "RigSettings": {
+        "type": "object",
+        "description": "The radio, as the server has it configured.",
+        "required": [
+          "enabled",
+          "connection",
+          "rigctld_path",
+          "model",
+          "serial_port",
+          "baud",
+          "extra_args",
+          "host",
+          "port",
+          "poll_ms",
+          "tx_timeout_s",
+          "data_mode"
+        ],
+        "properties": {
+          "baud": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The serial speed, for `managed`; 0 for the model's default.",
+            "minimum": 0
+          },
+          "connection": {
+            "$ref": "#/components/schemas/RigConnection",
+            "description": "Start `rigctld` (`managed`) or use one already running (`external`)."
+          },
+          "data_mode": {
+            "type": "string",
+            "description": "The rig mode used for data modes (FT8, RTTY by AFSK and so on) when tuning to a spot:\n`USB` suits every radio; `PKTUSB` selects a radio's data mode where it has one."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Control the radio."
+          },
+          "extra_args": {
+            "type": "string",
+            "description": "Further `rigctld` arguments, for `managed`, such as `--set-conf=rts_state=OFF`."
+          },
+          "host": {
+            "type": "string",
+            "description": "Where `rigctld` listens. For `managed`, other programs (WS) connect here too."
+          },
+          "model": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hamlib's model number, for `managed` (1022 is the FT-857, 2021 the K2, 1 a dummy).",
+            "minimum": 0
+          },
+          "poll_ms": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How often to read the radio, in milliseconds (250 to 5000).",
+            "minimum": 0
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "rigctld_path": {
+            "type": "string",
+            "description": "`rigctld`'s path, for `managed`. Empty: look for it on the PATH and in the usual\ninstall folders."
+          },
+          "serial_port": {
+            "type": "string",
+            "description": "The radio's serial port, for `managed`: `COM3`, `/dev/ttyUSB0`."
+          },
+          "tx_timeout_s": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The longest one transmission may last before the server releases PTT, in seconds\n(10 to 600).",
+            "minimum": 0
+          }
+        }
+      },
+      "RigState": {
+        "type": "object",
+        "description": "What the radio is doing, as last read.",
+        "required": [
+          "link",
+          "ptt",
+          "tx_timeout_s"
+        ],
+        "properties": {
+          "band": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The band of the frequency, such as `20m`."
+          },
+          "freq_hz": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "link": {
+            "$ref": "#/components/schemas/RigLink",
+            "description": "How the link to the radio stands."
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What went wrong, when it isn't working."
+          },
+          "model_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The radio's model, as Hamlib names it."
+          },
+          "passband_hz": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The receive bandwidth in hertz.",
+            "minimum": 0
+          },
+          "power": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Output power as a fraction of full power (0 to 1), when transmitting."
+          },
+          "ptt": {
+            "type": "boolean",
+            "description": "Transmitting."
+          },
+          "rig_mode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hamlib's name for the mode: `USB`, `CW`, `PKTUSB`…"
+          },
+          "strength_db": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Signal strength in dB relative to S9 (Hamlib's `STRENGTH`), when receiving."
+          },
+          "swr": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Standing-wave ratio, when transmitting."
+          },
+          "tx_timeout_s": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The longest one transmission may last, in seconds.",
+            "minimum": 0
+          },
+          "updated": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the server last read the radio, ISO 8601 UTC."
+          },
+          "vfo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ServiceCheck": {
+        "type": "object",
+        "description": "One part of [`QrzTestResult`].",
+        "required": [
+          "ok",
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "What was found, or what went wrong, in words."
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Spot": {
+        "type": "object",
+        "description": "A stored spot.",
+        "required": [
+          "id",
+          "source",
+          "dx_call",
+          "freq_khz",
+          "spot_time",
+          "received_at",
+          "worked",
+          "status"
+        ],
+        "properties": {
+          "band": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The DXCC entity, once `cty.dat` is loaded. Computed, not stored."
+          },
+          "dx_call": {
+            "type": "string"
+          },
+          "freq_khz": {
+            "type": "number",
+            "format": "double"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Need"
+            },
+            "description": "What the station would add for each award, most wanted first. Computed, not stored."
+          },
+          "position": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Position",
+                "description": "Where the spotted station is: the middle of its DXCC entity once `cty.dat` is loaded.\nComputed, not stored."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "received_at": {
+            "type": "string",
+            "description": "When the server received it, ISO 8601 UTC."
+          },
+          "source": {
+            "type": "string",
+            "description": "Where the spot came from: `cluster`, later `wsjtx` or `manual`."
+          },
+          "spot_time": {
+            "type": "string",
+            "description": "When the spot was made, ISO 8601 UTC."
+          },
+          "spotter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reporting station; absent for decodes made locally."
+          },
+          "spotter_grid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The spotter's locator, when the node adds it to the end of the spot line. It is not\nthe spotted station's."
+          },
+          "status": {
+            "$ref": "#/components/schemas/SpotStatus",
+            "description": "Where the station stands against the log. Computed, not stored."
+          },
+          "tier": {
+            "$ref": "#/components/schemas/Tier",
+            "description": "The station summed up for colouring and sorting. Computed, not stored."
+          },
+          "worked": {
+            "$ref": "#/components/schemas/Worked",
+            "description": "Computed from the log when the spot is read; not stored."
+          }
+        }
+      },
+      "SpotList": {
+        "type": "object",
+        "description": "A list of spots, newest first.",
+        "required": [
+          "spots"
+        ],
+        "properties": {
+          "spots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Spot"
+            }
+          }
+        }
+      },
+      "SpotStatus": {
+        "type": "string",
+        "description": "Where a spotted station stands against the log, in the terms hunters use. The first of\nthese that applies wins, so the list runs from most to least interesting.",
+        "enum": [
+          "atno",
+          "new_band",
+          "new_mode",
+          "new_call",
+          "worked",
+          "confirmed"
+        ]
+      },
       "StationSettings": {
         "type": "object",
         "description": "The stored station settings.",
@@ -1109,6 +3904,310 @@
           }
         },
         "additionalProperties": false
+      },
+      "SyncFailure": {
+        "type": "object",
+        "description": "A QSO QRZ refused.",
+        "required": [
+          "qso_id",
+          "callsign",
+          "qso_date",
+          "time_on",
+          "error",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "When it was refused, ISO 8601 UTC."
+          },
+          "callsign": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "qso_date": {
+            "type": "string"
+          },
+          "qso_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "time_on": {
+            "type": "string"
+          }
+        }
+      },
+      "Tier": {
+        "type": "string",
+        "description": "A station summed up for colouring and sorting, most wanted first.",
+        "enum": [
+          "dxcc",
+          "dxcc_unconfirmed",
+          "slot",
+          "award",
+          "new_call",
+          "worked",
+          "confirmed"
+        ]
+      },
+      "TuneRequest": {
+        "type": "object",
+        "description": "Where to tune the radio.",
+        "properties": {
+          "freq": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "…or as typed: `14.074` (MHz), `14074` (kHz), `14.074.00`."
+          },
+          "freq_hz": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The frequency in hertz…",
+            "minimum": 0
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A log mode (`SSB`, `CW`, `FT8`): the radio is put in the mode that suits it there.\nLeft out, the radio's mode is left alone."
+          }
+        }
+      },
+      "Worked": {
+        "type": "object",
+        "description": "Whether the QSO log already holds the spotted station.",
+        "required": [
+          "before",
+          "on_band",
+          "on_band_mode"
+        ],
+        "properties": {
+          "before": {
+            "type": "boolean",
+            "description": "Worked on any band or mode."
+          },
+          "on_band": {
+            "type": "boolean",
+            "description": "Worked on this band."
+          },
+          "on_band_mode": {
+            "type": "boolean",
+            "description": "Worked on this band and mode."
+          }
+        }
+      },
+      "WsjtxCallRequest": {
+        "type": "object",
+        "description": "Asks WSJT-X to call a station.",
+        "required": [
+          "call"
+        ],
+        "properties": {
+          "call": {
+            "type": "string",
+            "description": "The station to call, as WSJT-X decoded it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "WsjtxCallResult": {
+        "type": "object",
+        "description": "What was asked of WSJT-X.",
+        "required": [
+          "message",
+          "calling"
+        ],
+        "properties": {
+          "calling": {
+            "type": "boolean",
+            "description": "True when that message is a CQ or QRZ, which WSJT-X answers by itself (if Enable Tx\nallows). For any other message it only sets up the reply, as a double-click does."
+          },
+          "message": {
+            "type": "string",
+            "description": "The decoded message WSJT-X was asked to act on."
+          },
+          "program": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The program asked, as it names itself (`WSJT-X`, or WS's or JTDX's own name)."
+          }
+        }
+      },
+      "WsjtxLink": {
+        "type": "object",
+        "description": "The state of the link to WSJT-X.",
+        "required": [
+          "listener",
+          "connected"
+        ],
+        "properties": {
+          "connected": {
+            "type": "boolean",
+            "description": "WSJT-X has been heard from recently and has not said it closed."
+          },
+          "last_heard": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When a datagram last arrived, ISO 8601 UTC."
+          },
+          "listener": {
+            "$ref": "#/components/schemas/ListenerState"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address being listened on, or the problem if it could not be opened."
+          },
+          "program": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "WSJT-X's instance name."
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WsjtxStatus",
+                "description": "The latest status WSJT-X reported."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "WsjtxSettings": {
+        "type": "object",
+        "description": "Where the server listens for WSJT-X.",
+        "required": [
+          "enabled",
+          "bind_address",
+          "port"
+        ],
+        "properties": {
+          "bind_address": {
+            "type": "string",
+            "description": "The local address to listen on. `127.0.0.1` accepts only WSJT-X on this computer;\n`0.0.0.0` accepts it from any computer on the network."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Listen at all."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The UDP port, which must match WSJT-X's \"UDP Server port number\" (default 2237).",
+            "minimum": 0
+          }
+        }
+      },
+      "WsjtxStatus": {
+        "type": "object",
+        "description": "What WSJT-X is doing right now.",
+        "required": [
+          "id",
+          "dial_freq_hz",
+          "mode",
+          "dx_call",
+          "report",
+          "tx_mode",
+          "tx_enabled",
+          "transmitting",
+          "decoding",
+          "rx_df",
+          "tx_df",
+          "de_call",
+          "de_grid",
+          "dx_grid",
+          "sub_mode",
+          "tx_message",
+          "config_name"
+        ],
+        "properties": {
+          "config_name": {
+            "type": "string",
+            "description": "WSJT-X's configuration (rig profile) name."
+          },
+          "de_call": {
+            "type": "string"
+          },
+          "de_grid": {
+            "type": "string"
+          },
+          "decoding": {
+            "type": "boolean"
+          },
+          "dial_freq_hz": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Dial frequency in hertz.",
+            "minimum": 0
+          },
+          "dx_call": {
+            "type": "string",
+            "description": "The station being worked, as typed or selected in WSJT-X."
+          },
+          "dx_grid": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "report": {
+            "type": "string"
+          },
+          "rx_df": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "sub_mode": {
+            "type": "string"
+          },
+          "transmitting": {
+            "type": "boolean"
+          },
+          "tx_df": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tx_enabled": {
+            "type": "boolean"
+          },
+          "tx_message": {
+            "type": "string",
+            "description": "The message WSJT-X is sending or about to send."
+          },
+          "tx_mode": {
+            "type": "string"
+          }
+        }
       }
     }
   }

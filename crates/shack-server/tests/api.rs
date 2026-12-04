@@ -10,7 +10,7 @@ use tower::ServiceExt;
 async fn get(uri: &str) -> (StatusCode, Vec<u8>) {
     let pool = db::open_in_memory().await.unwrap();
     db::migrate(&pool).await.unwrap();
-    let response = shack_server::app(AppState { db: pool })
+    let response = shack_server::app(AppState::new(pool))
         .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
         .await
         .unwrap();

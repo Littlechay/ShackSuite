@@ -1,5 +1,13 @@
 <script lang="ts">
-  import type { Qso, QsoList } from "@shacksuite/ui";
+  import {
+    ApiError,
+    compareWithLookup,
+    lookupChanges,
+    type LookupComparison,
+    type LookupField,
+    type Qso,
+    type QsoList,
+  } from "@shacksuite/ui";
   import { app } from "./state.svelte";
 
   const PAGE_SIZE = 50;
@@ -8,6 +16,91 @@
   let list = $state<QsoList | null>(null);
   let error = $state<string | null>(null);
   let expanded = $state<number | null>(null);
+  let confirming = $state<number | null>(null);
+  let actionError = $state<string | null>(null);
+
+  // Looking an open QSO up on QRZ.com.
+  type Lookup =
+    | { id: number; state: "looking" }
+    | { id: number; state: "review"; comparison: LookupComparison; useQrz: Set<LookupField>; stale: boolean }
+    | { id: number; state: "saving"; comparison: LookupComparison; useQrz: Set<LookupField>; stale: boolean }
+    | { id: number; state: "done"; message: string; error?: boolean; settings?: boolean };
+  let lookup = $state<Lookup | null>(null);
+
+  /** A field's label as it reads mid-sentence. */
+  const word = (label: string) => (/^[A-Z]{2,}/.test(label) ? label : label.toLowerCase());
+  const listed = (names: string[]) =>
+    names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+  async function lookUp(q: Qso) {
+    lookup = { id: q.id, state: "looking" };
+    try {
+      const info = await app.api.lookupCallsign(q.callsign ?? "");
+      if (lookup?.id !== q.id) return;
+      const comparison = compareWithLookup(q, info);
+      const older = info.stale ? " (from an older saved answer: QRZ.com couldn't be reached)" : "";
+      if (comparison.fills.length === 0 && comparison.conflicts.length === 0) {
+        lookup = { id: q.id, state: "done", message: `This QSO already agrees with QRZ.com${older}.` };
+      } else if (comparison.conflicts.length === 0) {
+        await save(q, comparison, new Set(), info.stale === true);
+      } else {
+        lookup = { id: q.id, state: "review", comparison, useQrz: new Set(), stale: info.stale === true };
+      }
+    } catch (e) {
+      if (lookup?.id !== q.id) return;
+      const status = e instanceof ApiError ? e.status : 0;
+      lookup =
+        status === 404
+          ? { id: q.id, state: "done", message: `QRZ.com has no record of ${q.callsign}.` }
+          : status === 409
+            ? { id: q.id, state: "done", message: "QRZ.com lookups aren't set up.", settings: true }
+            : { id: q.id, state: "done", message: e instanceof Error ? e.message : String(e), error: true };
+    }
+  }
+
+  function choose(field: LookupField, fromQrz: boolean) {
+    if (lookup?.state !== "review") return;
+    const next = new Set(lookup.useQrz);
+    if (fromQrz) next.add(field);
+    else next.delete(field);
+    lookup = { ...lookup, useQrz: next };
+  }
+
+  async function save(q: Qso, comparison: LookupComparison, useQrz: Set<LookupField>, stale: boolean) {
+    const changes = lookupChanges(comparison, useQrz);
+    const names = [
+      ...comparison.fills.map((d) => d.label),
+      ...comparison.conflicts.filter((d) => useQrz.has(d.field)).map((d) => d.label),
+    ];
+    if (names.length === 0) {
+      lookup = { id: q.id, state: "done", message: "Nothing changed: the log's details were kept." };
+      return;
+    }
+    lookup = { id: q.id, state: "saving", comparison, useQrz, stale };
+    try {
+      await app.api.updateQso(q.id, changes);
+      lookup = {
+        id: q.id,
+        state: "done",
+        message: `Updated ${listed(names.map(word))} from QRZ.com${stale ? " (an older saved answer: QRZ.com couldn't be reached)" : ""}.`,
+      };
+      app.bumpLog();
+    } catch (e) {
+      lookup = { id: q.id, state: "done", message: e instanceof Error ? e.message : String(e), error: true };
+    }
+  }
+
+  async function remove(q: Qso) {
+    actionError = null;
+    try {
+      await app.api.deleteQso(q.id);
+      confirming = null;
+      expanded = null;
+      app.bumpLog();
+    } catch (e) {
+      actionError = e instanceof Error ? e.message : String(e);
+    }
+  }
 
   $effect(() => {
     const api = app.api;
@@ -127,6 +220,79 @@
             {#if expanded === q.id}
               <tr class="detail">
                 <td colspan="12">
+                  <div class="row-actions">
+                    <button onclick={() => app.editQso(q)}>Edit</button>
+                    <button
+                      onclick={() => void lookUp(q)}
+                      disabled={lookup?.id === q.id && (lookup.state === "looking" || lookup.state === "saving")}
+                      title="Fill in details this QSO lacks from QRZ.com, and choose where they disagree"
+                    >
+                      {lookup?.id === q.id && lookup.state === "looking" ? "Looking up…" : "Look up on QRZ"}
+                    </button>
+                    {#if confirming === q.id}
+                      <span>Delete the QSO with {q.callsign}?</span>
+                      <button class="danger" onclick={() => remove(q)}>Yes, delete</button>
+                      <button onclick={() => (confirming = null)}>Keep it</button>
+                    {:else}
+                      <button onclick={() => (confirming = q.id)}>Delete</button>
+                    {/if}
+                    {#if actionError}<span class="error-text">{actionError}</span>{/if}
+                  </div>
+                  {#if lookup?.id === q.id && (lookup.state === "review" || lookup.state === "saving")}
+                    {@const l = lookup}
+                    <div class="lookup-review">
+                      <p>
+                        <strong>QRZ.com disagrees with the log.</strong> Choose which to keep for each.
+                        QRZ.com shows the station's details today, which may not be where it was when you
+                        worked it.{#if l.stale} This is an older saved answer: QRZ.com couldn't be reached.{/if}
+                      </p>
+                      <table class="choices">
+                        <thead><tr><th></th><th>In the log</th><th>On QRZ.com</th></tr></thead>
+                        <tbody>
+                          {#each l.comparison.conflicts as d (d.field)}
+                            <tr>
+                              <th scope="row">{d.label}</th>
+                              <td>
+                                <label class="pick">
+                                  <input type="radio" name="pick-{q.id}-{d.field}" checked={!l.useQrz.has(d.field)}
+                                    onchange={() => choose(d.field, false)} disabled={l.state === "saving"} />
+                                  <span class:mono={d.field === "grid"}>{d.log}</span>
+                                </label>
+                              </td>
+                              <td>
+                                <label class="pick">
+                                  <input type="radio" name="pick-{q.id}-{d.field}" checked={l.useQrz.has(d.field)}
+                                    onchange={() => choose(d.field, true)} disabled={l.state === "saving"} />
+                                  <span class:mono={d.field === "grid"}>{d.qrz}</span>
+                                </label>
+                              </td>
+                            </tr>
+                          {/each}
+                        </tbody>
+                      </table>
+                      {#if l.comparison.fills.length > 0}
+                        <p class="muted">
+                          Also filled in, as the log has none:
+                          {#each l.comparison.fills as d, i (d.field)}{i > 0 ? ", " : ""}{d.label} <span class:mono={d.field === "grid"}>{d.qrz}</span>{/each}.
+                        </p>
+                      {/if}
+                      <div class="row-actions">
+                        <button class="primary" disabled={l.state === "saving"}
+                          onclick={() => void save(q, l.comparison, l.useQrz, l.stale)}>
+                          {l.state === "saving" ? "Saving…" : "Save"}
+                        </button>
+                        <button onclick={() => (lookup = null)} disabled={l.state === "saving"}>Cancel</button>
+                      </div>
+                    </div>
+                  {:else if lookup?.id === q.id && lookup.state === "done"}
+                    <p class="lookup-result" class:error-text={lookup.error} aria-live="polite">
+                      {lookup.message}
+                      {#if lookup.settings}
+                        Enter your QRZ.com login in
+                        <button class="link" onclick={() => (app.tab = "settings")}>Settings</button>.
+                      {/if}
+                    </p>
+                  {/if}
                   <dl>
                     {#each details(q) as [key, value] (key)}
                       <div>

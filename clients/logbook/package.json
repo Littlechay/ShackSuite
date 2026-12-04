@@ -8,16 +8,27 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.json",
-    "tauri": "tauri"
+    "check": "svelte-check --tsconfig ./tsconfig.json && node scripts/check-colours.mjs && node scripts/check-manual.mjs",
+    "tauri": "tauri",
+    "check:colours": "node scripts/check-colours.mjs",
+    "check:manual": "node scripts/check-manual.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@tauri-apps/cli": "^2.13.0",
     "@tsconfig/svelte": "^5.0.9",
+    "@types/d3-geo": "^3.1.1",
+    "@types/geojson": "^7946.0.16",
+    "@types/topojson-client": "^3.1.5",
     "svelte": "^5.60.0",
     "svelte-check": "^4.7.9",
     "typescript": "^6.0.3",
     "vite": "^8.4.1"
+  },
+  "dependencies": {
+    "d3-geo": "^3.1.2",
+    "marked": "^18.4.0",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
   }
 }

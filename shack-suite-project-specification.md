@@ -110,7 +110,8 @@ Interoperability with standard amateur radio data formats is a **core specificat
 | Database | SQLite via sqlx | Migrations are embedded in the server binary and applied on startup; queries are checked at run time, so building needs no database |
 | Clients | Tauri (Rust shell + web frontend) | One thin binary per client app (Section 5.2) |
 | Frontend | Svelte 5 + TypeScript, built with Vite; npm workspaces for the shared package | Shared package `@shacksuite/ui` (generated API types and client, helpers); components are shared once a second client needs them |
-| Maps | Web mapping library (MapLibre GL or Leaflet) | Greyline, spot map, satellite ground tracks |
+| Maps | d3-geo, drawing on a canvas, with Natural Earth coastlines bundled | Greyline, spot map, satellite ground tracks; any projection (Mercator, azimuthal equidistant) |
+| Rig control | Hamlib, through its `rigctld` network protocol | CAT for the rig; the server starts and owns `rigctld`, which other programs share |
 | Shared code | `shackcore` crate, generated TypeScript client, UI component library | Section 3.3 |
 | CI | GitHub Actions: `cargo test`, `clippy`, `rustfmt`; frontend type-check, tests and build | Section 10 |
 
@@ -125,7 +126,7 @@ A single shell app with enable-able modules was considered and rejected: it is e
 - **Packaging:** the server is a standalone installable that any client can trigger. A single Rust binary avoids bundling a language runtime or virtual environment, which matters for non-technical users.
 - **Always-on hardware service:** spot ingest, WebSocket fan-out, rig polling and rotator control run concurrently, which suits tokio's async model and a small memory footprint.
 - **One frontend for desktop and browser:** Tauri frontends are web code, so the same UI can be served to a browser for Phase 2 remote-shack access rather than needing a second client implementation.
-- **Mapping:** greyline, spot maps and satellite ground tracks are better served by web mapping libraries than by native widget toolkits.
+- **Mapping:** greyline, spot maps and satellite ground tracks are better served by web drawing libraries than by native widget toolkits.
 
 ### 5.4 Known risks and mitigations
 
@@ -261,22 +262,22 @@ These are known gaps to resolve in follow-up sessions:
 2. ~~Client technology~~ — **Resolved:** Tauri with a web frontend, as separate thin apps sharing a component library (Section 5.2). Browser access for Phase 2 can reuse the same frontend
 3. ~~API protocol design~~ — **Resolved:** REST endpoints for request/response operations, plus a WebSocket channel for real-time push; versioned via a URL prefix (`/api/v1/`)
 4. ~~Packaging/installation~~ — **Resolved:** the Shack Server is a standalone installable component; any client app's first-run flow can detect it, prompt to install it, or connect to an existing one
-5. **Database schema detail** — *partly done:* QSOs, Station Settings and a minimal Contests table are implemented in migration 0001, with sqlx handling migration tracking. Still to do: Spots, Watchlist, sync credentials, the remaining Contests columns, and the spot retention window
+5. **Database schema detail** — *mostly done:* QSOs, Station Settings and a minimal Contests table (migration 0001), Spots and their retention (0003) and sync credentials (0006), with sqlx handling migration tracking. Still to do: the Watchlist and the remaining Contests columns
 6. ~~WSJT-X bridge placement~~ — **Resolved:** a standalone client app that listens for WSJT-X UDP broadcasts and talks to the Shack Server via the normal API, consistent with every other integration in the suite
 7. **Satellite tracking data sources** — TLE sources, update frequency, offline behaviour
 8. ~~Open-source license~~ — **Resolved:** GPL-3.0-only
 9. ~~Contribution process~~ — **Resolved:** GitHub Actions for CI (`cargo test`, `clippy`, `rustfmt`; frontend checks to follow), plus a `CONTRIBUTING.md` covering PR/issue conventions
-10. ~~Frontend framework~~ — **Resolved:** Svelte 5 with TypeScript and Vite, in an npm workspace (`frontend/shack-ui` shared, `clients/logbook` the first client). The map library (item 12) is independent of this choice: MapLibre GL JS and Leaflet both work as wrapped components
+10. ~~Frontend framework~~ — **Resolved:** Svelte 5 with TypeScript and Vite, in an npm workspace (`frontend/shack-ui` shared, `clients/logbook` the first client). The map library is a separate choice (item 12)
 11. ~~SQLite access crate~~ — **Resolved:** sqlx, which also provides the migration runner
-12. **Map library** — MapLibre GL vs Leaflet, plus tile sources and their licensing/attribution terms (relevant to a GPLv3 release)
-13. **Rig and rotator control approach** — talk to Hamlib's rigctld/rotctld over TCP vs native drivers in the server
+12. ~~Map library~~ — **Resolved:** d3-geo, drawing on a canvas, with Natural Earth coastlines (public domain) bundled through the `world-atlas` package. It needs no tile server or internet connection, carries no attribution or licence terms, and can show any projection, including an azimuthal equidistant map centred on the station. Street-level detail is not needed; a tiled map (MapLibre GL or Leaflet) can be added later for a view that does need it, such as a local map of worked stations
+13. **Rig and rotator control approach** — *rigs resolved:* Hamlib, through its `rigctld` network protocol rather than by linking its C library or writing drivers. Hamlib covers hundreds of rigs (including the Yaesu FT-857 and Elecraft K2 used for testing) on every platform; OmniRig is Windows-only and could be an optional extra later. The Shack Server owns the rig, as Section 3.1 requires, by starting `rigctld` itself (or using one the operator runs); `rigctld` already serves several clients and takes turns between them, so a digital-mode program (WS, WSJT-X and their clones) set to Hamlib's "NET rigctl" at the same address shares the rig with the server instead of competing for the serial port. (An earlier idea, a rigctld-compatible port of the server's own, would have meant re-implementing that protocol for no gain.) Rigs that don't announce changes (the FT-857) are polled about once a second. Rotators are expected to follow the same approach through `rotctld`; to be confirmed when that work starts
 
 ---
 
 ## 12. Next Steps
 
 1. Review and confirm this specification, including the new Section 5
-2. Resolve the Section 11 open questions (5, 7, 10, 12 and 13) sufficiently to begin technical design
+2. Resolve the Section 11 open questions (5, 7 and the rotator half of 13) sufficiently to begin technical design
 3. Reconcile duplicate/conflicted files in the reference material
 4. Review the PyLogger codebase module by module as a reference and specification for porting
 5. Produce DDL and migrations from the data model document

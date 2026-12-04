@@ -118,7 +118,10 @@
 
   {#if file}
     <fieldset class="modes">
-      <legend>If a QSO is already in the log</legend>
+      <legend>
+        If a QSO is already in the log
+        <button class="link help-link" onclick={() => app.openHelp("08-import-export", "if-a-qso-is-already-in-the-log")}>Which to choose?</button>
+      </legend>
       {#each MODES as m (m.id)}
         <label class="choice">
           <input type="radio" name="mode" value={m.id} bind:group={mode} />

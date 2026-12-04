@@ -46,6 +46,189 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/awards/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which awards spots and decodes are checked against, and which confirmations count. */
+        get: operations["get_award_settings"];
+        /** Saves the award settings. Spots read afterwards, and decodes from then on, use them. */
+        put: operations["put_award_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cluster/command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends a command (such as `sh/dx 10`) to the node. Its reply arrives on the event stream. */
+        post: operations["cluster_command"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cluster/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connects to the configured cluster node (switching if already connected). Returns at once;
+         *     follow progress with the status or the event stream.
+         */
+        post: operations["cluster_connect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cluster/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disconnects from the cluster node and stops any reconnection attempts. */
+        post: operations["cluster_disconnect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cluster/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Returns the cluster connection settings. */
+        get: operations["get_cluster_settings"];
+        /** Replaces the cluster connection settings. They apply the next time a connection is made. */
+        put: operations["put_cluster_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cluster/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reports the state of the cluster connection. */
+        get: operations["get_cluster_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dxcc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether DXCC data (a Country Files `cty.dat`) has been loaded. */
+        get: operations["get_dxcc_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dxcc/cty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Loads (or replaces) the DXCC data from the text of a Country Files `cty.dat`. With it, spots
+         *     carry their country and an ATNO status. Big CTY is available from country-files.com.
+         */
+        put: operations["put_dxcc_cty"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dxcc/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Finds the DXCC entity of a callsign. */
+        get: operations["lookup_dxcc"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A stream of live events as server-sent events: `cluster_status` (sent first, then on every
+         *     change), `spot` (a new spot), `cluster_line` (a raw line from the node), `wsjtx_status`,
+         *     `wsjtx_decode`, `wsjtx_clear`, `qso_logged` (WSJT-X logged a QSO), `qso_updated` (the
+         *     server changed a QSO), `psk_status` and `psk_report` (PSK Reporter), and `rig_state`.
+         */
+        get: operations["events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -57,6 +240,181 @@ export interface paths {
         get: operations["health"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/log/stations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The stations in the log, one per callsign, most recently worked first, each with where it
+         *     is (from its locator, or else the middle of its DXCC entity once `cty.dat` is loaded).
+         *     Meant for plotting the log on a map.
+         */
+        get: operations["list_logged_stations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lookup/{call}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Looks a callsign up on QRZ.com. Answers are saved for 30 days; when QRZ can't be reached an
+         *     older saved answer is returned with `stale` set.
+         */
+        get: operations["lookup_callsign"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pskreporter/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reports of this station from PSK Reporter, newest first. Each receiver carries its
+         *     position and, with DXCC data loaded, its country.
+         */
+        get: operations["list_psk_reports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pskreporter/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the server follows PSK Reporter's live feed of reports of this station. */
+        get: operations["get_pskreporter_settings"];
+        /** Switches PSK Reporter on or off. Takes effect at once. */
+        put: operations["put_pskreporter_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pskreporter/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The link to PSK Reporter's live feed, how many reports are held, and the credit to show. */
+        get: operations["get_pskreporter_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qrz/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The QRZ.com settings. The password and API key are never returned, only whether they are
+         *     stored.
+         */
+        get: operations["get_qrz_settings"];
+        /**
+         * Replaces the QRZ.com settings. A password or API key left out is kept; an empty one is
+         *     removed. Secrets are stored encrypted with a key kept on this computer.
+         */
+        put: operations["put_qrz_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qrz/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How upload to the QRZ logbook stands: last run, QSOs waiting, and QSOs QRZ refused. */
+        get: operations["get_qrz_sync"];
+        put?: never;
+        /**
+         * Uploads waiting QSOs to the QRZ logbook now (up to 200 at a time), instead of waiting for
+         *     the next background run.
+         */
+        post: operations["run_qrz_sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qrz/sync/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tries the QSOs QRZ refused again at the next upload. */
+        post: operations["retry_qrz_sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qrz/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tries the stored QRZ settings: logs in for lookups, and asks the logbook for its status. */
+        post: operations["test_qrz"];
         delete?: never;
         options?: never;
         head?: never;
@@ -92,6 +450,141 @@ export interface paths {
         get: operations["get_qso"];
         put?: never;
         post?: never;
+        /** Deletes a QSO from the log. */
+        delete: operations["delete_qso"];
+        options?: never;
+        head?: never;
+        /**
+         * Changes some fields of a QSO. The body is a JSON object holding only the fields to change;
+         *     a field set to `null` is cleared. The result must still be a valid QSO (callsign, mode, date,
+         *     time and band or frequency are required), otherwise nothing is changed.
+         */
+        patch: operations["update_qso"];
+        trace?: never;
+    };
+    "/api/v1/rig/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sets the radio's mode. */
+        post: operations["set_rig_mode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rig/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The radio models Hamlib's rigctld can drive (from `rigctld -l`). */
+        get: operations["list_rig_models"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rig/ptt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keys or unkeys the radio. Keying lasts three seconds: repeat it (every second or so) while
+         *     the key is held. Transmissions are also cut off after the configured time-out.
+         */
+        post: operations["set_rig_ptt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rig/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How the radio is set up to be controlled. */
+        get: operations["get_rig_settings"];
+        /**
+         * Saves the radio settings and reconnects with them (starting or stopping a managed
+         *     rigctld as needed).
+         */
+        put: operations["put_rig_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rig/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the radio is doing: frequency, mode, PTT, meters, and the link to it. */
+        get: operations["get_rig_state"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rig/tune": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tunes the radio, as for a spot. */
+        post: operations["tune_rig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/spots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lists recent DX spots, newest first, each marked with whether the log already holds the
+         *     station (on any band, on this band, on this band and mode).
+         */
+        get: operations["list_spots"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -116,10 +609,280 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/wsjtx/call": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks WSJT-X (or WS, JTDX and other programs that speak its protocol) to call a station it
+         *     has decoded, exactly as if the operator had double-clicked the station's message: a recent
+         *     CQ from the station if there is one, otherwise its latest message. WSJT-X only acts if
+         *     "Accept UDP requests" is ticked in its Reporting settings, and doesn't say whether it did.
+         */
+        post: operations["call_in_wsjtx"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wsjtx/decodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent decodes from WSJT-X, newest first. CQ decodes carry the caller's status against the
+         *     log, and country when DXCC data is loaded.
+         */
+        get: operations["get_wsjtx_decodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wsjtx/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where the server listens for WSJT-X. */
+        get: operations["get_wsjtx_settings"];
+        /** Changes where the server listens for WSJT-X. Takes effect at once. */
+        put: operations["put_wsjtx_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wsjtx/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The state of the link to WSJT-X: whether the listener is up, whether WSJT-X is talking, and
+         *     what it last reported (frequency, mode, the station being worked).
+         */
+        get: operations["get_wsjtx_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description An award a station can count towards.
+         * @enum {string}
+         */
+        Award: "dxcc" | "waz" | "itu" | "was" | "grid" | "wpx" | "iota" | "sota" | "pota";
+        /** @description Which awards to look for, and which confirmations count. */
+        AwardSettings: {
+            /** @description The awards to show needs for. Empty shows none (only new call, worked, confirmed). */
+            awards: components["schemas"]["Award"][];
+            confirm: components["schemas"]["ConfirmSources"];
+        };
+        /** @description What a lookup service knows about a callsign. Fields the service doesn't give are absent. */
+        CallsignInfo: {
+            /**
+             * @description The callsign as the service has it (it may differ from what was asked, for instance
+             *     without a `/P`).
+             */
+            callsign: string;
+            country?: string | null;
+            /** Format: int64 */
+            cq_zone?: number | null;
+            /**
+             * Format: int64
+             * @description ADIF DXCC entity number.
+             */
+            dxcc?: number | null;
+            email?: string | null;
+            eqsl?: boolean | null;
+            /** @description When the service was asked, ISO 8601 UTC. */
+            fetched_at: string;
+            first_name?: string | null;
+            /** @description Maidenhead locator. */
+            grid?: string | null;
+            /** @description A picture the station has put on QRZ. */
+            image_url?: string | null;
+            iota?: string | null;
+            /** Format: int64 */
+            itu_zone?: number | null;
+            /**
+             * Format: double
+             * @description Latitude and longitude from the service (degrees north and east).
+             */
+            lat?: number | null;
+            /** Format: double */
+            lon?: number | null;
+            /** @description Whether the station uses LoTW, eQSL, and paper QSL cards (by mail). */
+            lotw?: boolean | null;
+            /** @description Full name: first name and surname. */
+            name?: string | null;
+            paper_qsl?: boolean | null;
+            /** @description QSL manager or routing ("via ..."). */
+            qsl_via?: string | null;
+            /** @description Town or city. */
+            qth?: string | null;
+            /** @description Which service answered: `qrz`. */
+            source: string;
+            /** @description True when the service couldn't be reached and this is an older saved answer. */
+            stale?: boolean;
+            /** @description State, province or county. */
+            state?: string | null;
+        };
+        /** @description Body of a request to send a command to the node. */
+        ClusterCommand: {
+            /** @description For instance `sh/dx 20` or `set/name Chris`. */
+            command: string;
+        };
+        /** @description A line the node sent, passed to clients for the raw feed. */
+        ClusterLine: {
+            text: string;
+        };
+        /** @description How to reach a cluster node. One set of settings per server. */
+        ClusterSettings: {
+            /** @description Connect when the server starts. */
+            auto_connect?: boolean;
+            /** @description Node host name or address. Empty until the user chooses a node. */
+            host: string;
+            /**
+             * @description Callsign to log in with, for instance one with an SSID. When absent the station
+             *     callsign is used.
+             */
+            login_callsign?: string | null;
+            /** @description Commands sent after logging in, such as `set/name Chris`. */
+            login_commands?: string[];
+            /**
+             * Format: int32
+             * @description Node TCP port (commonly 7300, 7373 or 23).
+             */
+            port: number;
+            /**
+             * Format: int32
+             * @description How long spots are kept, in hours (1 to 168).
+             */
+            retention_hours: number;
+        };
+        /**
+         * @description Where the connection to the node has got to.
+         * @enum {string}
+         */
+        ClusterState: "disconnected" | "connecting" | "connected" | "reconnecting";
+        /** @description The state of the cluster connection. */
+        ClusterStatus: {
+            /** @description The callsign logged in with. */
+            callsign?: string | null;
+            /** @description The node being used, once a connection has been requested. */
+            host?: string | null;
+            /** @description Why the last connection ended or failed, when it did. */
+            message?: string | null;
+            /** Format: int32 */
+            port?: number | null;
+            state: components["schemas"]["ClusterState"];
+        };
+        /**
+         * @description Which confirmations count. DXCC accepts LoTW and QSL cards; eQSL and QRZ confirmations
+         *     count for some awards and some operators want them counted.
+         */
+        ConfirmSources: {
+            card: boolean;
+            eqsl: boolean;
+            lotw: boolean;
+            qrz: boolean;
+        };
+        /** @description One decoded message. */
+        Decode: {
+            /** @description The calling station's DXCC entity, when DXCC data is loaded. */
+            country?: string | null;
+            /** @description The calling station, when the message is a CQ. */
+            cq_call?: string | null;
+            /**
+             * Format: int32
+             * @description Audio frequency of the signal, hertz.
+             */
+            df: number;
+            /**
+             * Format: double
+             * @description Time offset of the signal, seconds.
+             */
+            dt: number;
+            heard?: components["schemas"]["Heard"] | null;
+            id: string;
+            low_confidence: boolean;
+            message: string;
+            /** @description WSJT-X's one-character mode code (`~` for FT8, `+` for FT4). */
+            mode: string;
+            /** @description False when this repeats an earlier decode (a re-decode after a window finished). */
+            new: boolean;
+            off_air: boolean;
+            /** Format: int32 */
+            snr: number;
+            status?: components["schemas"]["SpotStatus"] | null;
+            /** @description UTC time of the decode, `HH:MM:SS`. */
+            time: string;
+            /**
+             * @description The message is addressed to this station (`ZL2CH K1ABC FN42`, `ZL2CH K1ABC -12`), by
+             *     someone else: a station calling or answering us. Filled in by the server.
+             */
+            to_me?: boolean;
+        };
+        /** @description What is known about the loaded `cty.dat`. */
+        DxccStatus: {
+            /** @description How many entities (including WAE-only areas) the file defines. */
+            entities: number;
+            loaded: boolean;
+            /** @description When the file was loaded, ISO 8601 UTC. */
+            loaded_at?: string | null;
+        };
+        /** @description A DXCC entity (or, for Country Files entries marked `*`, a WAE-only area). */
+        Entity: {
+            /**
+             * Format: int32
+             * @description The ADIF DXCC entity number. Only the `cty.csv` format carries it.
+             */
+            adif?: number | null;
+            continent: string;
+            /** Format: int32 */
+            cq_zone: number;
+            /** @description False for WAE-only areas, which do not count towards DXCC. */
+            dxcc: boolean;
+            /** Format: int32 */
+            itu_zone: number;
+            /** Format: double */
+            lat: number;
+            /**
+             * Format: double
+             * @description Degrees east (Country Files give degrees west; this is converted).
+             */
+            lon: number;
+            name: string;
+            /** @description The entity's primary prefix, which identifies it (for example `ZL`). */
+            prefix: string;
+        };
         /** @description Body of every error response from the API. */
         ErrorResponse: {
             /** @description Human-readable description of what went wrong. */
@@ -133,6 +896,22 @@ export interface components {
             server_version: string;
             /** @description Always `"ok"` when the server is up. */
             status: string;
+        };
+        /** @description The station that sent a decoded message, and what is known about it. */
+        Heard: {
+            call: string;
+            /** @description The station's DXCC entity, when DXCC data is loaded. Filled in by the server. */
+            country?: string | null;
+            /**
+             * @description The station's locator: from this message, or remembered from an earlier message of
+             *     the same station (a CQ or a reply carries it; reports and sign-offs don't).
+             */
+            grid?: string | null;
+            /** @description What the station would add for each award. Filled in by the server. */
+            needs?: components["schemas"]["Need"][];
+            position?: components["schemas"]["Position"] | null;
+            status?: components["schemas"]["SpotStatus"] | null;
+            tier?: components["schemas"]["Tier"] | null;
         };
         /**
          * @description What to do when an imported QSO matches one already in the log.
@@ -190,6 +969,235 @@ export interface components {
              * @description Records that matched a QSO in the log and changed it (merge and overwrite modes).
              */
             updated: number;
+        };
+        /**
+         * @description What the WSJT-X listener is doing.
+         * @enum {string}
+         */
+        ListenerState: "disabled" | "listening" | "error";
+        /**
+         * @description A station in the log: every QSO with one callsign, summarised, with where the station is.
+         *     Used to plot the log on a map.
+         */
+        LoggedStation: {
+            /** @description The bands worked, in no particular order. */
+            bands: string[];
+            callsign: string;
+            /** @description Whether any of the QSOs is confirmed (QSL card, LoTW or eQSL). */
+            confirmed: boolean;
+            /** @description The DXCC entity: from `cty.dat` when it is loaded, otherwise as logged. */
+            country?: string | null;
+            /** @description The locator from the most recent QSO that has one. */
+            grid?: string | null;
+            /** @description The most recent QSO, `YYYY-MM-DD`. */
+            last_date: string;
+            position?: components["schemas"]["Position"] | null;
+            /**
+             * Format: int64
+             * @description How many QSOs the log has with the station.
+             */
+            qsos: number;
+        };
+        /** @description Stations in the log, most recently worked first. */
+        LoggedStationList: {
+            stations: components["schemas"]["LoggedStation"][];
+            /**
+             * Format: int64
+             * @description How many stations match the filter, before the limit.
+             */
+            total: number;
+        };
+        /**
+         * @description One thing a station would add: an award, how it is needed, and the entity, band, mode
+         *     group, zone, state, square, prefix or reference concerned.
+         */
+        Need: {
+            award: components["schemas"]["Award"];
+            kind: components["schemas"]["NeedKind"];
+            /**
+             * @description What is needed, ready to show: `Japan`, `20m`, `digital`, `25` (a zone), `NV`,
+             *     `PM74`, `JA3`, `AS-007`, `W6/CT-001`, `K-1234`.
+             */
+            value: string;
+        };
+        /**
+         * @description What kind of need a station is for an award.
+         * @enum {string}
+         */
+        NeedKind: "new" | "new_band" | "new_mode" | "unconfirmed";
+        /** @description Where a station is. */
+        Position: {
+            /**
+             * Format: double
+             * @description Degrees north (south negative).
+             */
+            lat: number;
+            /**
+             * Format: double
+             * @description Degrees east (west negative).
+             */
+            lon: number;
+            source: components["schemas"]["PositionSource"];
+        };
+        /**
+         * @description How a position was found, which says how far it can be trusted.
+         * @enum {string}
+         */
+        PositionSource: "grid" | "dxcc";
+        /**
+         * @description The state of the server's link to the feed.
+         * @enum {string}
+         */
+        PskLinkState: "off" | "no_callsign" | "connecting" | "connected" | "retrying";
+        /** @description One station's report of hearing this station. */
+        PskReport: {
+            /** @description For example `20m`. */
+            band?: string | null;
+            /** @description The receiver's country, from the loaded Country Files data. Filled in by the server. */
+            country?: string | null;
+            /**
+             * Format: int64
+             * @description The transmitted frequency in hertz.
+             */
+            frequency_hz?: number | null;
+            /** @description For example `FT8`. */
+            mode?: string | null;
+            position?: components["schemas"]["Position"] | null;
+            /** @description The station that heard it. */
+            receiver: string;
+            /**
+             * Format: int32
+             * @description The receiver's ADIF DXCC entity number, as PSK Reporter has it.
+             */
+            receiver_dxcc?: number | null;
+            /** @description The receiver's locator. */
+            receiver_grid?: string | null;
+            /** @description The station heard (this station). */
+            sender: string;
+            /** @description The locator the sender was sending, if any. */
+            sender_grid?: string | null;
+            /**
+             * Format: int64
+             * @description The feed's sequence number, unique to each report.
+             */
+            sequence: number;
+            /**
+             * Format: int32
+             * @description Signal-to-noise ratio in dB, as the receiver measured it.
+             */
+            snr?: number | null;
+            /** @description When the receiver reported it, ISO 8601 UTC (`2026-12-04T03:12:45Z`). */
+            time: string;
+            /**
+             * Format: int64
+             * @description The same moment in seconds since 1970, for sorting and ageing.
+             */
+            unix: number;
+        };
+        /** @description Whether to follow PSK Reporter. */
+        PskReporterSettings: {
+            /** @description Receive live reports of this station's signal (by its station callsign). */
+            enabled: boolean;
+        };
+        /** @description How the link to the feed stands, and what has come through it. */
+        PskReporterStatus: {
+            /** @description The callsign whose reports are followed. */
+            callsign?: string | null;
+            /** @description The credit to show with the data. */
+            credit: string;
+            /** @description When the latest report arrived, ISO 8601 UTC. */
+            last_report?: string | null;
+            /** @description What went wrong, when retrying. */
+            message?: string | null;
+            /** @description Reports held (from the last two hours). */
+            reports: number;
+            state: components["schemas"]["PskLinkState"];
+        };
+        /** @description Keying the radio. */
+        PttRequest: {
+            on: boolean;
+        };
+        /** @description QRZ settings as the API shows them. Secrets are never sent back, only whether they are set. */
+        QrzSettings: {
+            /** @description Whether a Logbook API key is stored (it is needed for upload). */
+            has_api_key: boolean;
+            /** @description Whether a QRZ.com password is stored (it is needed for lookups). */
+            has_password: boolean;
+            /** @description Look callsigns up on QRZ when logging. */
+            lookups_enabled: boolean;
+            /** @description Upload QSOs to the QRZ logbook. */
+            sync_enabled: boolean;
+            /**
+             * @description Only QSOs on or after this date (`YYYY-MM-DD`) are uploaded. Set to the day upload is
+             *     first switched on, so a whole history isn't sent by surprise; set it earlier to upload
+             *     older QSOs too.
+             */
+            upload_since?: string | null;
+            /** @description The QRZ.com username (normally your callsign). */
+            username: string;
+        };
+        /** @description QRZ settings as a client submits them. */
+        QrzSettingsInput: {
+            /**
+             * @description A new Logbook API key (from the logbook's Settings page on QRZ.com). Leave it out to
+             *     keep the stored one; an empty string removes it.
+             */
+            api_key?: string | null;
+            lookups_enabled?: boolean;
+            /** @description A new password. Leave it out to keep the stored one; an empty string removes it. */
+            password?: string | null;
+            sync_enabled?: boolean;
+            upload_since?: string | null;
+            username: string;
+        };
+        /** @description What one upload run did. */
+        QrzSyncReport: {
+            /**
+             * Format: int64
+             * @description QSOs QRZ already had.
+             */
+            already_there: number;
+            /**
+             * Format: int64
+             * @description QSOs QRZ refused this time.
+             */
+            refused: number;
+            /**
+             * Format: int64
+             * @description QSOs changed since they were uploaded, replaced on QRZ.
+             */
+            replaced: number;
+            /** @description How things stand afterwards. */
+            status: components["schemas"]["QrzSyncStatus"];
+            /**
+             * Format: int64
+             * @description New QSOs QRZ accepted.
+             */
+            uploaded: number;
+        };
+        /** @description How upload to QRZ stands. */
+        QrzSyncStatus: {
+            enabled: boolean;
+            /** @description QSOs QRZ refused. Each is tried again once it is changed, or with "Retry". */
+            failed: components["schemas"]["SyncFailure"][];
+            /** @description The error that stopped it, if one did. */
+            last_error?: string | null;
+            /** @description When upload last ran, ISO 8601 UTC. */
+            last_sync_at?: string | null;
+            /** @description What happened then, in words. */
+            last_sync_status?: string | null;
+            /**
+             * Format: int64
+             * @description QSOs waiting to go (new, or changed since they went).
+             */
+            pending: number;
+        };
+        /** @description The result of trying the stored settings against QRZ. */
+        QrzTestResult: {
+            /** @description Upload: whether the API key opens a logbook, and which. */
+            logbook: components["schemas"]["ServiceCheck"];
+            /** @description Lookups: whether the username and password log in, and the subscription found. */
+            lookups: components["schemas"]["ServiceCheck"];
         };
         /** @description A stored QSO: its content plus the server-assigned id and timestamps (UTC). */
         Qso: components["schemas"]["QsoData"] & {
@@ -527,6 +1535,184 @@ export interface components {
              */
             total: number;
         };
+        /** @description Published when WSJT-X logs a QSO and the server has recorded it. */
+        QsoLoggedEvent: {
+            /** @description True for a new QSO, false when it completed one already in the log. */
+            added: boolean;
+            band?: string | null;
+            callsign?: string | null;
+            /**
+             * Format: int64
+             * @description The QSO in the log (new, or the one it completed), when it could be found.
+             */
+            id?: number | null;
+            mode?: string | null;
+        };
+        /** @enum {string} */
+        RigConnection: "managed" | "external";
+        /** @enum {string} */
+        RigLink: "off" | "connecting" | "connected" | "no_radio" | "retrying";
+        /** @description A rig mode to set. */
+        RigModeRequest: {
+            /**
+             * Format: int32
+             * @description Receive bandwidth in hertz; 0 or absent for the radio's usual width.
+             */
+            passband_hz?: number | null;
+            /** @description Hamlib's name: `USB`, `LSB`, `CW`, `CWR`, `AM`, `FM`, `RTTY`, `PKTUSB`… */
+            rig_mode: string;
+        };
+        /** @description A model `rigctld` can drive. */
+        RigModel: {
+            maker: string;
+            model: string;
+            /** Format: int32 */
+            number: number;
+            /** @description Hamlib's own view of its support: `Stable`, `Beta`, `Alpha`, `Untested`. */
+            status: string;
+        };
+        /** @description The radio, as the server has it configured. */
+        RigSettings: {
+            /**
+             * Format: int32
+             * @description The serial speed, for `managed`; 0 for the model's default.
+             */
+            baud: number;
+            /** @description Start `rigctld` (`managed`) or use one already running (`external`). */
+            connection: components["schemas"]["RigConnection"];
+            /**
+             * @description The rig mode used for data modes (FT8, RTTY by AFSK and so on) when tuning to a spot:
+             *     `USB` suits every radio; `PKTUSB` selects a radio's data mode where it has one.
+             */
+            data_mode: string;
+            /** @description Control the radio. */
+            enabled: boolean;
+            /** @description Further `rigctld` arguments, for `managed`, such as `--set-conf=rts_state=OFF`. */
+            extra_args: string;
+            /** @description Where `rigctld` listens. For `managed`, other programs (WS) connect here too. */
+            host: string;
+            /**
+             * Format: int32
+             * @description Hamlib's model number, for `managed` (1022 is the FT-857, 2021 the K2, 1 a dummy).
+             */
+            model: number;
+            /**
+             * Format: int32
+             * @description How often to read the radio, in milliseconds (250 to 5000).
+             */
+            poll_ms: number;
+            /** Format: int32 */
+            port: number;
+            /**
+             * @description `rigctld`'s path, for `managed`. Empty: look for it on the PATH and in the usual
+             *     install folders.
+             */
+            rigctld_path: string;
+            /** @description The radio's serial port, for `managed`: `COM3`, `/dev/ttyUSB0`. */
+            serial_port: string;
+            /**
+             * Format: int32
+             * @description The longest one transmission may last before the server releases PTT, in seconds
+             *     (10 to 600).
+             */
+            tx_timeout_s: number;
+        };
+        /** @description What the radio is doing, as last read. */
+        RigState: {
+            /** @description The band of the frequency, such as `20m`. */
+            band?: string | null;
+            /** Format: int64 */
+            freq_hz?: number | null;
+            /** @description How the link to the radio stands. */
+            link: components["schemas"]["RigLink"];
+            /** @description What went wrong, when it isn't working. */
+            message?: string | null;
+            /** @description The radio's model, as Hamlib names it. */
+            model_name?: string | null;
+            /**
+             * Format: int32
+             * @description The receive bandwidth in hertz.
+             */
+            passband_hz?: number | null;
+            /**
+             * Format: float
+             * @description Output power as a fraction of full power (0 to 1), when transmitting.
+             */
+            power?: number | null;
+            /** @description Transmitting. */
+            ptt: boolean;
+            /** @description Hamlib's name for the mode: `USB`, `CW`, `PKTUSB`… */
+            rig_mode?: string | null;
+            /**
+             * Format: int32
+             * @description Signal strength in dB relative to S9 (Hamlib's `STRENGTH`), when receiving.
+             */
+            strength_db?: number | null;
+            /**
+             * Format: float
+             * @description Standing-wave ratio, when transmitting.
+             */
+            swr?: number | null;
+            /**
+             * Format: int32
+             * @description The longest one transmission may last, in seconds.
+             */
+            tx_timeout_s: number;
+            /** @description When the server last read the radio, ISO 8601 UTC. */
+            updated?: string | null;
+            vfo?: string | null;
+        };
+        /** @description One part of [`QrzTestResult`]. */
+        ServiceCheck: {
+            /** @description What was found, or what went wrong, in words. */
+            message: string;
+            ok: boolean;
+        };
+        /** @description A stored spot. */
+        Spot: {
+            band?: string | null;
+            comment?: string | null;
+            /** @description The DXCC entity, once `cty.dat` is loaded. Computed, not stored. */
+            country?: string | null;
+            dx_call: string;
+            /** Format: double */
+            freq_khz: number;
+            /** Format: int64 */
+            id: number;
+            mode?: string | null;
+            /** @description What the station would add for each award, most wanted first. Computed, not stored. */
+            needs?: components["schemas"]["Need"][];
+            position?: components["schemas"]["Position"] | null;
+            /** @description When the server received it, ISO 8601 UTC. */
+            received_at: string;
+            /** @description Where the spot came from: `cluster`, later `wsjtx` or `manual`. */
+            source: string;
+            /** @description When the spot was made, ISO 8601 UTC. */
+            spot_time: string;
+            /** @description The reporting station; absent for decodes made locally. */
+            spotter?: string | null;
+            /**
+             * @description The spotter's locator, when the node adds it to the end of the spot line. It is not
+             *     the spotted station's.
+             */
+            spotter_grid?: string | null;
+            /** @description Where the station stands against the log. Computed, not stored. */
+            status: components["schemas"]["SpotStatus"];
+            /** @description The station summed up for colouring and sorting. Computed, not stored. */
+            tier?: components["schemas"]["Tier"];
+            /** @description Computed from the log when the spot is read; not stored. */
+            worked: components["schemas"]["Worked"];
+        };
+        /** @description A list of spots, newest first. */
+        SpotList: {
+            spots: components["schemas"]["Spot"][];
+        };
+        /**
+         * @description Where a spotted station stands against the log, in the terms hunters use. The first of
+         *     these that applies wins, so the list runs from most to least interesting.
+         * @enum {string}
+         */
+        SpotStatus: "atno" | "new_band" | "new_mode" | "new_call" | "worked" | "confirmed";
         /** @description The stored station settings. */
         StationSettings: {
             /** @description The station's callsign. */
@@ -568,6 +1754,121 @@ export interface components {
             station_name?: string | null;
             /** @description Time zone name, e.g. `Europe/London`. */
             timezone?: string | null;
+        };
+        /** @description A QSO QRZ refused. */
+        SyncFailure: {
+            /** @description When it was refused, ISO 8601 UTC. */
+            at: string;
+            callsign: string;
+            error: string;
+            qso_date: string;
+            /** Format: int64 */
+            qso_id: number;
+            time_on: string;
+        };
+        /**
+         * @description A station summed up for colouring and sorting, most wanted first.
+         * @enum {string}
+         */
+        Tier: "dxcc" | "dxcc_unconfirmed" | "slot" | "award" | "new_call" | "worked" | "confirmed";
+        /** @description Where to tune the radio. */
+        TuneRequest: {
+            /** @description …or as typed: `14.074` (MHz), `14074` (kHz), `14.074.00`. */
+            freq?: string | null;
+            /**
+             * Format: int64
+             * @description The frequency in hertz…
+             */
+            freq_hz?: number | null;
+            /**
+             * @description A log mode (`SSB`, `CW`, `FT8`): the radio is put in the mode that suits it there.
+             *     Left out, the radio's mode is left alone.
+             */
+            mode?: string | null;
+        };
+        /** @description Whether the QSO log already holds the spotted station. */
+        Worked: {
+            /** @description Worked on any band or mode. */
+            before: boolean;
+            /** @description Worked on this band. */
+            on_band: boolean;
+            /** @description Worked on this band and mode. */
+            on_band_mode: boolean;
+        };
+        /** @description Asks WSJT-X to call a station. */
+        WsjtxCallRequest: {
+            /** @description The station to call, as WSJT-X decoded it. */
+            call: string;
+        };
+        /** @description What was asked of WSJT-X. */
+        WsjtxCallResult: {
+            /**
+             * @description True when that message is a CQ or QRZ, which WSJT-X answers by itself (if Enable Tx
+             *     allows). For any other message it only sets up the reply, as a double-click does.
+             */
+            calling: boolean;
+            /** @description The decoded message WSJT-X was asked to act on. */
+            message: string;
+            /** @description The program asked, as it names itself (`WSJT-X`, or WS's or JTDX's own name). */
+            program?: string | null;
+        };
+        /** @description The state of the link to WSJT-X. */
+        WsjtxLink: {
+            /** @description WSJT-X has been heard from recently and has not said it closed. */
+            connected: boolean;
+            /** @description When a datagram last arrived, ISO 8601 UTC. */
+            last_heard?: string | null;
+            listener: components["schemas"]["ListenerState"];
+            /** @description The address being listened on, or the problem if it could not be opened. */
+            message?: string | null;
+            /** @description WSJT-X's instance name. */
+            program?: string | null;
+            status?: components["schemas"]["WsjtxStatus"] | null;
+            version?: string | null;
+        };
+        /** @description Where the server listens for WSJT-X. */
+        WsjtxSettings: {
+            /**
+             * @description The local address to listen on. `127.0.0.1` accepts only WSJT-X on this computer;
+             *     `0.0.0.0` accepts it from any computer on the network.
+             */
+            bind_address: string;
+            /** @description Listen at all. */
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description The UDP port, which must match WSJT-X's "UDP Server port number" (default 2237).
+             */
+            port: number;
+        };
+        /** @description What WSJT-X is doing right now. */
+        WsjtxStatus: {
+            /** @description WSJT-X's configuration (rig profile) name. */
+            config_name: string;
+            de_call: string;
+            de_grid: string;
+            decoding: boolean;
+            /**
+             * Format: int64
+             * @description Dial frequency in hertz.
+             */
+            dial_freq_hz: number;
+            /** @description The station being worked, as typed or selected in WSJT-X. */
+            dx_call: string;
+            dx_grid: string;
+            id: string;
+            mode: string;
+            report: string;
+            /** Format: int32 */
+            rx_df: number;
+            sub_mode: string;
+            transmitting: boolean;
+            /** Format: int32 */
+            tx_df: number;
+            tx_enabled: boolean;
+            /** @description The message WSJT-X is sending or about to send. */
+            tx_message: string;
+            tx_mode: string;
         };
     };
     responses: never;
@@ -642,6 +1943,318 @@ export interface operations {
             };
         };
     };
+    get_award_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Award settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AwardSettings"];
+                };
+            };
+        };
+    };
+    put_award_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AwardSettings"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AwardSettings"];
+                };
+            };
+        };
+    };
+    cluster_command: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClusterCommand"];
+            };
+        };
+        responses: {
+            /** @description Sent */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid command */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not connected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cluster_connect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connecting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterStatus"];
+                };
+            };
+            /** @description No node or callsign configured */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cluster_disconnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnecting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterStatus"];
+                };
+            };
+        };
+    };
+    get_cluster_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterSettings"];
+                };
+            };
+        };
+    };
+    put_cluster_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClusterSettings"];
+            };
+        };
+        responses: {
+            /** @description The stored settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterSettings"];
+                };
+            };
+            /** @description Invalid settings */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_cluster_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterStatus"];
+                };
+            };
+        };
+    };
+    get_dxcc_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description DXCC data status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DxccStatus"];
+                };
+            };
+        };
+    };
+    put_dxcc_cty: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The contents of cty.dat */
+        requestBody: {
+            content: {
+                "text/plain": string;
+            };
+        };
+        responses: {
+            /** @description Loaded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DxccStatus"];
+                };
+            };
+            /** @description Not a cty.dat file */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    lookup_dxcc: {
+        parameters: {
+            query: {
+                /** @description The callsign to look up. */
+                call: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entity */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entity"];
+                };
+            };
+            /** @description No DXCC data loaded, or the callsign matches no entity */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description An event stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
@@ -658,6 +2271,324 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    list_logged_stations: {
+        parameters: {
+            query?: {
+                /** @description Most stations returned, 1 to 20000 (default 5000). */
+                limit?: number;
+                /** @description Only QSOs on these bands, comma-separated, for instance `20m,40m`. */
+                band?: string;
+                /** @description Only QSOs in these modes, comma-separated, for instance `FT8,CW`. */
+                mode?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stations in the log */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoggedStationList"];
+                };
+            };
+            /** @description Invalid filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    lookup_callsign: {
+        parameters: {
+            query?: {
+                /** @description Ask QRZ even if a recent answer is saved. */
+                refresh?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Callsign */
+                call: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What QRZ knows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallsignInfo"];
+                };
+            };
+            /** @description Not a callsign */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description QRZ has no record of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Lookups aren't set up */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description QRZ refused or couldn't be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_psk_reports: {
+        parameters: {
+            query?: {
+                /** @description Only reports from the last this many minutes, 1 to 120 (default 30). */
+                max_age_minutes?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reports */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PskReport"][];
+                };
+            };
+        };
+    };
+    get_pskreporter_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PSK Reporter settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PskReporterSettings"];
+                };
+            };
+        };
+    };
+    put_pskreporter_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PskReporterSettings"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PskReporterSettings"];
+                };
+            };
+        };
+    };
+    get_pskreporter_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Link status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PskReporterStatus"];
+                };
+            };
+        };
+    };
+    get_qrz_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description QRZ settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrzSettings"];
+                };
+            };
+        };
+    };
+    put_qrz_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QrzSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description Stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrzSettings"];
+                };
+            };
+            /** @description Invalid settings */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_qrz_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Upload status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrzSyncStatus"];
+                };
+            };
+        };
+    };
+    run_qrz_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the run did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrzSyncReport"];
+                };
+            };
+        };
+    };
+    retry_qrz_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Upload status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrzSyncStatus"];
+                };
+            };
+        };
+    };
+    test_qrz: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What worked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrzTestResult"];
                 };
             };
         };
@@ -752,6 +2683,332 @@ export interface operations {
             };
         };
     };
+    delete_qso: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description QSO id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such QSO */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_qso: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description QSO id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** @description The fields to change */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QsoData"];
+            };
+        };
+        responses: {
+            /** @description The updated QSO */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Qso"];
+                };
+            };
+            /** @description Invalid change */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such QSO */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_rig_mode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RigModeRequest"];
+            };
+        };
+        responses: {
+            /** @description Set */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RigState"];
+                };
+            };
+            /** @description The radio isn't connected or refused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_rig_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Models */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RigModel"][];
+                };
+            };
+            /** @description rigctld wasn't found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_rig_ptt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PttRequest"];
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RigState"];
+                };
+            };
+            /** @description The radio isn't connected or refused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_rig_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rig settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RigSettings"];
+                };
+            };
+        };
+    };
+    put_rig_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RigSettings"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RigSettings"];
+                };
+            };
+            /** @description Invalid settings */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_rig_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rig state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RigState"];
+                };
+            };
+        };
+    };
+    tune_rig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TuneRequest"];
+            };
+        };
+        responses: {
+            /** @description Tuned */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RigState"];
+                };
+            };
+            /** @description No usable frequency */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The radio isn't connected or refused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_spots: {
+        parameters: {
+            query?: {
+                /** @description Page size, 1 to 1000 (default 200). */
+                limit?: number;
+                /** @description Comma-separated bands, for instance `20m,40m`. */
+                band?: string;
+                /** @description Comma-separated modes, for instance `FT8,CW`. */
+                mode?: string;
+                /** @description A callsign or pattern (`VP8*`, `G4?BC`); without wildcards it matches the start. */
+                call?: string;
+                /** @description Only spots from the last this-many minutes (1 to 10080). */
+                max_age_minutes?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Spots */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpotList"];
+                };
+            };
+            /** @description Invalid filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_station: {
         parameters: {
             query?: never;
@@ -810,6 +3067,150 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    call_in_wsjtx: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WsjtxCallRequest"];
+            };
+        };
+        responses: {
+            /** @description Sent to WSJT-X */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WsjtxCallResult"];
+                };
+            };
+            /** @description Not a callsign */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The station hasn't been decoded */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description WSJT-X is not connected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_wsjtx_decodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recent decodes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decode"][];
+                };
+            };
+        };
+    };
+    get_wsjtx_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description WSJT-X listener settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WsjtxSettings"];
+                };
+            };
+        };
+    };
+    put_wsjtx_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WsjtxSettings"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WsjtxSettings"];
+                };
+            };
+            /** @description Invalid settings */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_wsjtx_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Link status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WsjtxLink"];
                 };
             };
         };

@@ -24,3 +24,6 @@ clients/logbook/src-tauri/gen/
 Thumbs.db
 .idea/
 .vscode/
+
+# Machine key for stored credentials (src/secrets.rs): never commit
+machine.key

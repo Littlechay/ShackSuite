@@ -12,7 +12,7 @@ use tower::ServiceExt;
 async fn new_app() -> Router {
     let pool = db::open_in_memory().await.unwrap();
     db::migrate(&pool).await.unwrap();
-    shack_server::app(AppState { db: pool })
+    shack_server::app(AppState::new(pool))
 }
 
 async fn send(
@@ -650,4 +650,84 @@ async fn invalid_import_options_are_rejected() {
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
     }
+}
+
+#[tokio::test]
+async fn a_qso_can_be_changed_by_sending_only_the_changed_fields() {
+    let app = new_app().await;
+    let mut qso = valid_qso();
+    qso["name"] = json!("Old name");
+    qso["comment"] = json!("keep me");
+    let (_, created) = send_json(&app, "POST", "/api/v1/qsos", qso).await;
+    let id = created["id"].as_i64().unwrap();
+    let uri = format!("/api/v1/qsos/{id}");
+
+    let (status, body) = send_json(
+        &app,
+        "PATCH",
+        &uri,
+        json!({"callsign": "g4xyz", "name": "New name", "rst_sent": "57", "comment": null}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["callsign"], "G4XYZ");
+    assert_eq!(body["name"], "New name");
+    assert_eq!(body["rst_sent"], "57");
+    assert!(body["comment"].is_null(), "null clears a field");
+    // Everything not mentioned is untouched.
+    assert_eq!(body["mode"], "FT8");
+    assert_eq!(body["band"], "20m");
+    assert_eq!(body["qso_date"], created["qso_date"]);
+    assert_eq!(body["created_at"], created["created_at"]);
+
+    let (_, fetched) = get_json(&app, &uri).await;
+    assert_eq!(fetched["callsign"], "G4XYZ");
+}
+
+#[tokio::test]
+async fn an_invalid_change_is_refused_and_changes_nothing() {
+    let app = new_app().await;
+    let (_, created) = send_json(&app, "POST", "/api/v1/qsos", valid_qso()).await;
+    let uri = format!("/api/v1/qsos/{}", created["id"]);
+
+    let (status, body) = send_json(&app, "PATCH", &uri, json!({"callsign": null})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["error"].as_str().unwrap().contains("callsign"));
+    let (status, body) =
+        send_json(&app, "PATCH", &uri, json!({"name": "ok", "freq": "fast"})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = send_json(&app, "PATCH", &uri, json!({"id": 99})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["error"].as_str().unwrap().contains("unknown field"));
+    let (status, _) = send(&app, "PATCH", &uri, "not json").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (_, fetched) = get_json(&app, &uri).await;
+    assert_eq!(fetched["callsign"], "G4ABC");
+    assert!(
+        fetched["name"].is_null(),
+        "the refused change left no trace"
+    );
+
+    let (status, _) = send_json(&app, "PATCH", "/api/v1/qsos/999", json!({"name": "x"})).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_qso_can_be_deleted() {
+    let app = new_app().await;
+    let (_, a) = send_json(&app, "POST", "/api/v1/qsos", valid_qso()).await;
+    let (_, b) = send_json(&app, "POST", "/api/v1/qsos", valid_qso()).await;
+    let uri = format!("/api/v1/qsos/{}", a["id"]);
+
+    let (status, _) = send(&app, "DELETE", &uri, Body::empty()).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = get_json(&app, &uri).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = send(&app, "DELETE", &uri, Body::empty()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (_, list) = get_json(&app, "/api/v1/qsos").await;
+    assert_eq!(list["total"], 1);
+    assert_eq!(list["items"][0]["id"], b["id"]);
 }

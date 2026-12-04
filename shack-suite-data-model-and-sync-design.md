@@ -118,7 +118,7 @@ Both directions are in scope for v1:
 
 ### 3.3 Credential storage
 
-Sync requires storing sensitive credentials per service: API keys (QRZ, ClubLog), username/password (eQSL), and a signing certificate (LoTW). These are stored **encrypted at rest in the database, keyed to a locally-stored machine key** — not in plain text, and not relying on an external secrets service.
+Sync requires storing sensitive credentials per service: API keys (QRZ, ClubLog), username/password (eQSL), and a signing certificate (LoTW). These are stored **encrypted at rest in the database, keyed to a locally-stored machine key** — not in plain text, and not relying on an external secrets service. *Implemented for QRZ in migration 0006; see Section 12.6.*
 
 Proposed table:
 
@@ -186,7 +186,7 @@ A change from the previous PyLogger design: spots were previously held only in a
 | `snr` | WSJT-X decodes only |
 | `spot_time` | Time the spot/decode occurred |
 | `received_at` | Time the server received it |
-| `grid` | |
+| `grid` | The locator at the end of a spot line. Nodes put the **spotter's** locator there (DXSpider's `set/dxgrid`), so the API returns it as `spotter_grid` and it is not used as the spotted station's position or grid |
 | `dxcc` / `country` | Cached from a callsign lookup, to avoid repeat lookups for the same callsign |
 
 **Retention policy:** time-based purge — spots older than a configurable number of hours are deleted. (Default value TBD — a follow-up decision, not blocking the schema design.)
@@ -244,8 +244,8 @@ Trivial but necessary — tracks the currently-applied schema version and migrat
 
 Small, non-blocking items to settle before or during implementation:
 
-1. ~~Exact field types for each column~~ — **resolved** for QSOs, Station Settings and Contests by migration 0001 (see Section 12); still open for Spots, Watchlist and sync credentials
-2. Default spot retention window (hours) — and whether it's user-configurable per install
+1. ~~Exact field types for each column~~ — **resolved** for QSOs, Station Settings and Contests by migration 0001, Spots by 0003 and sync credentials by 0006 (see Section 12); still open for the Watchlist
+2. ~~Default spot retention window~~ — settled: 24 hours, configurable per install (1 to 168).
 3. Full enum of `pattern_type` values for the Watchlist table
 4. Exact contest exchange field structure — different contests have different exchange formats, which may need a more flexible (e.g. key/value) structure rather than fixed `exchange_sent`/`exchange_rcvd` columns
 5. LoTW signing implementation approach — shell out to TQSL vs. reimplement signing (a technical design task in its own right)
@@ -275,6 +275,8 @@ Migration `0001_initial_schema.sql` (in `crates/shack-server/migrations/`) imple
 
 Migration `0002_comment_notes_extra_fields.sql` adds `comment`, `notes`, `qso_date_off` and the `extra_fields` catch-all described in 12.1.
 
+Migration `0003_spots_and_cluster.sql` adds the `spots` table (Section 6) and a singleton `cluster_settings` table; see 12.2. Migration `0004_dxcc_data.sql` stores the loaded Country Files text (12.3), and `0005_wsjtx_settings.sql` holds the WSJT-X listener settings (12.5). `0006_qrz.sql` is described in 12.6, `0007_pskreporter.sql` (a singleton on/off switch) in 12.7, `0008_rig.sql` in 12.8, and `0009_awards.sql` in 12.9.
+
 ### 12.1 API and ADIF (first implementation)
 
 Endpoints under `/api/v1` (the OpenAPI document at `/api/v1/openapi.json` is authoritative):
@@ -287,6 +289,20 @@ Endpoints under `/api/v1` (the OpenAPI document at `/api/v1/openapi.json` is aut
 | `GET /qsos/{id}` | Fetch one QSO |
 | `POST /adif/import?mode&dry_run&time_tolerance_minutes` | Import an `.adi` file (body is the file); returns an import report. `mode` is `merge` (default), `overwrite` or `skip`; `dry_run=true` reports without changing anything |
 | `GET /adif/export` | Download the whole log as ADIF |
+| `PATCH`, `DELETE /qsos/{id}` | Change some fields of a QSO; delete a QSO |
+| `PUT /dxcc/cty`, `GET /dxcc`, `GET /dxcc/lookup` | Load Country Files data; whether it is loaded; the entity of a callsign |
+| `GET`, `PUT /wsjtx/settings`, `GET /wsjtx/status`, `GET /wsjtx/decodes` | The WSJT-X listener, the link to WSJT-X, and recent decodes |
+| `GET`, `PUT /cluster/settings` | The DX cluster node, login callsign, login commands and spot retention |
+| `GET /cluster/status`, `POST /cluster/connect`, `POST /cluster/disconnect` | State of, and control over, the server's cluster connection |
+| `POST /cluster/command` | Send a command such as `sh/dx 10` to the node (409 if not connected) |
+| `GET /spots?band&mode&call&max_age_minutes&limit` | Recent spots, newest first, each marked with what the log already holds |
+| `GET /log/stations?band&mode&limit` | The log summarised by callsign, each with a position, for the map |
+| `POST /wsjtx/call` | Ask WSJT-X to call a station it has decoded (12.5) |
+| `GET`, `PUT /qrz/settings`, `POST /qrz/test`, `GET /lookup/{call}`, `GET`, `POST /qrz/sync`, `POST /qrz/sync/retry` | QRZ.com settings, lookups and logbook upload (12.6) |
+| `GET`, `PUT /pskreporter/settings`, `GET /pskreporter/status`, `GET /pskreporter/reports?max_age_minutes` | PSK Reporter's live feed of reports of this station (12.7) |
+| `GET`, `PUT /awards/settings` | Which awards spots and decodes are checked against, and which confirmations count (12.9) |
+| `GET`, `PUT /rig/settings`, `GET /rig/state`, `GET /rig/models`, `POST /rig/tune`, `POST /rig/mode`, `POST /rig/ptt` | Rig control through Hamlib's rigctld (12.8) |
+| `GET /events` | Live server-sent events: `cluster_status`, `spot`, `cluster_line`, `wsjtx_status`, `wsjtx_decode`, `wsjtx_clear`, `qso_logged`, `qso_updated`, `psk_status`, `psk_report`, `rig_state` |
 
 Behaviour worth knowing:
 
@@ -306,7 +322,87 @@ Known gaps, to be addressed later:
 - `CONTEST_ID` is not mapped (a contest is a `contests` row an ADIF file cannot identify). Like every other ADIF field the program doesn't use yet, it is kept in `extra_fields` (see below), so contest membership still isn't lost; Cabrillo export is a separate feature.
 - Band is not derived from frequency, so a QSO logged with only a frequency exports without `BAND`.
 - ADIF field lengths are read as bytes, but if that doesn't land on the next tag they are tried as characters, because QRZ and some other programs count characters (which differs for accented and non-Latin text). Values that aren't valid UTF-8 are read as Windows-1252, since real files mix both. Exports use UTF-8 with byte lengths.
-- QSOs cannot yet be edited or deleted through the API, and the duplicate rule is fixed.
 - Browser requests are accepted only from the desktop client's origins (Tauri's webview and the Vite dev server on port 1420), so a web page you happen to visit cannot read or change the log through localhost. Requests with no `Origin` header, such as curl or native clients, are unaffected. This is a stopgap until Phase 2 authentication.
 
-**Not yet implemented:** Spots, Watchlist and the sync credentials table.
+### 12.2 DX cluster and spots (first implementation)
+
+The Shack Server, not the client, holds the telnet connection to the cluster node (`crates/shack-server/src/cluster.rs`). A client only asks it to connect, disconnect or send a command, and receives spots through the event stream. This is what lets several clients, or a client on another machine, share one feed, and it keeps the connection up when a client is closed.
+
+- **Connection:** one background task logs in (it answers a prompt with or without a trailing newline, and sends the callsign anyway after 5 seconds if no prompt is recognised), sends the configured login commands, and refuses telnet option negotiation. If the node drops the connection or cannot be reached, the server retries after 5 seconds, doubling up to a minute, until the user disconnects. A quiet connection is nudged every 5 minutes so a dead one is noticed. "Connect automatically" starts it when the server starts.
+- **Login callsign:** the cluster setting if given (it may carry an SSID such as `-2`), otherwise the station callsign.
+- **Spots:** parsed in `shackcore::spot` from `DX de SPOTTER: freq call comment HHMMZ [grid]`. The band comes from the frequency. The mode is read from the comment (FT8, CW, USB meaning SSB and so on), falling back to the FT8/FT4 calling frequencies, and is left empty when it can't be told, which is common; it is never guessed beyond that. Spots carry only `HHMM`, so the date is today's UTC date, or yesterday's if that would put the spot more than ten minutes in the future.
+- **De-duplication:** a unique index on callsign, spotter, frequency and spot time means a node replaying history after a reconnect stores nothing twice, and only new spots are announced.
+- **Retention:** spots older than `retention_hours` (default 24, at most 168) are purged when a connection starts and after every 200 new spots.
+- **Worked before** is not stored; it is computed on every read from the `qsos` table (callsign; callsign and band; callsign, band and mode). It compares the callsign exactly, so `G4ABC/P` and `G4ABC` are different stations, and it compares the mode name as written, so a spot's `FT4` does not match a QSO logged as `MFSK` with submode `FT4`. The spot's status (ATNO, new band and so on) is described in 12.3.
+- **Event stream:** `GET /events` is a server-sent-events stream (a plain HTTP response, so it works through the same origin check as the rest of the API). It begins with the current `cluster_status`, then sends `spot` and `cluster_line` events as they happen. The same stream carries the WSJT-X events (`wsjtx_status`, `wsjtx_decode`, `wsjtx_clear`), `qso_logged` (with the QSO's id), `qso_updated` when the server changes a QSO by itself, the PSK Reporter events (`psk_status`, `psk_report`), and `rig_state`.
+
+### 12.3 DXCC entities and spot status
+
+The user loads a Country Files file (`cty.dat` or `cty.csv`, for example Big CTY from country-files.com) with `PUT /dxcc/cty`; the server stores the text (`dxcc_data`) and parses it with `shackcore::dxcc`. Lookup tries exact callsigns first, then the longest matching prefix, and understands portable forms (`G4ABC/P`, `VP8/G4ABC`). Only `cty.csv` carries the ADIF DXCC number; the primary prefix identifies an entity either way. Entries marked `*` (WAE-only areas) are not DXCC entities and never produce ATNO.
+
+Each spot, and each CQ decode from WSJT-X, gets a status computed against the log when it is read (not stored). The first that applies wins: **ATNO** (entity never worked), **New band** (entity not worked on this band), **New mode** (entity not worked in this mode group: CW, phone or digital, as DXCC counts them), **New call** (station not in the log), **Worked**, **Confirmed** (a QSO with the station is confirmed by one of the sources chosen in the award settings, 12.9). Without DXCC data the same rules apply to the callsign itself, so there is no ATNO and no country. The entity is found by running each logged callsign through the table, so a QSO's own `dxcc` and `country` fields are not used for this. The worked-entity index is cached and rebuilt when the log or the table changes. Those sources are LoTW and paper QSL by default, optionally eQSL and QRZ. The same index also gives each station its award needs and tier (12.9).
+
+### 12.4 Editing QSOs
+
+`PATCH /qsos/{id}` takes a JSON object of only the fields to change; a field set to `null` is cleared. The result is merged with the stored QSO and validated as a whole (callsign, mode, date, time and band or frequency stay required), and nothing changes if it is refused. Unknown fields are rejected. `DELETE /qsos/{id}` removes a QSO. The Logbook sends only what the operator actually changed, so fields its form doesn't show (confirmations, extra fields) are never disturbed. Not yet done: a duplicate warning and an undo.
+
+### 12.5 WSJT-X
+
+The server listens for WSJT-X's UDP messages (`crates/shack-server/src/wsjtx.rs`, protocol in `shackcore::wsjtx`), by default on `127.0.0.1:2237`, set with `GET`/`PUT /wsjtx/settings` and applied at once. A port already in use is reported, not fatal, and retried every ten seconds.
+
+- **Logged QSOs:** WSJT-X sends a "QSO logged" message followed by an ADIF record. The ADIF record is imported with the normal merge rules (tagged `APP_SHACKSUITE_SOURCE=wsjtx`), so a contact also logged by hand, or sent twice, is merged rather than duplicated. If no ADIF record follows within 1.5 seconds, one is built from the QSO message (FT4 is written as `MFSK` with submode `FT4`, as ADIF wants). A `qso_logged` event tells clients, which refresh their log.
+- **Status and decodes:** the latest status (dial frequency, mode, the station being worked, the message being sent) is held and pushed as `wsjtx_status`; decodes are pushed as `wsjtx_decode` and the last 300 are kept for clients that connect later (`GET /wsjtx/decodes`). A CQ decode carries the caller's status against the log (12.3) and country.
+- **Connected** means a message in the last 40 seconds and no "close" message.
+- **Calls to this station:** each decode carries `to_me`: the message is addressed to this station (its first callsign, brackets removed, equals WSJT-X's *My Call* from the latest status, or the station callsign until a status has arrived) and wasn't sent by it. The Logbook raises an alert (a band on every screen, a sound, a pulsing ring on the map) for each new caller, not for the station already being worked (WSJT-X's DX Call), and forgets a caller two minutes after its last call. While WSJT-X has a DX Call, the map draws a bold, animated path to it (still for reduced motion).
+- **Security:** the default accepts only this computer. Listening on another address lets anything on that network add QSOs, because the protocol has no authentication; the settings screen says so.
+- **Every station heard:** each decode carries the station that sent it (`heard`), worked out from the standard message forms (CQ, reply, report, sign-off), with its locator from that message or remembered from an earlier one, its position, status and country. The older `status` and `country` fields stay CQ-only.
+- **Calling a station:** `POST /wsjtx/call` with a callsign sends WSJT-X's "Reply" message, which is exactly a double-click on that decode in its Band Activity window. The server answers a CQ from the station heard in the last two minutes if there is one, otherwise its latest message, and sends every field back unchanged (WSJT-X matches on all of them, including the exact time, which for FT4 falls on half seconds), to the address WSJT-X sends from. WSJT-X acts only if *Accept UDP requests* is ticked in its Reporting settings, and starts transmitting by itself only for a CQ or QRZ; other messages are set up for the operator to send. It doesn't confirm, so the Logbook says what it asked for and how to enable it. Tested with WS (formerly WSJT-X Improved), which keeps the protocol.
+- **Not yet done:** multicast, and several WSJT-X instances at once (the latest status wins).
+
+### 12.6 QRZ.com
+
+Migration `0006_qrz.sql` adds `sync_credentials` (Section 3.3), `callsign_lookups` and `sync_failures`, and a trigger for the QRZ upload status. The server code is `crates/shack-server/src/qrz.rs`; the network-free parts (reading QRZ's replies, the record uploaded) are `shackcore::qrz`, tested on their own.
+
+- **Credentials:** one row per service. The username is plain; the password and API key are one JSON object sealed with ChaCha20-Poly1305 under a 32-byte machine key in `machine.key` next to the database (created on first run, readable only by the user where the platform allows). A copy of the database alone reveals nothing; someone with both files, or running as the user, can read them. The API never returns secrets, only whether they are set; leaving one out of an update keeps it, an empty string removes it. A secret sealed on another computer reads as not set, so the user is asked again.
+- **Lookups:** `GET /lookup/{call}` uses QRZ's XML data service: log in for a session key, then ask for the callsign; an expired session is renewed once. Answers are kept for 30 days in `callsign_lookups`, and an older answer is returned with `stale: true` when QRZ can't be reached. Without an XML subscription QRZ returns only names and countries; the settings test says so. The Logbook's New QSO form looks the callsign up when typing pauses and fills name, QTH, grid and country, but only fields that are empty or were filled by an earlier lookup. A QSO logged by WSJT-X is completed the same way by the server itself: on `qso_logged` it looks the callsign up and fills name, QTH, grid and country where they are still empty (one `UPDATE` that sets a column only if it is empty, so nothing WSJT-X or the operator recorded is replaced), then sends `qso_updated`. This happens whether or not a client is open, and before the upload that follows 20 seconds later. In the Log, a QSO's **Look up on QRZ** compares it with QRZ field by field (name, QTH, grid, state, country, DXCC, IOTA): empty fields are filled and the operator chooses where the two disagree.
+- **Upload:** the QRZ Logbook API, one QSO per request, following ADIF's `QRZCOM_QSO_UPLOAD_STATUS`. QSOs with no status (new) or `M` are sent; `M` with `OPTION=REPLACE`. A trigger sets `Y` to `M` when what a QSO says (callsign, band, frequency, mode, date, times, reports, power, station and operator, name, QTH, grid, comment) changes after upload; setting the status or filling in confirmations doesn't. Only QSOs on or after `upload_since` go, which is set to the day upload is first switched on unless the user picks a date, so a whole history isn't sent by surprise. QRZ saying "duplicate" counts as uploaded. A QSO QRZ refuses goes in `sync_failures` and isn't tried again until it changes or the user asks to retry. The key is checked with `ACTION=STATUS` before each run, so a bad key stops the run instead of marking every QSO refused. Upload runs every five minutes, 20 seconds after a QSO is logged or changed, and on demand (`POST /qrz/sync`), at most 200 QSOs a run with a short pause between them.
+- **Endpoints:** `GET`/`PUT /qrz/settings`, `POST /qrz/test`, `GET /lookup/{call}?refresh`, `GET`/`POST /qrz/sync`, `POST /qrz/sync/retry`. `SHACK_QRZ_XML_URL` and `SHACK_QRZ_LOGBOOK_URL` point the server at a stand-in for testing.
+- **TLS:** rustls with the ring crypto provider and the operating system's certificate store; ring builds with the C compiler SQLite already needs, where rustls's default (aws-lc-rs) needs CMake and NASM on Windows.
+- **Not yet done:** pulling confirmations back from QRZ (Section 3.2; the Logbook API's `FETCH`), other lookup services (HamQTH), and using lookups to place cluster spots on the map.
+
+### 12.7 PSK Reporter
+
+PSK Reporter (pskreporter.info, Philip Gladstone) collects reception reports from stations running WSJT-X, WS, JTDX, fldigi and the like. The server follows the reports of the station's own signal, so the map can show who is hearing it. The server code is `crates/shack-server/src/pskreporter.rs`; the network-free parts (settings, the report, reading the feed's JSON, the topic) are `shackcore::pskreporter`.
+
+- **Source:** the live MQTT feed at `mqtt.pskreporter.info` (Tom Fanning, M0LTE, republishing PSK Reporter with permission; free to use without asking) rather than the HTTP query API, which asks for no more than one query every five minutes and is meant for occasional use. The feed pushes each report as it arrives. Plain MQTT on port 1883 (the data is public and nothing secret is sent), via `rumqttc` without TLS. `SHACK_PSKR_MQTT` (`host:port`) points the server at a stand-in for testing.
+- **What is followed:** only reports of the station callsign, `pskr/filter/v2/+/+/{CALL}/#` (a `/` in the callsign written as `.`), as the feed's operators ask: one connection per station, filtered to it. The client id is `ShackSuite-{CALL}-{xxxx}`, keepalive 60 seconds, clean session, QoS 0. A failed or dropped connection is retried after 5 seconds, doubling to 2 minutes; a change of setting or station callsign reconnects at once. Off by default.
+- **Reports:** held in memory, not the database: the last two hours, at most 5,000, de-duplicated by the feed's sequence number (overlapping subscriptions repeat reports). Each gets the receiver's position (locator, else the middle of its DXCC entity) and country from the loaded Country Files data, and is pushed as `psk_report`. `GET /pskreporter/reports` returns them newest by report time first (they arrive slightly out of order). The link's state (`off`, `no_callsign`, `connecting`, `connected`, `retrying`) is pushed as `psk_status`, with the count, the newest report's time and the credit line the feed asks to be shown.
+- **Map:** a fourth source with its own shape (triangle) and colour, one point per receiver at its latest report, sized by SNR (0 dB and up, down to -12 dB, below). Filtered by one band or all, and by 15 minutes to 2 hours; the readout lists the other bands a receiver heard on. The credit is shown in the key while the source is on.
+- **Not yet done:** what this station hears (`+/+/+/{CALL}/#`), mostly the same as WSJT-X's own decodes; activity by grid square; and keeping reports across a server restart.
+
+### 12.8 Rig control
+
+The server controls the radio through Hamlib's `rigctld` (`crates/shack-server/src/rig.rs`; settings, state, the `rigctld` answer parser and mode mapping in `shackcore::rig`). Migration `0008_rig.sql` holds the settings singleton.
+
+- **Managed or external.** In `managed` mode (the default) the server starts `rigctld -m MODEL -r PORT -s BAUD -t PORT -T HOST [extra options]` itself, with no console window on Windows, captures its error output for messages, and kills it when the settings change or the server stops. `rigctld` is found from the setting, the PATH, or `Program Files\hamlib*\bin`. In `external` mode it connects to one already running. Either way other programs (WS set to Hamlib "NET rigctl" at the same address) share the radio, because `rigctld` serves several clients and serialises them. `GET /rig/models` lists the models from `rigctld -l` (cached), for the model picker.
+- **Protocol.** Commands are sent in `rigctld`'s extended form (`+\get_freq`), whose answers always end `RPRT n`, so each answer is read to its end without knowing its length; `Key: value` lines are parsed generically. Hamlib error codes are put into words; "not implemented" and "not available" (-4, -11) mark a feature as missing so it isn't asked for again, and time-out, I/O and bus errors (-5, -6, -13) mean the radio isn't answering (`no_radio`) rather than a broken link. An answer taking over 12 seconds counts as a broken link (the stream would be out of step), and the session restarts.
+- **One task owns the link.** It reads the radio every `poll_ms` (250–5000, default 1000): frequency, mode and passband, PTT, VFO, and a meter (STRENGTH when receiving; RFPOWER_METER and SWR when transmitting). The state is pushed as `rig_state` only when it changes. Commands (`Tune`, `Mode`, `Ptt`) come through a channel and are served before the next read (`biased` select), each followed by an immediate read, so a command waits at most one read. Failures retry from 2 seconds, doubling to 30.
+- **Tuning.** `POST /rig/tune` takes a frequency (hertz, or as typed: `14.074` MHz, `14074` kHz, `14.074.00`) and optionally a *log* mode, which `rig_mode_for` turns into a rig mode: SSB is LSB below 10 MHz except 60 m, USB above; CW, AM and FM are themselves; other digital modes use the configured `data_mode` (`USB`, or `PKTUSB` for radios with a data mode). The mode is set only if it differs, so the radio's filter choice stays. `POST /rig/mode` sets a rig mode directly.
+- **PTT safety.** `POST /rig/ptt {"on": true}` keys the radio for a 3-second lease; the client renews it every second while the key is held and sends `false` on release, window blur, or when the link drops. If renewals stop, the server unkeys within 3 seconds (checked every 250 ms). No transmission keyed through the server lasts longer than `tx_timeout_s` (10–600, default 180). The reason is published in the state's `message`. PTT from other programs is reported but never interfered with.
+- **Logbook.** A Radio tab (display, S-meter, tuning, mode, a hold-to-transmit button, settings), the frequency and mode in the top bar, a PTT key (default backquote; per computer; held to transmit, swallowed as a character), New QSO following the radio's band, frequency and voice/CW mode until changed by hand, and Tune on cluster spots.
+- **Tests** drive the real `rigctld` with Hamlib's dummy radio (model 1, `-P RIG` for PTT): managed start and stop, tuning with mode mapping, the PTT lease and time-out, an external `rigctld` shared with another client, and the model list. CI installs `libhamlib-utils`; without `rigctld` those tests pass without running.
+- **Built to extend.** Anything that retunes the radio sends a `Command` through `Rig::command`; the link, timing and safety stay in one place. Planned: Doppler correction for satellites (a task issuing `Tune` about once a second for the uplink and downlink, which needs split or dual-VFO commands added to `Command`), tuning from map clicks, memories and band stacks, rotators through `rotctld` the same way, and other backends (OmniRig, flrig) behind the same commands.
+
+### 12.9 Awards: needs and tiers
+
+Every spot and every heard station (each decode's `heard`) also gets `needs`, a list of what it would add for each award, and `tier`, the station summed up for colouring and sorting. Both are computed when read and never stored. The rules are pure functions in `shackcore::awards`; the server's DXCC index (`dxcc.rs`) builds a `Tally` from the log alongside the worked-entity index and with the same cache key.
+
+- **Awards:** DXCC (entity `new`, and `unconfirmed`, `new_band`, `new_mode`), WAZ (CQ zone), ITU zone, WAS (the 50 states, for the USA, Alaska and Hawaii only), four-character grid squares, WPX prefixes (CQ WPX rules: `N8BJQ/7` is `N7`, `PA/N8BJQ` is `PA0`, an all-digit portable part such as `/55` is ignored), and IOTA, SOTA and POTA references. Only DXCC is counted per band and mode, and only DXCC has an `unconfirmed` need.
+- **Tiers,** most wanted first: `dxcc` (new entity), `dxcc_unconfirmed`, `slot` (entity new on band or in mode group), `award` (anything else new), then `new_call`, `worked`, `confirmed` from the callsign status. The operator asked for an unconfirmed country to come straight after a new one.
+- **Inputs for a station:** entity and zones from the Country Files, which now keeps the per-prefix and per-callsign zone overrides (`AA0(4)[7]`) instead of discarding them; the locator from the decode; state, zones, locator and IOTA from the saved QRZ answer (`callsign_lookups`, no network lookup), only when the callsign isn't signing portable elsewhere; IOTA/SOTA/POTA references parsed from the spot's comment, or for a decode from any spot of the same callsign received in the last 60 minutes. Context is fetched in batches (`IN` lists) per request.
+- **Inputs from the log:** entity, zones and prefix from each QSO's callsign, unless the imported ADIF fields `CQZ`, `ITUZ`, `PFX` (kept in `extra_fields`) say otherwise; state, grid, `iota`, `sota_ref` and `pota_ref` from their columns (a POTA field with several parks counts each).
+- **Settings:** `0009_awards.sql` holds a singleton `award_settings`: the awards to report (JSON array) and which confirmations count (`confirm_lotw`, `confirm_card` default on; `confirm_eqsl`, `confirm_qrz` default off; QRZ means `APP_QRZLOG_STATUS = 'C'`). `GET`/`PUT /awards/settings`. A change bumps the index generation.
+- **Logbook:** the WSJT-X and DX Cluster tabs show the tier as a bar and tag with need tags, optional compact rows, and a station-card view (one card per heard station, or per spotted station and band) sortable by need, signal, distance, audio frequency or frequency, with a "free to call" filter (CQ, signing off, calling you). The card order is held while the pointer is over the cards. Tier colours are checked by `check-colours.mjs` (3:1 bars, ΔE ≥ 8 under every colour-blindness simulation).
+- **Not yet:** counties (USA-CA), continents (WAC), DXCC Challenge counts as such, VUCC per band, and fetching POTA/SOTA activations from their own spot feeds. The map still colours by the simpler status.
+
+Not yet implemented: the watchlist (and its alert), WWV/WCY propagation bulletins, and sync with LoTW, Club Log and eQSL.

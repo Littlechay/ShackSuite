@@ -1,0 +1,98 @@
+<!-- help-for: none -->
+# Keyboard and mouse
+
+Everything the Logbook does with keys and the mouse, screen by screen. <kbd>Tab</kbd> and
+<kbd>Shift</kbd>+<kbd>Tab</kbd> move between fields and buttons everywhere, and <kbd>Space</kbd>
+or <kbd>Enter</kbd> presses the button that has the focus.
+
+## Everywhere
+
+| Key | Does |
+|---|---|
+| <kbd>F1</kbd> | Opens the manual at the chapter for the screen you are on. Pressed in the manual, goes back to that screen |
+| <kbd>`</kbd> (held) | Push to talk: transmits while held, once the radio is connected. The key can be changed or switched off on the Radio tab. See [Push to talk](07-radio.md#push-to-talk) |
+
+## Log
+
+| Key or action | Does |
+|---|---|
+| Click a row | Opens or closes the QSO's details, with **Edit** and **Delete** |
+| <kbd>Enter</kbd> or <kbd>Space</kbd> on a row | The same, from the keyboard |
+| **Look up on QRZ** in the details | Fills in what the QSO lacks from QRZ.com, and asks where they disagree |
+
+## New QSO
+
+| Key or action | Does |
+|---|---|
+| <kbd>Enter</kbd> | Logs the QSO (or saves the changes when editing), from any box |
+| <kbd>Esc</kbd> | Clears the form for the next QSO (the same as **Clear**). Not while editing a logged QSO |
+| Pause typing the callsign | Looks it up on QRZ.com after 0.7 seconds |
+| Leave the callsign box | Looks it up straight away |
+| Type in the date or time | Stops them following the clock. **Use current time** restarts it |
+| Type a frequency | Sets the band to match |
+
+## DX Cluster
+
+| Key or action | Does |
+|---|---|
+| Double-click a spot | Opens New QSO to log that station |
+| **Tune** on a spot | Tunes the radio to it |
+| Click a station card | Tunes the radio to it, or with no radio connected opens New QSO |
+| Double-click a station card | Opens New QSO to log that station |
+| Point at the station cards | Holds them in place until the pointer leaves |
+| <kbd>Tab</kbd> to a card, then <kbd>Enter</kbd> | The same as clicking it |
+| Click a mode or band chip | Shows only that mode or band; click again to remove it |
+| <kbd>Enter</kbd> in the console's command box | Sends the command to the node |
+
+## Map
+
+Click the map first so it has the keyboard focus.
+
+| Key or action | Does |
+|---|---|
+| Drag | Moves the map |
+| <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> | Moves the map a little |
+| <kbd>Shift</kbd>+arrow | Moves the map further |
+| Scroll, or pinch | Zooms about the pointer |
+| Double-click | Zooms in on that place |
+| <kbd>Shift</kbd>+double-click | Zooms out |
+| <kbd>+</kbd> or <kbd>=</kbd> | Zooms in on the centre |
+| <kbd>-</kbd> | Zooms out from the centre |
+| <kbd>Home</kbd> | Back to the default centre and the whole world |
+| Point at a station | Shows its details, path, distance and headings below the map |
+| Point anywhere else | Shows the locator, position, distance and headings |
+| Click a ◆ (WSJT-X station) | Asks WSJT-X to call it |
+
+## WSJT-X
+
+| Key or action | Does |
+|---|---|
+| Double-click a decode | Asks WSJT-X to call that station (the same as **Call**) |
+| Click a station card | Asks WSJT-X to call that station |
+| Point at the station cards | Holds them in place until the pointer leaves |
+| <kbd>Tab</kbd> to a card, then <kbd>Enter</kbd> | The same as clicking it |
+| **Log…** beside the station you're working | Opens New QSO to log it by hand |
+
+## Radio
+
+| Key or action | Does |
+|---|---|
+| <kbd>Enter</kbd> in the Frequency box | Tunes the radio |
+| Hold **Hold to transmit** | Transmits while held |
+| **Change key**, then a key | Chooses the PTT key; <kbd>Esc</kbd> cancels |
+| Click the radio in the top bar | Goes to the Radio tab |
+
+## Import / Export
+
+| Key or action | Does |
+|---|---|
+| Drop a file on the import box | Chooses it for import |
+
+## Help
+
+| Key | Does |
+|---|---|
+| <kbd>/</kbd> | Jumps to the search box |
+| <kbd>Esc</kbd> in the search box | Clears the search |
+| <kbd>Alt</kbd>+<kbd>←</kbd> | Back to the page you were reading before following a link |
+| <kbd>F1</kbd> | Back to the screen you came from |

@@ -11,16 +11,44 @@ use axum::{
 };
 use serde::Deserialize;
 use shackcore::adif::ImportReport;
+use shackcore::awards::{AwardSettings, Need, Tier};
+use shackcore::cluster::{
+    ClusterCommand, ClusterLine, ClusterSettings, ClusterState, ClusterStatus, command,
+};
+use shackcore::dxcc::Entity;
+use shackcore::geo::{Position, PositionSource};
 use shackcore::merge::ImportMode;
-use shackcore::qso::{Qso, QsoData, QsoList};
+use shackcore::qrz::{
+    CallsignInfo, QrzSettings, QrzSettingsInput, QrzSyncReport, QrzSyncStatus, QrzTestResult,
+    ServiceCheck, SyncFailure,
+};
+use shackcore::qso::{LoggedStation, LoggedStationList, Qso, QsoData, QsoList};
+use shackcore::spot::{Spot, SpotList, SpotStatus, Worked};
+use shackcore::wsjtx::{
+    Decode, Heard, ListenerState, QsoLoggedEvent, WsjtxCallRequest, WsjtxCallResult, WsjtxLink,
+    WsjtxSettings, WsjtxStatus,
+};
+
+use crate::dxcc::DxccStatus;
 use shackcore::station::{StationSettings, StationSettingsInput};
 use shackcore::validate::Strictness;
 use shackcore::{API_PREFIX, ErrorResponse, HealthResponse};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use utoipa::{IntoParams, OpenApi};
 
+use shackcore::pskreporter::{
+    KEEP_MINUTES, PskLinkState, PskReport, PskReporterSettings, PskReporterStatus,
+};
+
+use shackcore::rig::{RigConnection, RigLink, RigModel, RigSettings, RigState, parse_freq};
+
 use crate::AppState;
-use crate::store::{self, ImportError, ImportOptions};
+use crate::cluster::{SendError, resolve_target};
+use crate::events::{ServerEvent, sse_stream};
+use crate::qrz::LookupError;
+use crate::spots::{self, SpotFilter};
+use crate::store::{self, ImportError, ImportOptions, StationFilter};
+use crate::wsjtx::CallError;
 
 /// Largest ADIF file accepted for import.
 const MAX_IMPORT_BYTES: usize = 64 * 1024 * 1024;
@@ -37,10 +65,52 @@ const MAX_PAGE_SIZE: i64 = 1000;
         create_qso,
         list_qsos,
         get_qso,
+        update_qso,
+        delete_qso,
+        list_logged_stations,
         import_adif,
-        export_adif
+        export_adif,
+        get_cluster_settings,
+        put_cluster_settings,
+        get_cluster_status,
+        cluster_connect,
+        cluster_disconnect,
+        cluster_command,
+        list_spots,
+        get_dxcc_status,
+        put_dxcc_cty,
+        lookup_dxcc,
+        get_wsjtx_settings,
+        put_wsjtx_settings,
+        get_wsjtx_status,
+        get_wsjtx_decodes,
+        call_in_wsjtx,
+        get_qrz_settings,
+        put_qrz_settings,
+        test_qrz,
+        lookup_callsign,
+        get_qrz_sync,
+        run_qrz_sync,
+        retry_qrz_sync,
+        get_pskreporter_settings,
+        put_pskreporter_settings,
+        get_pskreporter_status,
+        list_psk_reports,
+        get_rig_settings,
+        put_rig_settings,
+        get_award_settings,
+        put_award_settings,
+        get_rig_state,
+        list_rig_models,
+        tune_rig,
+        set_rig_mode,
+        set_rig_ptt,
+        events
     ),
     components(schemas(
+        AwardSettings,
+        Need,
+        Tier,
         HealthResponse,
         ErrorResponse,
         StationSettings,
@@ -48,8 +118,52 @@ const MAX_PAGE_SIZE: i64 = 1000;
         QsoData,
         Qso,
         QsoList,
+        LoggedStation,
+        LoggedStationList,
+        Position,
+        PositionSource,
         ImportReport,
-        ImportMode
+        ImportMode,
+        ClusterSettings,
+        ClusterStatus,
+        ClusterState,
+        ClusterCommand,
+        ClusterLine,
+        Spot,
+        SpotList,
+        Worked,
+        SpotStatus,
+        DxccStatus,
+        Entity,
+        WsjtxSettings,
+        WsjtxLink,
+        WsjtxStatus,
+        ListenerState,
+        Decode,
+        Heard,
+        WsjtxCallRequest,
+        WsjtxCallResult,
+        QsoLoggedEvent,
+        QrzSettings,
+        QrzSettingsInput,
+        QrzTestResult,
+        ServiceCheck,
+        CallsignInfo,
+        QrzSyncStatus,
+        QrzSyncReport,
+        SyncFailure,
+        PskReporterSettings,
+        PskReporterStatus,
+        PskLinkState,
+        PskReport,
+        RigSettings,
+        RigConnection,
+        RigState,
+        RigLink,
+        RigModel,
+        TuneRequest,
+        RigModeRequest,
+        PttRequest
     )),
     info(
         title = "Shack Suite API",
@@ -64,6 +178,7 @@ enum ApiError {
     BadRequest(String),
     NotFound(String),
     Forbidden(String),
+    Conflict(String),
     Internal,
 }
 
@@ -73,6 +188,7 @@ impl IntoResponse for ApiError {
             Self::BadRequest(m) => (StatusCode::BAD_REQUEST, m),
             Self::NotFound(m) => (StatusCode::NOT_FOUND, m),
             Self::Forbidden(m) => (StatusCode::FORBIDDEN, m),
+            Self::Conflict(m) => (StatusCode::CONFLICT, m),
             Self::Internal => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal server error".to_owned(),
@@ -144,7 +260,10 @@ async fn put_station(
     input
         .normalise()
         .map_err(|errors| ApiError::BadRequest(errors.join("; ")))?;
-    Ok(Json(store::put_station(&state.db, &input).await?))
+    let saved = store::put_station(&state.db, &input).await?;
+    // PSK Reporter follows the station callsign.
+    state.pskreporter.station_changed();
+    Ok(Json(saved))
 }
 
 /// Adds a QSO to the log.
@@ -173,6 +292,7 @@ async fn create_qso(
     let qso = store::get_qso(&state.db, id)
         .await?
         .ok_or(ApiError::Internal)?;
+    state.qrz.nudge();
     Ok((StatusCode::CREATED, Json(qso)))
 }
 
@@ -231,6 +351,74 @@ async fn get_qso(
         .ok_or_else(|| ApiError::NotFound(format!("no QSO with id {id}")))
 }
 
+/// Changes some fields of a QSO. The body is a JSON object holding only the fields to change;
+/// a field set to `null` is cleared. The result must still be a valid QSO (callsign, mode, date,
+/// time and band or frequency are required), otherwise nothing is changed.
+#[utoipa::path(
+    patch,
+    path = "/api/v1/qsos/{id}",
+    params(("id" = i64, Path, description = "QSO id")),
+    request_body(content = QsoData, content_type = "application/json", description = "The fields to change"),
+    responses(
+        (status = 200, description = "The updated QSO", body = Qso),
+        (status = 400, description = "Invalid change", body = ErrorResponse),
+        (status = 404, description = "No such QSO", body = ErrorResponse)
+    )
+)]
+async fn update_qso(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    body: Bytes,
+) -> Result<Json<Qso>, ApiError> {
+    let patch: serde_json::Map<String, serde_json::Value> = serde_json::from_slice(&body)
+        .map_err(|e| ApiError::BadRequest(format!("body must be a JSON object: {e}")))?;
+    let existing = store::get_qso(&state.db, id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("no QSO with id {id}")))?;
+    let known = QsoData::field_names();
+    if let Some(unknown) = patch.keys().find(|k| !known.contains(k)) {
+        return Err(ApiError::BadRequest(format!("unknown field: {unknown}")));
+    }
+    let serde_json::Value::Object(mut merged) =
+        serde_json::to_value(&existing.data).map_err(|_| ApiError::Internal)?
+    else {
+        return Err(ApiError::Internal);
+    };
+    let fields: Vec<String> = patch.keys().cloned().collect();
+    merged.extend(patch);
+    let bytes = serde_json::to_vec(&merged).map_err(|_| ApiError::Internal)?;
+    let mut data = QsoData::from_json(&bytes).map_err(ApiError::BadRequest)?;
+    data.normalise(Strictness::Strict)
+        .map_err(|errors| ApiError::BadRequest(errors.join("; ")))?;
+    store::update_qso(&state.db, id, &data, &fields).await?;
+    state.qrz.nudge();
+    store::get_qso(&state.db, id)
+        .await?
+        .map(Json)
+        .ok_or_else(|| ApiError::NotFound(format!("no QSO with id {id}")))
+}
+
+/// Deletes a QSO from the log.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/qsos/{id}",
+    params(("id" = i64, Path, description = "QSO id")),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 404, description = "No such QSO", body = ErrorResponse)
+    )
+)]
+async fn delete_qso(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    if store::delete_qso(&state.db, id).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::NotFound(format!("no QSO with id {id}")))
+    }
+}
+
 /// Options for an ADIF import.
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -282,7 +470,12 @@ async fn import_adif(
         time_tolerance_minutes: tolerance,
     };
     match store::import_adif(&state.db, &body, options).await {
-        Ok(report) => Ok(Json(report)),
+        Ok(report) => {
+            if !report.dry_run && report.imported + report.updated > 0 {
+                state.qrz.nudge();
+            }
+            Ok(Json(report))
+        }
         Err(ImportError::Parse(message)) => Err(ApiError::BadRequest(format!(
             "not a valid ADIF file: {message}"
         ))),
@@ -342,6 +535,805 @@ async fn check_origin(request: Request, next: Next) -> Response {
     }
 }
 
+/// Returns the cluster connection settings.
+#[utoipa::path(
+    get,
+    path = "/api/v1/cluster/settings",
+    responses((status = 200, description = "The settings", body = ClusterSettings))
+)]
+async fn get_cluster_settings(
+    State(state): State<AppState>,
+) -> Result<Json<ClusterSettings>, ApiError> {
+    Ok(Json(spots::get_cluster_settings(&state.db).await?))
+}
+
+/// Replaces the cluster connection settings. They apply the next time a connection is made.
+#[utoipa::path(
+    put,
+    path = "/api/v1/cluster/settings",
+    request_body(content = ClusterSettings, content_type = "application/json"),
+    responses(
+        (status = 200, description = "The stored settings", body = ClusterSettings),
+        (status = 400, description = "Invalid settings", body = ErrorResponse)
+    )
+)]
+async fn put_cluster_settings(
+    State(state): State<AppState>,
+    body: Bytes,
+) -> Result<Json<ClusterSettings>, ApiError> {
+    let settings: ClusterSettings = serde_json::from_slice(&body)
+        .map_err(|e| ApiError::BadRequest(format!("invalid JSON: {e}")))?;
+    let settings = settings
+        .validated()
+        .map_err(|errors| ApiError::BadRequest(errors.join("; ")))?;
+    spots::put_cluster_settings(&state.db, &settings).await?;
+    Ok(Json(settings))
+}
+
+/// Reports the state of the cluster connection.
+#[utoipa::path(
+    get,
+    path = "/api/v1/cluster/status",
+    responses((status = 200, description = "The connection state", body = ClusterStatus))
+)]
+async fn get_cluster_status(State(state): State<AppState>) -> Json<ClusterStatus> {
+    Json(state.cluster.status())
+}
+
+/// Connects to the configured cluster node (switching if already connected). Returns at once;
+/// follow progress with the status or the event stream.
+#[utoipa::path(
+    post,
+    path = "/api/v1/cluster/connect",
+    responses(
+        (status = 200, description = "Connecting", body = ClusterStatus),
+        (status = 400, description = "No node or callsign configured", body = ErrorResponse)
+    )
+)]
+async fn cluster_connect(State(state): State<AppState>) -> Result<Json<ClusterStatus>, ApiError> {
+    let target = resolve_target(&state.db).await.map_err(|e| match e {
+        crate::cluster::TargetError::Db(m) => {
+            eprintln!("database error: {m}");
+            ApiError::Internal
+        }
+        other => ApiError::BadRequest(other.message()),
+    })?;
+    state.cluster.connect(target).await;
+    Ok(Json(state.cluster.status()))
+}
+
+/// Disconnects from the cluster node and stops any reconnection attempts.
+#[utoipa::path(
+    post,
+    path = "/api/v1/cluster/disconnect",
+    responses((status = 200, description = "Disconnecting", body = ClusterStatus))
+)]
+async fn cluster_disconnect(State(state): State<AppState>) -> Json<ClusterStatus> {
+    state.cluster.disconnect().await;
+    Json(state.cluster.status())
+}
+
+/// Sends a command (such as `sh/dx 10`) to the node. Its reply arrives on the event stream.
+#[utoipa::path(
+    post,
+    path = "/api/v1/cluster/command",
+    request_body(content = ClusterCommand, content_type = "application/json"),
+    responses(
+        (status = 204, description = "Sent"),
+        (status = 400, description = "Invalid command", body = ErrorResponse),
+        (status = 409, description = "Not connected", body = ErrorResponse)
+    )
+)]
+async fn cluster_command(
+    State(state): State<AppState>,
+    body: Bytes,
+) -> Result<StatusCode, ApiError> {
+    let request: ClusterCommand = serde_json::from_slice(&body)
+        .map_err(|e| ApiError::BadRequest(format!("invalid JSON: {e}")))?;
+    let line =
+        command(&request.command).map_err(|e| ApiError::BadRequest(format!("command: {e}")))?;
+    state
+        .cluster
+        .send(line)
+        .await
+        .map_err(|SendError::NotConnected| {
+            ApiError::Conflict("not connected to a cluster node".into())
+        })?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Filters for listing spots.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct SpotParams {
+    /// Page size, 1 to 1000 (default 200).
+    limit: Option<i64>,
+    /// Comma-separated bands, for instance `20m,40m`.
+    band: Option<String>,
+    /// Comma-separated modes, for instance `FT8,CW`.
+    mode: Option<String>,
+    /// A callsign or pattern (`VP8*`, `G4?BC`); without wildcards it matches the start.
+    call: Option<String>,
+    /// Only spots from the last this-many minutes (1 to 10080).
+    max_age_minutes: Option<i64>,
+}
+
+fn split_list(
+    value: Option<&str>,
+    normalise: fn(&str) -> Result<String, String>,
+    name: &str,
+) -> Result<Vec<String>, ApiError> {
+    value
+        .into_iter()
+        .flat_map(|v| v.split(','))
+        .filter(|v| !v.trim().is_empty())
+        .map(|v| normalise(v).map_err(|e| ApiError::BadRequest(format!("{name}: {e}"))))
+        .collect()
+}
+
+/// Lists recent DX spots, newest first, each marked with whether the log already holds the
+/// station (on any band, on this band, on this band and mode).
+#[utoipa::path(
+    get,
+    path = "/api/v1/spots",
+    params(SpotParams),
+    responses(
+        (status = 200, description = "Spots", body = SpotList),
+        (status = 400, description = "Invalid filter", body = ErrorResponse)
+    )
+)]
+async fn list_spots(
+    State(state): State<AppState>,
+    Query(params): Query<SpotParams>,
+) -> Result<Json<SpotList>, ApiError> {
+    let limit = params.limit.unwrap_or(200);
+    if !(1..=MAX_PAGE_SIZE).contains(&limit) {
+        return Err(ApiError::BadRequest(format!(
+            "limit: must be between 1 and {MAX_PAGE_SIZE}"
+        )));
+    }
+    if params
+        .max_age_minutes
+        .is_some_and(|m| !(1..=10080).contains(&m))
+    {
+        return Err(ApiError::BadRequest(
+            "max_age_minutes: must be between 1 and 10080".into(),
+        ));
+    }
+    if params.call.as_deref().is_some_and(|c| {
+        c.len() > 20
+            || !c
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '/' | '*' | '?'))
+    }) {
+        return Err(ApiError::BadRequest(
+            "call: letters, digits, '/', '*' and '?' only, up to 20 characters".into(),
+        ));
+    }
+    let filter = SpotFilter {
+        bands: split_list(params.band.as_deref(), shackcore::validate::band, "band")?,
+        modes: split_list(params.mode.as_deref(), shackcore::validate::mode, "mode")?,
+        call: params.call,
+        max_age_minutes: params.max_age_minutes,
+        limit,
+    };
+    let mut spots = spots::list_spots(&state.db, &filter).await?;
+    state.dxcc.annotate(&mut spots).await?;
+    Ok(Json(SpotList { spots }))
+}
+
+/// Filters for listing the stations in the log.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct LoggedStationParams {
+    /// Most stations returned, 1 to 20000 (default 5000).
+    limit: Option<i64>,
+    /// Only QSOs on these bands, comma-separated, for instance `20m,40m`.
+    band: Option<String>,
+    /// Only QSOs in these modes, comma-separated, for instance `FT8,CW`.
+    mode: Option<String>,
+}
+
+/// The stations in the log, one per callsign, most recently worked first, each with where it
+/// is (from its locator, or else the middle of its DXCC entity once `cty.dat` is loaded).
+/// Meant for plotting the log on a map.
+#[utoipa::path(
+    get,
+    path = "/api/v1/log/stations",
+    params(LoggedStationParams),
+    responses(
+        (status = 200, description = "Stations in the log", body = LoggedStationList),
+        (status = 400, description = "Invalid filter", body = ErrorResponse)
+    )
+)]
+async fn list_logged_stations(
+    State(state): State<AppState>,
+    Query(params): Query<LoggedStationParams>,
+) -> Result<Json<LoggedStationList>, ApiError> {
+    let limit = params.limit.unwrap_or(5000);
+    if !(1..=20_000).contains(&limit) {
+        return Err(ApiError::BadRequest(
+            "limit: must be between 1 and 20000".into(),
+        ));
+    }
+    let filter = StationFilter {
+        bands: split_list(params.band.as_deref(), shackcore::validate::band, "band")?,
+        modes: split_list(params.mode.as_deref(), shackcore::validate::mode, "mode")?,
+        limit,
+    };
+    let (total, mut stations) = store::list_logged_stations(&state.db, &filter).await?;
+    state.dxcc.locate_stations(&mut stations).await?;
+    Ok(Json(LoggedStationList { total, stations }))
+}
+
+/// Size limit for a `cty.dat` upload (Big CTY is about 1 MB).
+const MAX_CTY_BYTES: usize = 8 * 1024 * 1024;
+
+/// Whether DXCC data (a Country Files `cty.dat`) has been loaded.
+#[utoipa::path(
+    get,
+    path = "/api/v1/dxcc",
+    responses((status = 200, description = "DXCC data status", body = DxccStatus))
+)]
+async fn get_dxcc_status(State(state): State<AppState>) -> Result<Json<DxccStatus>, ApiError> {
+    Ok(Json(state.dxcc.status().await?))
+}
+
+/// Loads (or replaces) the DXCC data from the text of a Country Files `cty.dat`. With it, spots
+/// carry their country and an ATNO status. Big CTY is available from country-files.com.
+#[utoipa::path(
+    put,
+    path = "/api/v1/dxcc/cty",
+    request_body(content = String, content_type = "text/plain", description = "The contents of cty.dat"),
+    responses(
+        (status = 200, description = "Loaded", body = DxccStatus),
+        (status = 400, description = "Not a cty.dat file", body = ErrorResponse)
+    )
+)]
+async fn put_dxcc_cty(
+    State(state): State<AppState>,
+    body: Bytes,
+) -> Result<Json<DxccStatus>, ApiError> {
+    let text = String::from_utf8_lossy(&body);
+    match state.dxcc.load(&text).await? {
+        Ok(status) => Ok(Json(status)),
+        Err(message) => Err(ApiError::BadRequest(format!(
+            "not a cty.dat file: {message}"
+        ))),
+    }
+}
+
+/// Parameters for a DXCC lookup.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct LookupParams {
+    /// The callsign to look up.
+    call: String,
+}
+
+/// Finds the DXCC entity of a callsign.
+#[utoipa::path(
+    get,
+    path = "/api/v1/dxcc/lookup",
+    params(LookupParams),
+    responses(
+        (status = 200, description = "The entity", body = Entity),
+        (status = 404, description = "No DXCC data loaded, or the callsign matches no entity", body = ErrorResponse)
+    )
+)]
+async fn lookup_dxcc(
+    State(state): State<AppState>,
+    Query(params): Query<LookupParams>,
+) -> Result<Json<Entity>, ApiError> {
+    let table = state
+        .dxcc
+        .table()
+        .await?
+        .ok_or_else(|| ApiError::NotFound("no DXCC data is loaded".into()))?;
+    table
+        .lookup(&params.call)
+        .cloned()
+        .map(Json)
+        .ok_or_else(|| ApiError::NotFound("no entity matches that callsign".into()))
+}
+
+/// Where the server listens for WSJT-X.
+#[utoipa::path(
+    get,
+    path = "/api/v1/wsjtx/settings",
+    responses((status = 200, description = "WSJT-X listener settings", body = WsjtxSettings))
+)]
+async fn get_wsjtx_settings(
+    State(state): State<AppState>,
+) -> Result<Json<WsjtxSettings>, ApiError> {
+    Ok(Json(crate::wsjtx::get_settings(&state.db).await?))
+}
+
+/// Changes where the server listens for WSJT-X. Takes effect at once.
+#[utoipa::path(
+    put,
+    path = "/api/v1/wsjtx/settings",
+    request_body = WsjtxSettings,
+    responses(
+        (status = 200, description = "Saved", body = WsjtxSettings),
+        (status = 400, description = "Invalid settings", body = ErrorResponse)
+    )
+)]
+async fn put_wsjtx_settings(
+    State(state): State<AppState>,
+    Json(settings): Json<WsjtxSettings>,
+) -> Result<Json<WsjtxSettings>, ApiError> {
+    let settings = settings.validated().map_err(ApiError::BadRequest)?;
+    state.wsjtx.apply(&settings).await?;
+    Ok(Json(settings))
+}
+
+/// The state of the link to WSJT-X: whether the listener is up, whether WSJT-X is talking, and
+/// what it last reported (frequency, mode, the station being worked).
+#[utoipa::path(
+    get,
+    path = "/api/v1/wsjtx/status",
+    responses((status = 200, description = "Link status", body = WsjtxLink))
+)]
+async fn get_wsjtx_status(State(state): State<AppState>) -> Json<WsjtxLink> {
+    Json(state.wsjtx.status())
+}
+
+/// Recent decodes from WSJT-X, newest first. CQ decodes carry the caller's status against the
+/// log, and country when DXCC data is loaded.
+#[utoipa::path(
+    get,
+    path = "/api/v1/wsjtx/decodes",
+    responses((status = 200, description = "Recent decodes", body = Vec<Decode>))
+)]
+async fn get_wsjtx_decodes(State(state): State<AppState>) -> Json<Vec<Decode>> {
+    Json(state.wsjtx.decodes())
+}
+
+/// Asks WSJT-X (or WS, JTDX and other programs that speak its protocol) to call a station it
+/// has decoded, exactly as if the operator had double-clicked the station's message: a recent
+/// CQ from the station if there is one, otherwise its latest message. WSJT-X only acts if
+/// "Accept UDP requests" is ticked in its Reporting settings, and doesn't say whether it did.
+#[utoipa::path(
+    post,
+    path = "/api/v1/wsjtx/call",
+    request_body = WsjtxCallRequest,
+    responses(
+        (status = 200, description = "Sent to WSJT-X", body = WsjtxCallResult),
+        (status = 400, description = "Not a callsign", body = ErrorResponse),
+        (status = 404, description = "The station hasn't been decoded", body = ErrorResponse),
+        (status = 409, description = "WSJT-X is not connected", body = ErrorResponse)
+    )
+)]
+async fn call_in_wsjtx(
+    State(state): State<AppState>,
+    body: Bytes,
+) -> Result<Json<WsjtxCallResult>, ApiError> {
+    let request: WsjtxCallRequest =
+        serde_json::from_slice(&body).map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    let call = request.call.trim();
+    if call.is_empty()
+        || call.len() > 20
+        || !call.chars().all(|c| c.is_ascii_alphanumeric() || c == '/')
+    {
+        return Err(ApiError::BadRequest(
+            "call: letters, digits and '/' only, up to 20 characters".into(),
+        ));
+    }
+    match state.wsjtx.call(call).await {
+        Ok(decode) => Ok(Json(WsjtxCallResult {
+            calling: shackcore::wsjtx::invites_reply(&decode.message),
+            message: decode.message,
+            program: state.wsjtx.status().program,
+        })),
+        Err(e @ CallError::NotHeard) => Err(ApiError::NotFound(e.to_string())),
+        Err(e @ CallError::Send(_)) => {
+            eprintln!("{e}");
+            Err(ApiError::Internal)
+        }
+        Err(e) => Err(ApiError::Conflict(e.to_string())),
+    }
+}
+
+/// The QRZ.com settings. The password and API key are never returned, only whether they are
+/// stored.
+#[utoipa::path(
+    get,
+    path = "/api/v1/qrz/settings",
+    responses((status = 200, description = "QRZ settings", body = QrzSettings))
+)]
+async fn get_qrz_settings(State(state): State<AppState>) -> Result<Json<QrzSettings>, ApiError> {
+    Ok(Json(state.qrz.settings().await?))
+}
+
+/// Replaces the QRZ.com settings. A password or API key left out is kept; an empty one is
+/// removed. Secrets are stored encrypted with a key kept on this computer.
+#[utoipa::path(
+    put,
+    path = "/api/v1/qrz/settings",
+    request_body = QrzSettingsInput,
+    responses(
+        (status = 200, description = "Stored", body = QrzSettings),
+        (status = 400, description = "Invalid settings", body = ErrorResponse)
+    )
+)]
+async fn put_qrz_settings(
+    State(state): State<AppState>,
+    body: Bytes,
+) -> Result<Json<QrzSettings>, ApiError> {
+    let mut input: QrzSettingsInput =
+        serde_json::from_slice(&body).map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    input
+        .normalise()
+        .map_err(|problems| ApiError::BadRequest(problems.join("; ")))?;
+    Ok(Json(state.qrz.put_settings(&input).await?))
+}
+
+/// Tries the stored QRZ settings: logs in for lookups, and asks the logbook for its status.
+#[utoipa::path(
+    post,
+    path = "/api/v1/qrz/test",
+    responses((status = 200, description = "What worked", body = QrzTestResult))
+)]
+async fn test_qrz(State(state): State<AppState>) -> Result<Json<QrzTestResult>, ApiError> {
+    Ok(Json(state.qrz.test().await?))
+}
+
+/// Options for a callsign lookup.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct CallsignLookupParams {
+    /// Ask QRZ even if a recent answer is saved.
+    refresh: Option<bool>,
+}
+
+/// Looks a callsign up on QRZ.com. Answers are saved for 30 days; when QRZ can't be reached an
+/// older saved answer is returned with `stale` set.
+#[utoipa::path(
+    get,
+    path = "/api/v1/lookup/{call}",
+    params(("call" = String, Path, description = "Callsign"), CallsignLookupParams),
+    responses(
+        (status = 200, description = "What QRZ knows", body = CallsignInfo),
+        (status = 400, description = "Not a callsign", body = ErrorResponse),
+        (status = 404, description = "QRZ has no record of it", body = ErrorResponse),
+        (status = 409, description = "Lookups aren't set up", body = ErrorResponse),
+        (status = 502, description = "QRZ refused or couldn't be reached", body = ErrorResponse)
+    )
+)]
+async fn lookup_callsign(
+    State(state): State<AppState>,
+    Path(call): Path<String>,
+    Query(params): Query<CallsignLookupParams>,
+) -> Result<Response, ApiError> {
+    let call = call.trim();
+    if call.len() < 3
+        || call.len() > 20
+        || !call.chars().all(|c| c.is_ascii_alphanumeric() || c == '/')
+    {
+        return Err(ApiError::BadRequest(
+            "call: 3 to 20 letters, digits and '/'".into(),
+        ));
+    }
+    match state
+        .qrz
+        .lookup(call, params.refresh.unwrap_or(false))
+        .await
+    {
+        Ok(info) => Ok(Json(info).into_response()),
+        Err(e @ LookupError::NotFound) => Err(ApiError::NotFound(e.to_string())),
+        Err(e @ LookupError::NotConfigured) => Err(ApiError::Conflict(e.to_string())),
+        Err(LookupError::Database(e)) => Err(e.into()),
+        Err(e) => Ok((
+            StatusCode::BAD_GATEWAY,
+            Json(ErrorResponse {
+                error: e.to_string(),
+            }),
+        )
+            .into_response()),
+    }
+}
+
+/// How upload to the QRZ logbook stands: last run, QSOs waiting, and QSOs QRZ refused.
+#[utoipa::path(
+    get,
+    path = "/api/v1/qrz/sync",
+    responses((status = 200, description = "Upload status", body = QrzSyncStatus))
+)]
+async fn get_qrz_sync(State(state): State<AppState>) -> Result<Json<QrzSyncStatus>, ApiError> {
+    Ok(Json(state.qrz.sync_status().await?))
+}
+
+/// Uploads waiting QSOs to the QRZ logbook now (up to 200 at a time), instead of waiting for
+/// the next background run.
+#[utoipa::path(
+    post,
+    path = "/api/v1/qrz/sync",
+    responses((status = 200, description = "What the run did", body = QrzSyncReport))
+)]
+async fn run_qrz_sync(State(state): State<AppState>) -> Result<Json<QrzSyncReport>, ApiError> {
+    Ok(Json(state.qrz.sync_now().await?))
+}
+
+/// Tries the QSOs QRZ refused again at the next upload.
+#[utoipa::path(
+    post,
+    path = "/api/v1/qrz/sync/retry",
+    responses((status = 200, description = "Upload status", body = QrzSyncStatus))
+)]
+async fn retry_qrz_sync(State(state): State<AppState>) -> Result<Json<QrzSyncStatus>, ApiError> {
+    state.qrz.retry_failed().await?;
+    Ok(Json(state.qrz.sync_status().await?))
+}
+
+/// Whether the server follows PSK Reporter's live feed of reports of this station.
+#[utoipa::path(
+    get,
+    path = "/api/v1/pskreporter/settings",
+    responses((status = 200, description = "PSK Reporter settings", body = PskReporterSettings))
+)]
+async fn get_pskreporter_settings(
+    State(state): State<AppState>,
+) -> Result<Json<PskReporterSettings>, ApiError> {
+    Ok(Json(crate::pskreporter::get_settings(&state.db).await?))
+}
+
+/// Switches PSK Reporter on or off. Takes effect at once.
+#[utoipa::path(
+    put,
+    path = "/api/v1/pskreporter/settings",
+    request_body = PskReporterSettings,
+    responses((status = 200, description = "Saved", body = PskReporterSettings))
+)]
+async fn put_pskreporter_settings(
+    State(state): State<AppState>,
+    Json(settings): Json<PskReporterSettings>,
+) -> Result<Json<PskReporterSettings>, ApiError> {
+    state.pskreporter.apply(&settings).await?;
+    Ok(Json(settings))
+}
+
+/// The link to PSK Reporter's live feed, how many reports are held, and the credit to show.
+#[utoipa::path(
+    get,
+    path = "/api/v1/pskreporter/status",
+    responses((status = 200, description = "Link status", body = PskReporterStatus))
+)]
+async fn get_pskreporter_status(State(state): State<AppState>) -> Json<PskReporterStatus> {
+    Json(state.pskreporter.status())
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct PskReportParams {
+    /// Only reports from the last this many minutes, 1 to 120 (default 30).
+    max_age_minutes: Option<u32>,
+}
+
+/// Reports of this station from PSK Reporter, newest first. Each receiver carries its
+/// position and, with DXCC data loaded, its country.
+#[utoipa::path(
+    get,
+    path = "/api/v1/pskreporter/reports",
+    params(PskReportParams),
+    responses((status = 200, description = "Reports", body = Vec<PskReport>))
+)]
+async fn list_psk_reports(
+    State(state): State<AppState>,
+    Query(params): Query<PskReportParams>,
+) -> Json<Vec<PskReport>> {
+    let minutes = params.max_age_minutes.unwrap_or(30).clamp(1, KEEP_MINUTES);
+    Json(state.pskreporter.reports(minutes))
+}
+
+/// Which awards spots and decodes are checked against, and which confirmations count.
+#[utoipa::path(
+    get,
+    path = "/api/v1/awards/settings",
+    responses((status = 200, description = "Award settings", body = AwardSettings))
+)]
+async fn get_award_settings(
+    State(state): State<AppState>,
+) -> Result<Json<AwardSettings>, ApiError> {
+    Ok(Json(state.dxcc.settings().await?))
+}
+
+/// Saves the award settings. Spots read afterwards, and decodes from then on, use them.
+#[utoipa::path(
+    put,
+    path = "/api/v1/awards/settings",
+    request_body = AwardSettings,
+    responses((status = 200, description = "Saved", body = AwardSettings))
+)]
+async fn put_award_settings(
+    State(state): State<AppState>,
+    Json(settings): Json<AwardSettings>,
+) -> Result<Json<AwardSettings>, ApiError> {
+    Ok(Json(state.dxcc.put_settings(settings).await?))
+}
+
+/// How the radio is set up to be controlled.
+#[utoipa::path(
+    get,
+    path = "/api/v1/rig/settings",
+    responses((status = 200, description = "Rig settings", body = RigSettings))
+)]
+async fn get_rig_settings(State(state): State<AppState>) -> Result<Json<RigSettings>, ApiError> {
+    Ok(Json(crate::rig::get_settings(&state.db).await?))
+}
+
+/// Saves the radio settings and reconnects with them (starting or stopping a managed
+/// rigctld as needed).
+#[utoipa::path(
+    put,
+    path = "/api/v1/rig/settings",
+    request_body = RigSettings,
+    responses(
+        (status = 200, description = "Saved", body = RigSettings),
+        (status = 400, description = "Invalid settings", body = ErrorResponse)
+    )
+)]
+async fn put_rig_settings(
+    State(state): State<AppState>,
+    Json(settings): Json<RigSettings>,
+) -> Result<Json<RigSettings>, ApiError> {
+    let settings = settings.validated().map_err(ApiError::BadRequest)?;
+    state.rig.apply(&settings).await?;
+    Ok(Json(settings))
+}
+
+/// What the radio is doing: frequency, mode, PTT, meters, and the link to it.
+#[utoipa::path(
+    get,
+    path = "/api/v1/rig/state",
+    responses((status = 200, description = "Rig state", body = RigState))
+)]
+async fn get_rig_state(State(state): State<AppState>) -> Json<RigState> {
+    Json(state.rig.state())
+}
+
+/// The radio models Hamlib's rigctld can drive (from `rigctld -l`).
+#[utoipa::path(
+    get,
+    path = "/api/v1/rig/models",
+    responses(
+        (status = 200, description = "Models", body = Vec<RigModel>),
+        (status = 404, description = "rigctld wasn't found", body = ErrorResponse)
+    )
+)]
+async fn list_rig_models(State(state): State<AppState>) -> Result<Json<Vec<RigModel>>, ApiError> {
+    state
+        .rig
+        .models()
+        .await
+        .map(Json)
+        .map_err(ApiError::NotFound)
+}
+
+/// Where to tune the radio.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+struct TuneRequest {
+    /// The frequency in hertz…
+    freq_hz: Option<u64>,
+    /// …or as typed: `14.074` (MHz), `14074` (kHz), `14.074.00`.
+    freq: Option<String>,
+    /// A log mode (`SSB`, `CW`, `FT8`): the radio is put in the mode that suits it there.
+    /// Left out, the radio's mode is left alone.
+    mode: Option<String>,
+}
+
+/// Tunes the radio, as for a spot.
+#[utoipa::path(
+    post,
+    path = "/api/v1/rig/tune",
+    request_body = TuneRequest,
+    responses(
+        (status = 200, description = "Tuned", body = RigState),
+        (status = 400, description = "No usable frequency", body = ErrorResponse),
+        (status = 409, description = "The radio isn't connected or refused", body = ErrorResponse)
+    )
+)]
+async fn tune_rig(
+    State(state): State<AppState>,
+    Json(req): Json<TuneRequest>,
+) -> Result<Json<RigState>, ApiError> {
+    let freq_hz = req
+        .freq_hz
+        .or_else(|| req.freq.as_deref().and_then(parse_freq))
+        .ok_or_else(|| ApiError::BadRequest("give a frequency, such as 14.074 or 14074".into()))?;
+    state
+        .rig
+        .tune(
+            freq_hz,
+            req.mode.as_deref().filter(|m| !m.trim().is_empty()),
+        )
+        .await
+        .map_err(ApiError::Conflict)?;
+    Ok(Json(state.rig.state()))
+}
+
+/// A rig mode to set.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+struct RigModeRequest {
+    /// Hamlib's name: `USB`, `LSB`, `CW`, `CWR`, `AM`, `FM`, `RTTY`, `PKTUSB`…
+    rig_mode: String,
+    /// Receive bandwidth in hertz; 0 or absent for the radio's usual width.
+    passband_hz: Option<i32>,
+}
+
+/// Sets the radio's mode.
+#[utoipa::path(
+    post,
+    path = "/api/v1/rig/mode",
+    request_body = RigModeRequest,
+    responses(
+        (status = 200, description = "Set", body = RigState),
+        (status = 409, description = "The radio isn't connected or refused", body = ErrorResponse)
+    )
+)]
+async fn set_rig_mode(
+    State(state): State<AppState>,
+    Json(req): Json<RigModeRequest>,
+) -> Result<Json<RigState>, ApiError> {
+    let rig_mode = req.rig_mode.trim().to_ascii_uppercase();
+    if rig_mode.is_empty() || !rig_mode.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(ApiError::BadRequest("give a mode such as USB or CW".into()));
+    }
+    state
+        .rig
+        .command(crate::rig::Command::Mode {
+            rig_mode,
+            passband_hz: req.passband_hz.unwrap_or(0),
+        })
+        .await
+        .map_err(ApiError::Conflict)?;
+    Ok(Json(state.rig.state()))
+}
+
+/// Keying the radio.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+struct PttRequest {
+    on: bool,
+}
+
+/// Keys or unkeys the radio. Keying lasts three seconds: repeat it (every second or so) while
+/// the key is held. Transmissions are also cut off after the configured time-out.
+#[utoipa::path(
+    post,
+    path = "/api/v1/rig/ptt",
+    request_body = PttRequest,
+    responses(
+        (status = 200, description = "Done", body = RigState),
+        (status = 409, description = "The radio isn't connected or refused", body = ErrorResponse)
+    )
+)]
+async fn set_rig_ptt(
+    State(state): State<AppState>,
+    Json(req): Json<PttRequest>,
+) -> Result<Json<RigState>, ApiError> {
+    state
+        .rig
+        .command(crate::rig::Command::Ptt(req.on))
+        .await
+        .map_err(ApiError::Conflict)?;
+    Ok(Json(state.rig.state()))
+}
+
+/// A stream of live events as server-sent events: `cluster_status` (sent first, then on every
+/// change), `spot` (a new spot), `cluster_line` (a raw line from the node), `wsjtx_status`,
+/// `wsjtx_decode`, `wsjtx_clear`, `qso_logged` (WSJT-X logged a QSO), `qso_updated` (the
+/// server changed a QSO), `psk_status` and `psk_report` (PSK Reporter), and `rig_state`.
+#[utoipa::path(
+    get,
+    path = "/api/v1/events",
+    responses((status = 200, description = "An event stream", content_type = "text/event-stream", body = String))
+)]
+async fn events(State(state): State<AppState>) -> impl IntoResponse {
+    // Subscribe before reading the status, so a change in between is not missed.
+    let receiver = state.events.subscribe();
+    sse_stream(ServerEvent::ClusterStatus(state.cluster.status()), receiver)
+}
+
 /// Builds the server's router.
 pub fn app(state: AppState) -> Router {
     let api = Router::new()
@@ -349,12 +1341,63 @@ pub fn app(state: AppState) -> Router {
         .route("/openapi.json", get(openapi))
         .route("/station", get(get_station).put(put_station))
         .route("/qsos", get(list_qsos).post(create_qso))
-        .route("/qsos/{id}", get(get_qso))
+        .route(
+            "/qsos/{id}",
+            get(get_qso).patch(update_qso).delete(delete_qso),
+        )
         .route(
             "/adif/import",
             axum::routing::post(import_adif).layer(DefaultBodyLimit::max(MAX_IMPORT_BYTES)),
         )
-        .route("/adif/export", get(export_adif));
+        .route("/adif/export", get(export_adif))
+        .route("/log/stations", get(list_logged_stations))
+        .route(
+            "/cluster/settings",
+            get(get_cluster_settings).put(put_cluster_settings),
+        )
+        .route("/cluster/status", get(get_cluster_status))
+        .route("/cluster/connect", axum::routing::post(cluster_connect))
+        .route(
+            "/cluster/disconnect",
+            axum::routing::post(cluster_disconnect),
+        )
+        .route("/cluster/command", axum::routing::post(cluster_command))
+        .route("/spots", get(list_spots))
+        .route("/dxcc", get(get_dxcc_status))
+        .route(
+            "/dxcc/cty",
+            axum::routing::put(put_dxcc_cty).layer(DefaultBodyLimit::max(MAX_CTY_BYTES)),
+        )
+        .route("/dxcc/lookup", get(lookup_dxcc))
+        .route(
+            "/wsjtx/settings",
+            get(get_wsjtx_settings).put(put_wsjtx_settings),
+        )
+        .route("/wsjtx/status", get(get_wsjtx_status))
+        .route("/wsjtx/decodes", get(get_wsjtx_decodes))
+        .route("/wsjtx/call", axum::routing::post(call_in_wsjtx))
+        .route("/qrz/settings", get(get_qrz_settings).put(put_qrz_settings))
+        .route("/qrz/test", axum::routing::post(test_qrz))
+        .route("/qrz/sync", get(get_qrz_sync).post(run_qrz_sync))
+        .route("/qrz/sync/retry", axum::routing::post(retry_qrz_sync))
+        .route("/lookup/{call}", get(lookup_callsign))
+        .route(
+            "/pskreporter/settings",
+            get(get_pskreporter_settings).put(put_pskreporter_settings),
+        )
+        .route("/pskreporter/status", get(get_pskreporter_status))
+        .route("/pskreporter/reports", get(list_psk_reports))
+        .route("/rig/settings", get(get_rig_settings).put(put_rig_settings))
+        .route(
+            "/awards/settings",
+            get(get_award_settings).put(put_award_settings),
+        )
+        .route("/rig/state", get(get_rig_state))
+        .route("/rig/models", get(list_rig_models))
+        .route("/rig/tune", axum::routing::post(tune_rig))
+        .route("/rig/mode", axum::routing::post(set_rig_mode))
+        .route("/rig/ptt", axum::routing::post(set_rig_ptt))
+        .route("/events", get(events));
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::predicate(|origin: &HeaderValue, _| {
             origin.to_str().is_ok_and(origin_allowed)
@@ -363,6 +1406,8 @@ pub fn app(state: AppState) -> Router {
             axum::http::Method::GET,
             axum::http::Method::POST,
             axum::http::Method::PUT,
+            axum::http::Method::PATCH,
+            axum::http::Method::DELETE,
         ])
         .allow_headers([header::CONTENT_TYPE])
         .expose_headers([header::CONTENT_DISPOSITION]);

@@ -9,7 +9,7 @@ use futures_util::TryStreamExt;
 use serde_json::{Map, Value};
 use shackcore::adif::{self, ImportReport};
 use shackcore::merge::{ImportMode, merge};
-use shackcore::qso::{Qso, QsoData};
+use shackcore::qso::{LoggedStation, Qso, QsoData};
 use shackcore::station::{StationSettings, StationSettingsInput};
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection, SqlitePool, TypeInfo, ValueRef};
@@ -170,6 +170,31 @@ pub async fn get_qso(pool: &SqlitePool, id: i64) -> Result<Option<Qso>, sqlx::Er
         .transpose()
 }
 
+/// Changes the named fields of a stored QSO. Returns false if there is no such QSO.
+pub async fn update_qso(
+    pool: &SqlitePool,
+    id: i64,
+    data: &QsoData,
+    fields: &[String],
+) -> Result<bool, sqlx::Error> {
+    if fields.is_empty() {
+        return Ok(get_qso(pool, id).await?.is_some());
+    }
+    let mut conn = pool.acquire().await?;
+    update_qso_fields(&mut conn, id, data, fields).await?;
+    drop(conn);
+    Ok(get_qso(pool, id).await?.is_some())
+}
+
+/// Deletes a QSO. Returns false if there was none with that id.
+pub async fn delete_qso(pool: &SqlitePool, id: i64) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("DELETE FROM qsos WHERE id = ?")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}
+
 /// Reads a page of QSOs, newest first, and the total count.
 pub async fn list_qsos(
     pool: &SqlitePool,
@@ -188,6 +213,81 @@ pub async fn list_qsos(
     .await?;
     let items = rows.iter().map(row_to_qso).collect::<Result<_, _>>()?;
     Ok((total, items))
+}
+
+/// Which QSOs to summarise as stations.
+#[derive(Debug, Clone, Default)]
+pub struct StationFilter {
+    /// Only QSOs on these bands (empty means all).
+    pub bands: Vec<String>,
+    /// Only QSOs in these modes (empty means all).
+    pub modes: Vec<String>,
+    /// Most stations returned.
+    pub limit: i64,
+}
+
+fn push_station_filter(q: &mut sqlx::QueryBuilder<sqlx::Sqlite>, filter: &StationFilter) {
+    for (column, values) in [("band", &filter.bands), ("mode", &filter.modes)] {
+        if values.is_empty() {
+            continue;
+        }
+        q.push(" AND ").push(column).push(" IN (");
+        let mut sep = q.separated(", ");
+        for v in values {
+            sep.push_bind(v.clone());
+        }
+        sep.push_unseparated(")");
+    }
+}
+
+/// The log summarised by callsign, most recently worked first, with the total number of
+/// stations that match. Country and position are left for the caller, which has the DXCC data;
+/// `country` holds the logged value meanwhile.
+///
+/// A station's locator is taken from its most recent QSO that has one, whatever the filter:
+/// where a station is doesn't depend on which band it was worked on.
+pub async fn list_logged_stations(
+    pool: &SqlitePool,
+    filter: &StationFilter,
+) -> Result<(i64, Vec<LoggedStation>), sqlx::Error> {
+    let mut count =
+        sqlx::QueryBuilder::new("SELECT COUNT(DISTINCT callsign) FROM qsos WHERE 1 = 1");
+    push_station_filter(&mut count, filter);
+    let total: i64 = count.build_query_scalar().fetch_one(pool).await?;
+
+    let mut q = sqlx::QueryBuilder::new(
+        "SELECT q.callsign, COUNT(*) AS n, GROUP_CONCAT(DISTINCT q.band) AS bands, \
+         MAX(q.qso_date) AS last_date, MAX(q.qso_date || q.time_on) AS last_at, \
+         MAX(COALESCE(q.qsl_rcvd IN ('Y','V'), 0) OR COALESCE(q.lotw_qsl_rcvd IN ('Y','V'), 0) \
+             OR COALESCE(q.eqsl_qsl_rcvd IN ('Y','V'), 0)) AS confirmed, \
+         MAX(q.country) AS country, \
+         (SELECT g.grid FROM qsos g WHERE g.callsign = q.callsign AND g.grid IS NOT NULL \
+          ORDER BY g.qso_date DESC, g.time_on DESC LIMIT 1) AS grid \
+         FROM qsos q WHERE 1 = 1",
+    );
+    push_station_filter(&mut q, filter);
+    q.push(" GROUP BY q.callsign ORDER BY last_at DESC, q.callsign LIMIT ")
+        .push_bind(filter.limit);
+    let rows = q.build().fetch_all(pool).await?;
+    let stations = rows
+        .iter()
+        .map(|row| {
+            let bands: Option<String> = row.try_get("bands")?;
+            Ok(LoggedStation {
+                callsign: row.try_get("callsign")?,
+                qsos: row.try_get("n")?,
+                bands: bands
+                    .map(|b| b.split(',').map(str::to_owned).collect())
+                    .unwrap_or_default(),
+                last_date: row.try_get("last_date")?,
+                confirmed: row.try_get::<i64, _>("confirmed")? != 0,
+                grid: row.try_get("grid")?,
+                country: row.try_get("country")?,
+                position: None,
+            })
+        })
+        .collect::<Result<_, sqlx::Error>>()?;
+    Ok((total, stations))
 }
 
 /// How an import treats QSOs that are already in the log.

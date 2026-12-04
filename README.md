@@ -2,12 +2,16 @@
 
 A suite of ham radio tools (logbook, DX cluster, CAT control, satellite tracking, rotator control, contest logging and more) that work together through one common API, and that can each be used on their own.
 
-**Status:** early. The server stores QSOs and station settings and imports and exports ADIF, and there is a first client, the Logbook (log view, QSO entry, ADIF import and export).
+**Status:** early. The server stores QSOs and station settings and imports and exports ADIF, and there is a first client, the Logbook (log view, QSO entry, ADIF import and export, editing, a DX cluster view, a world map and a WSJT-X view).
 
 ## Design documents
 
 - [`shack-suite-project-specification.md`](shack-suite-project-specification.md): vision, architecture, technology stack, phasing and open questions
 - [`shack-suite-data-model-and-sync-design.md`](shack-suite-data-model-and-sync-design.md): database design and external sync (QRZ, LoTW, ClubLog, eQSL)
+
+## User manual
+
+The Logbook's manual is in [`clients/logbook/manual`](clients/logbook/manual/README.md): a guide and reference covering every screen, setting, key and status, plus troubleshooting and a glossary. The same chapters are built into the program and shown on its **Help** tab; press F1 on any screen for the chapter about it. A change to what the operator sees or does updates the manual in the same pull request, and `npm run check` fails if a chapter, link or anchor is broken or a tab has no chapter.
 
 ## How it fits together
 
@@ -25,6 +29,8 @@ A **Shack Server** is the only process that touches the database and the hardwar
 ## Getting started
 
 You need a recent stable [Rust toolchain](https://rustup.rs) and a C compiler, because SQLite is compiled from source during the build. On Windows that means the Microsoft C++ Build Tools ("Desktop development with C++" workload), which Rust needs anyway; on Linux, `build-essential` or your distribution's equivalent.
+
+Rig control uses [Hamlib](https://hamlib.github.io)'s `rigctld`, which the server finds on the PATH or in Hamlib's usual install folder. It is only needed to control a radio; the rig tests use its dummy radio and pass without running when it is missing (Debian and Ubuntu: `sudo apt install libhamlib-utils`).
 
 ```sh
 cargo run -p shack-server
@@ -50,6 +56,30 @@ curl -o export.adi http://127.0.0.1:8731/api/v1/adif/export
 ```
 
 ADIF import matches QSOs already in the log (callsign, mode, band, start time within a few minutes) and, by default, fills in details they lack, such as confirmations and names from an online logbook, without replacing anything you typed. Choose `?mode=overwrite` or `?mode=skip` to change that, and `?dry_run=true` to preview. It reports anything it could not use; see Section 12 of the data model document for the details and known gaps.
+
+DX cluster: choose a node under **DX Cluster, Node settings** in the Logbook (or `PUT /api/v1/cluster/settings`), then Connect. The server keeps the connection, stores the spots and pushes them to every open client; each spot is marked with whether your log already has that station on that band and mode.
+
+```sh
+curl http://127.0.0.1:8731/api/v1/cluster/status
+curl "http://127.0.0.1:8731/api/v1/spots?band=20m,40m&mode=CW&max_age_minutes=60"
+curl -N http://127.0.0.1:8731/api/v1/events        # live stream; Ctrl+C to stop
+```
+
+To edit or delete a QSO, open it in the Log and choose Edit or Delete (`PATCH` and `DELETE /api/v1/qsos/{id}`).
+
+DXCC: load a Country Files file (Big CTY's `cty.csv` or `cty.dat`) with the button at the bottom of the DX Cluster tab, and spots show their country and a status: ATNO, New band, New mode, New call, Worked or Confirmed.
+
+World map: the **Map** tab shows a Mercator world map centred on your station's longitude (from the grid square in Settings), with night and twilight shading and the greyline, Maidenhead grid squares and distance rings. It plots any mix of three sources: **cluster spots** (circles), **stations WSJT-X has heard** at any point in an exchange, not only CQs (diamonds), and **stations in the log** (squares). Spots and heard stations are coloured by need and drawn with their great-circle path; logged stations by whether they are confirmed. A station is placed at its locator when one is known, otherwise at the middle of its country (drawn hollow) once `cty.dat` is loaded. Drag the map to any longitude and choose **Make default** to open it there, or set the default under **Settings, Map**. Point at a station for its details, or anywhere for the locator, distance and beam heading, short and long path. The coastlines are bundled, so it works offline.
+
+Colours: nothing in the apps is shown by colour alone. Statuses carry a word or symbol, map marks differ in shape, size and fill (a confirmed log station is solid, an unconfirmed one hollow; a dashed ring means it is placed by country only), and every colour pair that must be told apart is checked for contrast (WCAG 2 AA) and for protanopia, deuteranopia and tritanopia. `npm run check` runs that check (`clients/logbook/scripts/check-colours.mjs`); run it after changing a colour.
+
+```sh
+curl "http://127.0.0.1:8731/api/v1/log/stations?band=20m,40m&limit=100"   # the log, one entry per callsign, with positions
+```
+
+QRZ.com: under **Settings, QRZ.com** enter your QRZ username and password for callsign lookups, and your logbook's API key (from its Settings page on QRZ.com) to upload QSOs, then choose **Test**. New QSO then fills in name, QTH, grid and country as you type a callsign, without overwriting anything you typed yourself. With upload switched on, new QSOs, and ones you change, go to your QRZ logbook every few minutes, starting from the day you switch it on unless you choose an earlier date. The password and key are stored encrypted with a key kept in `machine.key` next to the database: keep that file private, and copy it with the database only if you want the credentials to come too.
+
+WSJT-X: in WSJT-X choose File, Settings, Reporting, and set the UDP Server to `127.0.0.1` and port `2237`. The WSJT-X tab then shows what WSJT-X is doing and its decodes (each marked with the sending station's status), and contacts you log in WSJT-X appear in the Log by themselves. To call a station from the Logbook (the WSJT-X tab's **Call** button, a double-click on a decode, or a click on a station on the map), also tick **Accept UDP requests** in the same Reporting settings. This works the same with WS (formerly WSJT-X Improved), JTDX and other programs that speak the WSJT-X protocol.
 
 The port defaults to 8731 (a placeholder) and can be changed with the `SHACK_SERVER_PORT` environment variable.
 

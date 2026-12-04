@@ -1,0 +1,77 @@
+import type {
+  ClusterLine,
+  ClusterStatus,
+  PskReport,
+  PskReporterStatus,
+  QsoLoggedEvent,
+  RigState,
+  Spot,
+  WsjtxDecode,
+  WsjtxLink,
+} from "./api";
+
+export interface EventHandlers {
+  onStatus?: (status: ClusterStatus) => void;
+  onSpot?: (spot: Spot) => void;
+  onLine?: (line: ClusterLine) => void;
+  onWsjtxStatus?: (link: WsjtxLink) => void;
+  onWsjtxDecode?: (decode: WsjtxDecode) => void;
+  /** WSJT-X cleared its decode window. */
+  onWsjtxClear?: () => void;
+  /** WSJT-X logged a QSO and the server has recorded it. */
+  onQsoLogged?: (event: QsoLoggedEvent) => void;
+  /** The server changed a QSO by itself, such as filling in details from QRZ.com. */
+  onQsoUpdated?: (event: { id: number }) => void;
+  /** The link to PSK Reporter's live feed changed. */
+  onPskStatus?: (status: PskReporterStatus) => void;
+  /** A station reported hearing this one. */
+  onPskReport?: (report: PskReport) => void;
+  /** The radio's frequency, mode, PTT or link changed. */
+  onRigState?: (state: RigState) => void;
+  /** The stream opened (or reopened after a break). */
+  onOpen?: () => void;
+  /** The stream broke. The browser retries by itself. */
+  onError?: () => void;
+}
+
+type EventSourceLike = {
+  addEventListener(name: string, listener: (event: MessageEvent<string>) => void): void;
+  close(): void;
+  onopen: ((event: Event) => void) | null;
+  onerror: ((event: Event) => void) | null;
+};
+type EventSourceConstructor = new (url: string) => EventSourceLike;
+
+/** Listens to the server's live event stream. Returns a function that stops listening. */
+export function subscribeEvents(
+  baseUrl: string,
+  handlers: EventHandlers,
+  EventSourceImpl: EventSourceConstructor = globalThis.EventSource as unknown as EventSourceConstructor,
+): () => void {
+  const source = new EventSourceImpl(`${baseUrl.replace(/\/+$/, "")}/api/v1/events`);
+
+  function listen<T>(name: string, handler: ((value: T) => void) | undefined) {
+    if (!handler) return;
+    source.addEventListener(name, (event) => {
+      try {
+        handler(JSON.parse(event.data) as T);
+      } catch {
+        // A malformed event is ignored rather than breaking the stream.
+      }
+    });
+  }
+  listen<ClusterStatus>("cluster_status", handlers.onStatus);
+  listen<Spot>("spot", handlers.onSpot);
+  listen<ClusterLine>("cluster_line", handlers.onLine);
+  listen<WsjtxLink>("wsjtx_status", handlers.onWsjtxStatus);
+  listen<WsjtxDecode>("wsjtx_decode", handlers.onWsjtxDecode);
+  listen<unknown>("wsjtx_clear", handlers.onWsjtxClear ? () => handlers.onWsjtxClear?.() : undefined);
+  listen<QsoLoggedEvent>("qso_logged", handlers.onQsoLogged);
+  listen<{ id: number }>("qso_updated", handlers.onQsoUpdated);
+  listen<PskReporterStatus>("psk_status", handlers.onPskStatus);
+  listen<PskReport>("psk_report", handlers.onPskReport);
+  listen<RigState>("rig_state", handlers.onRigState);
+  source.onopen = () => handlers.onOpen?.();
+  source.onerror = () => handlers.onError?.();
+  return () => source.close();
+}

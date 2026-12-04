@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::geo::Position;
 use crate::validate::{self, Checker, Strictness};
 
 /// The most ADIF fields kept in `extra_fields` for one QSO.
@@ -303,6 +304,36 @@ pub struct QsoList {
     pub offset: i64,
     /// The QSOs in this page.
     pub items: Vec<Qso>,
+}
+
+/// A station in the log: every QSO with one callsign, summarised, with where the station is.
+/// Used to plot the log on a map.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct LoggedStation {
+    pub callsign: String,
+    /// How many QSOs the log has with the station.
+    pub qsos: i64,
+    /// The bands worked, in no particular order.
+    pub bands: Vec<String>,
+    /// The most recent QSO, `YYYY-MM-DD`.
+    pub last_date: String,
+    /// Whether any of the QSOs is confirmed (QSL card, LoTW or eQSL).
+    pub confirmed: bool,
+    /// The locator from the most recent QSO that has one.
+    pub grid: Option<String>,
+    /// The DXCC entity: from `cty.dat` when it is loaded, otherwise as logged.
+    pub country: Option<String>,
+    /// Where the station is: the locator if known, otherwise the middle of its DXCC entity.
+    /// Absent when neither is known.
+    pub position: Option<Position>,
+}
+
+/// Stations in the log, most recently worked first.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct LoggedStationList {
+    /// How many stations match the filter, before the limit.
+    pub total: i64,
+    pub stations: Vec<LoggedStation>,
 }
 
 #[cfg(test)]

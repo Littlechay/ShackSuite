@@ -1,0 +1,113 @@
+<!-- help-for: help -->
+# Getting started
+
+Shack Suite is a set of amateur radio programs that share one log and one set of station
+settings. The Logbook, described in this manual, is the first of them. It keeps your log,
+looks callsigns up on QRZ.com, shows DX cluster spots and WSJT-X decodes, plots stations on a
+world map, and imports and exports ADIF.
+
+This manual is both a guide and a reference. Read this chapter first; after that, dip into the
+chapter for whatever you are doing. Press <kbd>F1</kbd> on any screen to open the chapter about
+that screen.
+
+## How the pieces fit together
+
+Two programs work together:
+
+- **The Shack Server** runs in the background. It is the only program that touches the database
+  (your log) and the outside world: the DX cluster, WSJT-X, the radio, QRZ.com and PSK Reporter. It keeps
+  running when the Logbook is closed, so the cluster connection and QRZ uploads carry on.
+- **The Logbook** is the window you use. It asks the server for everything it shows and sends
+  everything you do to the server.
+
+Because of this split, several programs (and later, several computers) can share one log. A QSO
+logged by WSJT-X appears in the Logbook's log within a second, and a spot that arrives from the
+cluster appears in the DX Cluster tab and on the map at the same moment.
+
+For now the server only accepts connections from the same computer. Networked and
+multi-operator use come later.
+
+## First run
+
+1. **Start the Shack Server.** At this stage of development it is started from a terminal in
+   the project folder with `cargo run -p shack-server`. It creates its database the first time
+   (see [Data, files and privacy](13-data-and-privacy.md)).
+2. **Start the Logbook.** The coloured dot at the top right turns green and reads
+   *Server* followed by its version once the Logbook has found the server. If it reads
+   *Server not reachable*, see [Troubleshooting](14-troubleshooting.md#the-server-is-not-reachable).
+3. **Enter your station details.** Open **Settings** and fill in at least your callsign and
+   your grid square. The grid square puts you on the map and is used for distances and beam
+   headings. See [Settings](09-settings.md#station).
+4. **Load country data.** On the **DX Cluster** tab, load Big CTY (`cty.dat` or `cty.csv` from
+   country-files.com). Without it there are no country names and no ATNO marks. See
+   [Country data](04-dx-cluster.md#country-data-ctydat).
+5. **Optional: set up QRZ.com** for callsign lookups and logbook upload. See
+   [QRZ.com](10-qrz.md).
+6. **Optional: connect WSJT-X or WS** so FT8 and FT4 contacts are logged automatically. See
+   [WSJT-X and WS](06-wsjtx.md#setting-up).
+7. **Optional: connect the radio** so the Logbook knows the frequency and mode, can tune to
+   spots, and can key the transmitter. See [The radio](07-radio.md#setting-up).
+8. **Optional: switch on PSK Reporter** to see on the map who is hearing you. See
+   [PSK Reporter](05-map.md#psk-reporter).
+9. **Optional: bring in your existing log** from another program as an ADIF file. See
+   [Import and export](08-import-export.md).
+
+## The window
+
+### The top bar
+
+From left to right:
+
+- **Shack Suite Logbook**, the program's name.
+- **The tabs**: Log, New QSO, DX Cluster, Map, WSJT-X, Radio, Import / Export, Settings and
+  Help. Click
+  one to change screen.
+- **The radio**, once rig control is set up: its frequency and mode, and **TX** while
+  transmitting. Click it to go to the Radio tab.
+- **Your callsign**, once it has been set in Settings.
+- **The UTC clock**, showing date and time in UTC. Everything in the log is in UTC.
+- **The server status**: a green dot and *Server* with its version when connected; *Connecting…*
+  while it is looking; a red dot and *Server not reachable* when it cannot be found. Point at it
+  to see the server's address or the error.
+
+### Messages
+
+Short messages appear in a band under the top bar: for example *Logged VK2ABC (20m FT8) from
+WSJT-X* when WSJT-X logs a contact. They disappear by themselves after a few seconds. Messages
+reporting a problem are shown in the error colour and stay a little longer.
+
+If the server cannot be reached, a red band under the top bar says so on every screen until it
+comes back. The Logbook checks again every five seconds, so starting the server is enough; there
+is nothing to reconnect.
+
+## The screens at a glance
+
+| Tab | What it is for | Chapter |
+|---|---|---|
+| **Log** | Browse the log, open a QSO's details, edit or delete it | [The log](02-log.md) |
+| **New QSO** | Log a contact by hand, with QRZ lookups | [New QSO and lookups](03-new-qso.md) |
+| **DX Cluster** | Connect to a cluster node and hunt spots | [DX cluster](04-dx-cluster.md) |
+| **Map** | World map of spots, decodes, logged stations and who hears you | [The world map](05-map.md) |
+| **WSJT-X** | What WSJT-X or WS is doing, its decodes, and calling stations | [WSJT-X and WS](06-wsjtx.md) |
+| **Radio** | The radio's frequency, mode and meters; tuning; push to talk | [The radio](07-radio.md) |
+| **Import / Export** | Bring ADIF files in, and export the log | [Import and export](08-import-export.md) |
+| **Settings** | Server, station, QRZ.com, appearance and map | [Settings](09-settings.md) |
+| **Help** | This manual | [Using this manual](#using-this-manual) |
+
+## Using this manual
+
+The **Help** tab shows the manual. Press <kbd>F1</kbd> anywhere to open the chapter for the
+screen you are on, and <kbd>F1</kbd> again to go back to where you were.
+
+- The **contents** down the left lists every chapter. The chapter you are reading is expanded
+  to show its sections; click any of them to go there.
+- **Search** at the top of the contents finds every section that contains all the words you
+  type, with the matching words highlighted. Press <kbd>/</kbd> to jump to the search box, and
+  <kbd>Esc</kbd> to clear it.
+- Links between chapters work like a web page. **Back** (or <kbd>Alt</kbd>+<kbd>←</kbd>)
+  returns to where you were.
+- Keys are shown like this: <kbd>Shift</kbd>+<kbd>↑</kbd>. All the keys and mouse actions are
+  collected in [Keyboard and mouse](11-keyboard-and-mouse.md).
+
+The same chapters are plain text files in the project's `clients/logbook/manual` folder, so the
+manual can also be read on GitHub or in any text editor.
