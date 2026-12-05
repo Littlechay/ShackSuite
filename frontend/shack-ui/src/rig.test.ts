@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatFreq, logModeFor, meterFraction, parseFreq, sUnits } from "./rig";
+import { formatFreq, logModeFor, meterFraction, parseFreq, rigMeter, sUnits, wsjtDial } from "./rig";
 
 describe("rig display", () => {
   it("shows and reads frequencies as the server does", () => {
@@ -27,5 +27,34 @@ describe("rig display", () => {
     expect(logModeFor("CWR")).toEqual({ mode: "CW", submode: null });
     expect(logModeFor("PKTUSB")).toBeNull();
     expect(logModeFor(null)).toBeNull();
+  });
+});
+
+describe("rigMeter", () => {
+  const base = { ptt: false, tx_timeout_s: 180 };
+  it("shows strength, or an empty place holder, when receiving", () => {
+    expect(rigMeter({ ...base, strength_db: 0 })).toMatchObject({ tx: false, label: "S9", reading: true });
+    expect(rigMeter(base)).toMatchObject({ fraction: 0, label: "S —", reading: false });
+  });
+  it("shows power, SWR and ALC when transmitting, or the time against the limit", () => {
+    expect(rigMeter({ ...base, ptt: true, power: 0.5, swr: 1.25, alc: 0.1 }, 12)).toMatchObject({
+      tx: true,
+      fraction: 0.5,
+      label: "TX 0:12 · PO 50% · SWR 1.3 · ALC 10%",
+    });
+    expect(rigMeter({ ...base, ptt: true, power_w: 40 }, 3)).toMatchObject({ fraction: 0.4, label: "TX 0:03 · PO 40 W" });
+    const bare = rigMeter({ ...base, ptt: true }, 90);
+    expect(bare.label).toBe("TX 1:30");
+    expect(bare.fraction).toBeCloseTo(0.5);
+  });
+});
+
+describe("wsjtDial", () => {
+  it("finds the usual dial and the audio offset", () => {
+    expect(wsjtDial(14075.5, "FT8")).toEqual({ dialHz: 14_074_000, rxDf: 1500 });
+    expect(wsjtDial(7049.1, "ft4")).toEqual({ dialHz: 7_047_500, rxDf: 1600 });
+    expect(wsjtDial(14074.05, "FT8")).toBeNull();
+    expect(wsjtDial(14200, "FT8")).toBeNull();
+    expect(wsjtDial(14075.5, "CW")).toBeNull();
   });
 });

@@ -40,6 +40,8 @@ fn row_to_spot(row: &SqliteRow) -> Result<Spot, sqlx::Error> {
         status: SpotStatus::default(),
         needs: Vec::new(),
         tier: Default::default(),
+        watch: None,
+        suspect: None,
         country: None,
         position: None,
     })
@@ -147,7 +149,7 @@ pub struct SpotFilter {
 }
 
 /// Turns a user's callsign pattern into a SQL `LIKE` pattern (escape character `\`).
-fn like_pattern(pattern: &str) -> String {
+pub(crate) fn like_pattern(pattern: &str) -> String {
     let mut out = String::new();
     for c in pattern.trim().to_ascii_uppercase().chars() {
         match c {

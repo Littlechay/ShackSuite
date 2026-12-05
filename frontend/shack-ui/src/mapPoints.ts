@@ -1,8 +1,9 @@
 // Turns the things a map can show (cluster spots, stations heard by WSJT-X, stations in the
 // log) into one kind of point, so a map draws them all the same way.
 
-import type { Heard, LoggedStation, PskReport, Spot, SpotStatus, WsjtxDecode } from "./api";
-import { STATUS_LABEL } from "./spots";
+import { suspectText } from "./spots";
+import type { Heard, LoggedStation, PskReport, Spot, SpotStatus, Tier, WsjtxDecode } from "./api";
+import { TIER_LABEL, needTag, tierFromStatus } from "./needs";
 
 /** Where a point came from. */
 export type MapSource = "cluster" | "wsjtx" | "log" | "pskreporter";
@@ -32,6 +33,8 @@ export interface MapPoint {
   /** True when placed by DXCC entity rather than locator: only roughly right. */
   approximate: boolean;
   tone: MapTone;
+  /** For a spot or a station heard: what it would add, which sets its colour as in the lists. */
+  tier?: Tier;
   /** 0 is the most interesting; such points are drawn on top and always labelled. */
   rank: number;
   /** One line about the point, for when the pointer is over it. */
@@ -49,6 +52,28 @@ export function toneOf(status: SpotStatus | null | undefined): MapTone {
     default:
       return "worked";
   }
+}
+
+/** How prominent a tier's mark is: 0 for a new country, down to 3 for one already worked. */
+export function tierRankOf(tier: Tier): number {
+  switch (tier) {
+    case "dxcc":
+      return 0;
+    case "dxcc_unconfirmed":
+    case "slot":
+      return 1;
+    case "award":
+    case "new_call":
+      return 2;
+    default:
+      return 3;
+  }
+}
+
+/** A tier and its tags in words, for the readout. */
+function tierWords(tier: Tier, needs: readonly { award: string }[] | undefined): string {
+  const tags = (needs ?? []).map((n) => needTag(n as Parameters<typeof needTag>[0]));
+  return [TIER_LABEL[tier], ...tags].join(", ");
 }
 
 export function rankOf(status: SpotStatus | null | undefined): number {
@@ -80,11 +105,14 @@ export function spotPoint(spot: Spot): MapPoint | null {
     lon: p.lon,
     approximate: p.source === "dxcc",
     tone: toneOf(spot.status),
-    rank: rankOf(spot.status),
+    tier: spot.tier ?? tierFromStatus(spot.status),
+    rank: tierRankOf(spot.tier ?? tierFromStatus(spot.status)),
     detail: join([
       [freq, spot.mode].filter(Boolean).join(" "),
-      STATUS_LABEL[spot.status],
+      tierWords(spot.tier ?? tierFromStatus(spot.status), spot.needs),
       spot.country,
+      p.source === "callbook" ? "at its QRZ locator" : undefined,
+      spot.suspect ? `possibly misread: ${suspectText(spot.suspect)}` : undefined,
       spot.spotter && `spotted by ${spot.spotter} at ${spot.spot_time.slice(11, 16)}Z`,
     ]),
   };
@@ -125,12 +153,13 @@ export function heardPoint(entry: HeardEntry): MapPoint | null {
     lon: p.lon,
     approximate: p.source === "dxcc",
     tone: toneOf(heard.status),
-    rank: rankOf(heard.status),
+    tier: heard.tier ?? tierFromStatus(heard.status),
+    rank: tierRankOf(heard.tier ?? tierFromStatus(heard.status)),
     detail: join([
       `“${entry.message}”`,
       `${entry.snr > 0 ? "+" : ""}${entry.snr} dB`,
-      heard.status && STATUS_LABEL[heard.status],
-      heard.grid ?? undefined,
+      tierWords(heard.tier ?? tierFromStatus(heard.status), heard.needs),
+      heard.grid ?? (p.source === "callbook" ? "at its QRZ locator" : undefined),
       heard.country,
     ]),
   };

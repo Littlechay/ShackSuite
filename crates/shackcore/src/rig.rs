@@ -142,8 +142,13 @@ pub struct RigState {
     pub strength_db: Option<i32>,
     /// Output power as a fraction of full power (0 to 1), when transmitting.
     pub power: Option<f32>,
+    /// Output power in watts, when transmitting, for radios that report watts rather than a
+    /// share of full power (the FT-857, for one).
+    pub power_w: Option<f32>,
     /// Standing-wave ratio, when transmitting.
     pub swr: Option<f32>,
+    /// The ALC meter (0 to 1), when transmitting, for radios that report it.
+    pub alc: Option<f32>,
     /// The longest one transmission may last, in seconds.
     pub tx_timeout_s: u32,
     /// When the server last read the radio, ISO 8601 UTC.

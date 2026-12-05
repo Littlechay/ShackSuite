@@ -651,3 +651,191 @@ async fn spots_carry_award_needs_and_tiers() {
         ["dxcc:new:Falkland Islands"]
     );
 }
+
+#[tokio::test]
+async fn watched_stations_are_marked() {
+    let (app, pool) = setup().await;
+    add_spot(&pool, "DX de K1ABC: 14074.0 VP8LP CQ FT8 1200Z").await;
+    add_spot(&pool, "DX de K1ABC: 14074.0 G4ABC/MM FT8 1201Z").await;
+    add_spot(&pool, "DX de K1ABC: 14074.0 ZL2AB FT8 1202Z").await;
+    let list = json!([
+        {"pattern": " vp8 ", "note": "Falklands"},
+        {"pattern": "*/MM"},
+        {"pattern": "ZL2AB", "enabled": false},
+        {"pattern": "bad pattern"},
+        {"pattern": "VP8", "note": "twice"}
+    ]);
+    let (status, body) = send(&app, "PUT", "/api/v1/watchlist", list).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body,
+        json!([
+            {"pattern": "VP8", "note": "Falklands", "enabled": true},
+            {"pattern": "*/MM", "note": null, "enabled": true},
+            {"pattern": "ZL2AB", "note": null, "enabled": false}
+        ])
+    );
+    let (_, again) = send(&app, "GET", "/api/v1/watchlist", Value::Null).await;
+    assert_eq!(again, body);
+    let (_, body) = send(&app, "GET", "/api/v1/spots", Value::Null).await;
+    let spots = body["spots"].as_array().unwrap();
+    assert_eq!(spot_of(spots, "VP8LP")["watch"], "Falklands");
+    assert_eq!(spot_of(spots, "G4ABC/MM")["watch"], "*/MM");
+    assert!(spot_of(spots, "ZL2AB")["watch"].is_null());
+}
+
+const CTY_WAE: &str = "\
+Italy:                    15:  28:  EU:   42.82:   -12.58:    -1.0:  I:
+    I;
+Sicily:                   15:  28:  EU:   37.50:   -14.00:    -1.0:  *IT9:
+    IT9;
+United States:            05:  08:  NA:   37.53:    91.67:     5.0:  K:
+    K,N,W;
+Japan:                    25:  45:  AS:   36.40:  -138.38:    -9.0:  JA:
+    JA;
+";
+
+#[tokio::test]
+async fn the_award_map_counts_by_band_and_mode() {
+    let (app, _) = setup().await;
+    put_text(&app, "/api/v1/dxcc/cty", CTY_WAE).await;
+    for qso in [
+        json!({"callsign": "IT9ABC", "band": "20m", "mode": "CW", "grid": "jm77lm", "lotw_qsl_rcvd": "Y",
+               "iota": "eu-025", "qso_date": "2026-01-01", "time_on": "10:00"}),
+        json!({"callsign": "W1AW", "band": "20m", "mode": "FT8", "grid": "FN31", "state": "ct",
+               "qso_date": "2026-02-01", "time_on": "10:00"}),
+        json!({"callsign": "JA1XYZ", "band": "40m", "mode": "SSB", "state": "13",
+               "qso_date": "2026-03-01", "time_on": "09:00"}),
+    ] {
+        let (status, body) = send(&app, "POST", "/api/v1/qsos", qso).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+    }
+    let (status, map) = send(&app, "GET", "/api/v1/awards/map", Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{map}");
+    assert_eq!(map["qsos"], 3);
+    // Sicily counts for Italy.
+    assert_eq!(map["entities"]["worked"], json!(["I", "JA", "K"]));
+    assert_eq!(map["entities"]["confirmed"], json!(["I"]));
+    assert_eq!(map["regions"]["worked"], json!(["JP-13", "US-CT"]));
+    assert_eq!(map["squares"]["worked"], json!(["FN31", "JM77"]));
+    assert_eq!(map["subsquares"]["worked"], json!(["JM77lm"]));
+    assert_eq!(map["cq_zones"]["worked"], json!(["15", "25", "5"]));
+    assert_eq!(map["islands"][0]["reference"], "EU-025");
+    assert_eq!(map["islands"][0]["confirmed"], true);
+
+    let (_, cw) = send(
+        &app,
+        "GET",
+        "/api/v1/awards/map?band=20m&mode=cw",
+        Value::Null,
+    )
+    .await;
+    assert_eq!(cw["qsos"], 1);
+    assert_eq!(cw["entities"]["worked"], json!(["I"]));
+    let (_, ft8) = send(&app, "GET", "/api/v1/awards/map?mode=FT8", Value::Null).await;
+    assert_eq!(ft8["entities"]["worked"], json!(["K"]));
+}
+
+#[tokio::test]
+async fn a_station_is_checked_against_the_log() {
+    let (app, _) = setup().await;
+    put_text(&app, "/api/v1/dxcc/cty", CTY_WAE).await;
+    for qso in [
+        json!({"callsign": "I1ABC", "band": "20m", "mode": "CW", "lotw_qsl_rcvd": "Y",
+               "qso_date": "2026-01-01", "time_on": "10:00"}),
+        json!({"callsign": "IT9ABC", "band": "40m", "mode": "FT8",
+               "qso_date": "2026-02-01", "time_on": "10:00"}),
+        json!({"callsign": "IT9ABC", "band": "15m", "mode": "SSB",
+               "qso_date": "2026-03-01", "time_on": "11:00"}),
+    ] {
+        send(&app, "POST", "/api/v1/qsos", qso).await;
+    }
+    let (status, c) = send(
+        &app,
+        "GET",
+        "/api/v1/stations/it9abc/check?band=17m&mode=CW",
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{c}");
+    assert_eq!(c["call"], "IT9ABC");
+    assert_eq!(c["entity"]["name"], "Sicily");
+    assert_eq!(c["entity"]["prefix"], "I");
+    // Italy is worked and confirmed, but not on 17m.
+    assert_eq!(c["tier"], "slot");
+    let h = &c["history"];
+    assert_eq!(h["entity_qsos"], 3);
+    assert_eq!(h["call_qsos"], 2);
+    assert_eq!(h["qsos"][0]["date"], "2026-03-01");
+    let row = |band: &str| {
+        h["slots"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["band"] == band)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(row("20m")["cw"], "confirmed");
+    assert_eq!(row("40m")["digital"], "worked");
+    assert_eq!(row("17m")["cw"], "none");
+
+    let (status, _) = send(&app, "GET", "/api/v1/stations/%20/check", Value::Null).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn spots_are_placed_by_callbook_and_misreads_are_marked() {
+    let (app, pool) = setup().await;
+    put_text(&app, "/api/v1/dxcc/cty", CTY_WAE).await;
+    // A saved callbook answer for W1AW, with its locator.
+    let info = shackcore::qrz::CallsignInfo {
+        callsign: "W1AW".into(),
+        grid: Some("FN31pr".into()),
+        ..Default::default()
+    };
+    sqlx::query(
+        "INSERT INTO callsign_lookups (callsign, source, data, fetched_at) \
+         VALUES ('W1AW', 'qrz', ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+    )
+    .bind(serde_json::to_string(&info).unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    add_spot(&pool, "DX de K3LR: 14025.0 W1AW CW 1200Z").await;
+    add_spot(&pool, "DX de K3LR: 14025.0 W1AW/MM CW 1200Z").await;
+    // A skimmer's misreading, and a new country heard by one skimmer only.
+    add_spot(&pool, "DX de W3LPL-#: 14025.0 K9MAN8II CW 1201Z").await;
+    add_spot(&pool, "DX de W3LPL-#: 14026.0 JA1XYZ CW 1201Z").await;
+    // A new country heard by two skimmers is believed.
+    add_spot(&pool, "DX de W3LPL-#: 14027.0 IT9ABC CW 1201Z").await;
+    add_spot(&pool, "DX de DL8LAS-#: 14027.0 IT9ABC CW 1201Z").await;
+
+    let (status, body) = send(&app, "GET", "/api/v1/spots", Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let spots = body["spots"].as_array().unwrap();
+    let find = |call: &str| spots.iter().find(|s| s["dx_call"] == call).unwrap().clone();
+
+    let w1aw = find("W1AW");
+    assert_eq!(w1aw["position"]["source"], "callbook");
+    assert!(w1aw["suspect"].is_null());
+    // Maritime mobile: not at home, so placed by country.
+    assert_eq!(find("W1AW/MM")["position"]["source"], "dxcc");
+
+    let bust = find("K9MAN8II");
+    assert_eq!(bust["suspect"], "not_a_callsign");
+    let ja = find("JA1XYZ");
+    assert_eq!(ja["suspect"], "one_skimmer");
+    // Lowered from new country, but the need is still listed.
+    assert_eq!(ja["tier"], "new_call");
+    assert!(
+        ja["needs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n["award"] == "dxcc")
+    );
+    let it9 = find("IT9ABC");
+    assert!(it9["suspect"].is_null());
+    assert_eq!(it9["tier"], "dxcc");
+}

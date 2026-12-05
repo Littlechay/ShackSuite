@@ -105,8 +105,8 @@
       </div>
       <p class="muted note">
         DXCC accepts LoTW and QSL cards only. A country with no QSO confirmed this way shows as
-        <em>Unconfirmed country</em>, the most wanted after a new one. QRZ confirmations come from QSOs imported from a QRZ
-        Logbook ADIF download, which marks them.
+        <em>Unconfirmed country</em>, the most wanted after a new one. QRZ confirmations come from the download under QRZ.com:
+        background work, or from importing a QRZ Logbook ADIF file.
       </p>
     </fieldset>
   {:else if !problem}

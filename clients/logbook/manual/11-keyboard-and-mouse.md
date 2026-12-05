@@ -10,6 +10,7 @@ or <kbd>Enter</kbd> presses the button that has the focus.
 | Key | Does |
 |---|---|
 | <kbd>F1</kbd> | Opens the manual at the chapter for the screen you are on. Pressed in the manual, goes back to that screen |
+| <kbd>F2</kbd> | Shows or hides the operating panel (log form, radio and clock). See [The operating panel](03-new-qso.md#the-operating-panel) |
 | <kbd>`</kbd> (held) | Push to talk: transmits while held, once the radio is connected. The key can be changed or switched off on the Radio tab. See [Push to talk](07-radio.md#push-to-talk) |
 
 ## Log
@@ -35,10 +36,10 @@ or <kbd>Enter</kbd> presses the button that has the focus.
 
 | Key or action | Does |
 |---|---|
-| Double-click a spot | Opens New QSO to log that station |
+| Double-click a spot | Starts a QSO with that station, in the operating panel (or New QSO with the panel hidden) |
 | **Tune** on a spot | Tunes the radio to it |
-| Click a station card | Tunes the radio to it, or with no radio connected opens New QSO |
-| Double-click a station card | Opens New QSO to log that station |
+| Click a station card | Tunes the radio to it, or with no radio connected starts a QSO with it |
+| Double-click a station card | Starts a QSO with that station, in the operating panel (or New QSO with the panel hidden) |
 | Point at the station cards | Holds them in place until the pointer leaves |
 | <kbd>Tab</kbd> to a card, then <kbd>Enter</kbd> | The same as clicking it |
 | Click a mode or band chip | Shows only that mode or band; click again to remove it |
@@ -62,16 +63,21 @@ Click the map first so it has the keyboard focus.
 | Point at a station | Shows its details, path, distance and headings below the map |
 | Point anywhere else | Shows the locator, position, distance and headings |
 | Click a ◆ (WSJT-X station) | Asks WSJT-X to call it |
+| Point anywhere, with shading on | Also says what is shaded there: *Japan: confirmed*, *JN78: not worked* |
+| Drag the key's handle (⠿) | Moves the key; <kbd>Tab</kbd> to the handle and use the arrow keys, <kbd>Home</kbd> puts it back |
+| Double-click the key's title | Puts the key back in its corner |
+| **Hide** / **Show** on the key | Folds the key to its title, or opens it |
 
 ## WSJT-X
 
 | Key or action | Does |
 |---|---|
 | Double-click a decode | Asks WSJT-X to call that station (the same as **Call**) |
+| **Stop TX** (status strip, top bar, map or operating panel) | Stops WSJT-X transmitting at once (its Halt Tx) |
 | Click a station card | Asks WSJT-X to call that station |
 | Point at the station cards | Holds them in place until the pointer leaves |
 | <kbd>Tab</kbd> to a card, then <kbd>Enter</kbd> | The same as clicking it |
-| **Log…** beside the station you're working | Opens New QSO to log it by hand |
+| **Log…** beside the station you're working | Starts a QSO with it, in the operating panel (or New QSO with the panel hidden) |
 
 ## Radio
 

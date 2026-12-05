@@ -72,8 +72,23 @@ async fn xml(State(fake): State<Shared>, Query(q): Query<HashMap<String, String>
         f.expire_after = None;
     }
     let call = q.get("callsign").cloned().unwrap_or_default();
+    // A DXpedition whose cards go via Japan, and a Hawaiian station: QRZ's `country` is the
+    // QSL address's, `land` the callsign's.
+    let other = match call.as_str() {
+        "5W1SA" => Some(
+            "<Callsign><call>5W1SA</call><name>SAKUMA</name><country>Japan</country>\
+             <land>Samoa</land><dxcc>190</dxcc></Callsign>",
+        ),
+        "KH6DC" => Some(
+            "<Callsign><call>KH6DC</call><state>HI</state><country>United States</country>\
+             <land>Hawaii</land><dxcc>110</dxcc></Callsign>",
+        ),
+        _ => None,
+    };
     if call == "AA7BQ" {
         wrap(&format!("{RECORD}<Session><Key>{key}</Key></Session>"))
+    } else if let Some(record) = other {
+        wrap(&format!("{record}<Session><Key>{key}</Key></Session>"))
     } else {
         wrap(&format!(
             "<Session><Key>{key}</Key><Error>Not found: {call}</Error></Session>"
@@ -93,6 +108,17 @@ async fn logbook(State(fake): State<Shared>, Form(form): Form<HashMap<String, St
         .push((action.clone(), option.clone(), adif.clone()));
     match action.as_str() {
         "STATUS" => "RESULT=OK&COUNT=42&CALLSIGN=ZL2CH&BOOKID=1".into(),
+        // Two confirmed QSOs, HTML-escaped as QRZ sends them: one in the test log, one not.
+        "FETCH" if option.contains("AFTERLOGID:0") => {
+            let adif = "<call:5>5W1SA<qso_date:8>20261204<time_on:4>0324<band:3>17m\
+                        <mode:3>FT8<app_qrzlog_logid:3>100<app_qrzlog_status:1>C\
+                        <app_qrzlog_qsldate:8>20261205<eor>\n\
+                        <call:5>NOPE1<qso_date:8>20261204<time_on:4>0500<band:3>20m\
+                        <mode:3>FT8<app_qrzlog_logid:3>101<app_qrzlog_status:1>C<eor>";
+            let escaped = adif.replace('<', "&lt;").replace('>', "&gt;");
+            format!("RESULT=OK&COUNT=2&ADIF={escaped}")
+        }
+        "FETCH" => "RESULT=FAIL&COUNT=0&REASON=no log entries found".into(),
         "INSERT" if adif.contains("<CALL:5>DUPE1") => {
             "RESULT=FAIL&REASON=Unable to add QSO to database: duplicate&EXTENDED=".into()
         }
@@ -631,4 +657,326 @@ async fn qsos_logged_by_wsjtx_are_completed_from_a_lookup() {
     state.events.publish(logged(id));
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     assert_eq!(fake.lock().unwrap().lookups, lookups);
+}
+
+async fn set_up_qrz(app: &Router) {
+    let (status, body) = send(
+        app,
+        "PUT",
+        "/api/v1/qrz/settings",
+        json!({"username": "zl2ch", "password": "right", "api_key": "good-key",
+               "lookups_enabled": true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+/// Waits until a QRZ job says it has finished.
+async fn wait_for(app: &Router, job: &str) -> Value {
+    for _ in 0..200 {
+        let (_, body) = send(app, "GET", "/api/v1/qrz/jobs", Value::Null).await;
+        if body[job]["running"] == false {
+            return body;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("{job} didn't finish");
+}
+
+async fn countries(pool: &SqlitePool) -> Vec<(String, Option<String>)> {
+    sqlx::query_as("SELECT callsign, country FROM qsos ORDER BY id")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn countries_from_qsl_addresses_are_corrected() {
+    let (fake, urls) = fake_qrz().await;
+    let (app, pool) = setup(urls).await;
+    set_up_qrz(&app).await;
+    for (call, country) in [
+        ("5W1SA", "Japan"),         // the QSL address's country: corrected
+        ("5W1SA", "Samoa"),         // already right
+        ("KH6DC", "United States"), // corrected to Hawaii
+        ("AA7BQ", "United States"), // address and callsign agree: left alone
+        ("NOPE1", "Japan"),         // QRZ doesn't know it
+    ] {
+        let (status, body) = send(
+            &app,
+            "POST",
+            "/api/v1/qsos",
+            json!({"callsign": call, "band": "20m", "mode": "FT8", "qso_date": "2026-12-04",
+                   "time_on": "10:00", "country": country}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+    }
+    let (status, body) = send(&app, "POST", "/api/v1/qrz/country-fix", Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["total"], 4);
+    let jobs = wait_for(&app, "country_fix").await;
+    let fix = &jobs["country_fix"];
+    assert_eq!(fix["done"], 4, "{fix}");
+    assert_eq!(fix["changed_calls"], 2, "{fix}");
+    assert_eq!(fix["changed_qsos"], 2, "{fix}");
+    assert_eq!(fix["not_found"], 1, "{fix}");
+    assert!(
+        fix["message"].as_str().unwrap().starts_with("Finished"),
+        "{fix}"
+    );
+    let changes: Vec<String> = fix["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            format!(
+                "{} {}>{}",
+                c["call"].as_str().unwrap(),
+                c["from"].as_str().unwrap(),
+                c["to"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert_eq!(changes, ["KH6DC United States>Hawaii", "5W1SA Japan>Samoa"]);
+    let got = countries(&pool).await;
+    let want = [
+        ("5W1SA", "Samoa"),
+        ("5W1SA", "Samoa"),
+        ("KH6DC", "Hawaii"),
+        ("AA7BQ", "United States"),
+        ("NOPE1", "Japan"),
+    ];
+    for ((call, country), (wc, wcountry)) in got.iter().zip(want) {
+        assert_eq!((call.as_str(), country.as_deref()), (wc, Some(wcountry)));
+    }
+
+    // Run again: the answers are saved, so QRZ isn't asked again for the ones it knew.
+    let asked = fake.lock().unwrap().lookups;
+    send(&app, "POST", "/api/v1/qrz/country-fix", Value::Null).await;
+    let jobs = wait_for(&app, "country_fix").await;
+    assert_eq!(jobs["country_fix"]["changed_qsos"], 0);
+    assert_eq!(
+        fake.lock().unwrap().lookups,
+        asked + 1,
+        "only NOPE1, which QRZ didn't know"
+    );
+}
+
+#[tokio::test]
+async fn the_country_fix_needs_lookups_set_up() {
+    let (_, urls) = fake_qrz().await;
+    let (app, pool) = setup(urls).await;
+    add_qso(&app, "5W1SA", "2026-12-04").await;
+    sqlx::query("UPDATE qsos SET country = 'Japan'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    send(&app, "POST", "/api/v1/qrz/country-fix", Value::Null).await;
+    let jobs = wait_for(&app, "country_fix").await;
+    assert!(
+        jobs["country_fix"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("aren't set up"),
+        "{jobs}"
+    );
+}
+
+#[tokio::test]
+async fn confirmations_are_downloaded_without_adding_qsos() {
+    let (fake, urls) = fake_qrz().await;
+    let (app, pool) = setup(urls).await;
+    set_up_qrz(&app).await;
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/qsos",
+        json!({"callsign": "5W1SA", "band": "17m", "mode": "FT8", "qso_date": "2026-12-04",
+               "time_on": "03:24"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let id = body["id"].as_i64().unwrap();
+
+    let (status, _) = send(&app, "POST", "/api/v1/qrz/confirmations", Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    let jobs = wait_for(&app, "confirmations").await;
+    let c = &jobs["confirmations"];
+    assert_eq!(c["last_failed"], false, "{c}");
+    assert_eq!(
+        c["last_result"],
+        "2 confirmed QSOs from QRZ: 1 newly marked confirmed, 0 already were, 1 not in this log (not added)."
+    );
+    assert!(c["since"].as_str().is_some());
+    let (status, extra): (String, String) = sqlx::query_as(
+        "SELECT json_extract(extra_fields, '$.APP_QRZLOG_STATUS'), \
+         json_extract(extra_fields, '$.APP_QRZLOG_QSLDATE') FROM qsos WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((status.as_str(), extra.as_str()), ("C", "20261205"));
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM qsos")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 1, "nothing added");
+    // A confirmation isn't a change worth uploading again.
+    assert_eq!(upload_status(&pool, id).await, None);
+
+    // The next download asks only for what changed since.
+    send(&app, "POST", "/api/v1/qrz/confirmations", Value::Null).await;
+    let jobs = wait_for(&app, "confirmations").await;
+    let fetches: Vec<String> = fake
+        .lock()
+        .unwrap()
+        .logbook
+        .iter()
+        .filter(|(a, _, _)| a == "FETCH")
+        .map(|(_, o, _)| o.clone())
+        .collect();
+    assert_eq!(fetches[0], "STATUS:CONFIRMED,MAX:250,AFTERLOGID:0");
+    assert!(
+        fetches[1].starts_with("MODSINCE:")
+            && fetches[1].ends_with(",STATUS:CONFIRMED,MAX:250,AFTERLOGID:0"),
+        "{fetches:?}"
+    );
+    assert_eq!(jobs["confirmations"]["last_failed"], false);
+}
+
+#[tokio::test]
+async fn confirmations_need_an_api_key() {
+    let (_, urls) = fake_qrz().await;
+    let (app, _) = setup(urls).await;
+    send(&app, "POST", "/api/v1/qrz/confirmations", Value::Null).await;
+    let jobs = wait_for(&app, "confirmations").await;
+    assert_eq!(jobs["confirmations"]["last_failed"], true);
+    assert!(
+        jobs["confirmations"]["last_result"]
+            .as_str()
+            .unwrap()
+            .contains("API key")
+    );
+}
+
+#[tokio::test]
+async fn stations_heard_are_looked_up_only_when_switched_on() {
+    let (fake, urls) = fake_qrz().await;
+    let pool = db::open_in_memory().await.unwrap();
+    db::migrate(&pool).await.unwrap();
+    let state = AppState::with(pool.clone(), MachineKey::ephemeral(), urls);
+    let app = shack_server::app(state.clone());
+    set_up_qrz(&app).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+
+    state.qrz_jobs.want("AA7BQ".into());
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert_eq!(fake.lock().unwrap().lookups, 0, "off by default");
+
+    let (status, body) = send(
+        &app,
+        "PUT",
+        "/api/v1/qrz/automation",
+        json!({"auto_lookup": true, "download_confirmations": false}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    state.qrz_jobs.want("AA7BQ".into());
+    state.qrz_jobs.want("aa7bq".into()); // once only
+    for _ in 0..50 {
+        if fake.lock().unwrap().lookups > 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(fake.lock().unwrap().lookups, 1);
+    let (_, jobs) = send(&app, "GET", "/api/v1/qrz/jobs", Value::Null).await;
+    assert_eq!(jobs["auto_lookup"]["done"], 1);
+    assert_eq!(jobs["auto_lookup"]["last"], "AA7BQ");
+    assert_eq!(jobs["automation"]["auto_lookup"], true);
+    // Not asked for again soon.
+    state.qrz_jobs.want("AA7BQ".into());
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(fake.lock().unwrap().lookups, 1);
+}
+
+#[tokio::test]
+async fn us_stations_are_looked_up_for_states_only_when_was_is_followed() {
+    let (fake, urls) = fake_qrz().await;
+    let pool = db::open_in_memory().await.unwrap();
+    db::migrate(&pool).await.unwrap();
+    let state = AppState::with(pool.clone(), MachineKey::ephemeral(), urls);
+    let app = shack_server::app(state.clone());
+    set_up_qrz(&app).await;
+    let (status, _) = send(
+        &app,
+        "PUT",
+        "/api/v1/qrz/automation",
+        json!({"auto_lookup": true, "download_confirmations": false}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    state
+        .dxcc
+        .load("United States:            05:  08:  NA:   37.53:    91.67:     5.0:  K:\n    A,K,N,W;\n")
+        .await
+        .unwrap()
+        .unwrap();
+    // The USA is worked and confirmed on 20m CW, so a new US station is needed for nothing
+    // but WAS (and a new callsign).
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/qsos",
+        json!({"callsign": "W1AW", "band": "20m", "mode": "CW", "qso_date": "2026-01-01",
+               "time_on": "10:00", "lotw_qsl_rcvd": "Y", "state": "CT", "grid": "FN31"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let settings = |awards: Value| json!({"awards": awards, "confirm": {"lotw": true, "card": true, "eqsl": false, "qrz": false}});
+    let station = shack_server::dxcc::Station {
+        call: "AA7BQ",
+        band: Some("20m"),
+        mode: Some("CW"),
+        grid: Some("DM43"),
+        comment: None,
+    };
+    let lookups = || fake.lock().unwrap().lookups;
+
+    // Not following WAS: no lookup.
+    send(
+        &app,
+        "PUT",
+        "/api/v1/awards/settings",
+        settings(json!(["dxcc"])),
+    )
+    .await;
+    let standing = state.dxcc.stand_all(&[station]).await.unwrap();
+    assert_eq!(standing[0].tier, shackcore::awards::Tier::NewCall);
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    assert_eq!(
+        lookups(),
+        0,
+        "WAS isn't followed, so no lookup for the state"
+    );
+
+    // Following WAS: looked up for its state.
+    send(
+        &app,
+        "PUT",
+        "/api/v1/awards/settings",
+        settings(json!(["dxcc", "was"])),
+    )
+    .await;
+    state.dxcc.stand_all(&[station]).await.unwrap();
+    for _ in 0..50 {
+        if lookups() > 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(lookups(), 1);
 }

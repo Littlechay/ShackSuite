@@ -3,6 +3,7 @@ import {
   clampView,
   latitudeAt,
   MAX_ZOOM,
+  minZoom,
   mercatorY,
   panView,
   pointAt,
@@ -78,8 +79,20 @@ describe("Mercator view", () => {
     expect(after.lon).toBeCloseTo(before.lon, 9);
   });
 
+  it("zooms out on a wide box until the whole world fits its height", () => {
+    expect(minZoom(W, H)).toBeCloseTo(H / W, 9);
+    expect(minZoom(700, 1200)).toBe(1);
+    const out = zoomViewAt(viewCentredOn({ lat: 50, lon: 0 }, 1), W, H, 0.1, 10, 10);
+    expect(out.zoom).toBeCloseTo(H / W, 9);
+    // The world is exactly as tall as the box, and centred on the equator.
+    expect(viewScale(out, W, H) * 2 * Math.PI).toBeCloseTo(H, 9);
+    expect(out.centreY).toBeCloseTo(0, 9);
+    expect(pointAt(out, W, H, W / 2, 0).lat).toBeCloseTo(85.0511, 3);
+    expect(pointAt(out, W, H, W / 2, H).lat).toBeCloseTo(-85.0511, 3);
+  });
+
   it("limits the zoom", () => {
-    const out = zoomViewAt(viewCentredOn({ lat: 0, lon: 0 }, 1), W, H, 0.25, 10, 10);
+    const out = zoomViewAt(viewCentredOn({ lat: 0, lon: 0 }, 1), 700, 1200, 0.25, 10, 10);
     expect(out.zoom).toBe(1);
     const inn = zoomViewAt(viewCentredOn({ lat: 0, lon: 0 }, 20), W, H, 100, 10, 10);
     expect(inn.zoom).toBe(MAX_ZOOM);

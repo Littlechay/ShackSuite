@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { decodePasses, decodeToEntry, formatDial, type WsjtxDecode, type WsjtxLink } from "./index";
+import {
+  decodePasses,
+  decodeToEntry,
+  formatDial,
+  type ActivityFilter,
+  type NeedFilter,
+  type SpotStatus,
+  type Tier,
+  type WsjtxDecode,
+  type WsjtxLink,
+} from "./index";
 
 function decode(overrides: Partial<WsjtxDecode> = {}): WsjtxDecode {
   return {
@@ -47,14 +57,29 @@ describe("WSJT-X helpers", () => {
     expect(decodeToEntry(decode({ cq_call: null, message: "K1ABC G3XYZ -10" }), link)).toBeNull();
   });
 
-  it("filters decodes", () => {
-    const reply = decode({ cq_call: null, status: null });
-    const worked = decode({ status: "worked" });
-    expect(decodePasses(reply, "all")).toBe(true);
-    expect(decodePasses(reply, "cq")).toBe(false);
-    expect(decodePasses(worked, "cq")).toBe(true);
-    expect(decodePasses(worked, "needed")).toBe(false);
-    expect(decodePasses(decode({ status: "new_band" }), "needed")).toBe(true);
-    expect(decodePasses(decode({ status: "new_call" }), "needed")).toBe(false);
+  it("filters decodes by need and by what the sender is doing", () => {
+    const heard = (call: string, tier: Tier, status: SpotStatus = "new_call") => ({
+      call,
+      grid: null,
+      position: null,
+      status,
+      country: null,
+      needs: [],
+      tier,
+    });
+    const odd = decode({ cq_call: null, status: null, message: "TNX 73 GL", heard: null });
+    const cqNeeded = decode({ message: "CQ K1ABC FN42", cq_call: "K1ABC", heard: heard("K1ABC", "dxcc", "atno") });
+    const replyNeeded = decode({ cq_call: null, message: "G3XYZ K1ABC -10", heard: heard("K1ABC", "dxcc", "atno") });
+    const endingWorked = decode({ cq_call: null, message: "G3XYZ K2AA RR73", heard: heard("K2AA", "worked", "worked") });
+    const confirmed = decode({ message: "CQ K3AA FN20", cq_call: "K3AA", heard: heard("K3AA", "confirmed", "confirmed") });
+    const all = [odd, cqNeeded, replyNeeded, endingWorked, confirmed];
+    const pass = (need: NeedFilter, activity: ActivityFilter = "any") => all.map((d) => decodePasses(d, need, activity));
+    expect(pass("all")).toEqual([true, true, true, true, true]);
+    expect(pass("needed")).toEqual([false, true, true, false, false]);
+    expect(pass("atno")).toEqual([false, true, true, false, false]);
+    expect(pass("unconfirmed")).toEqual([false, true, true, true, false]);
+    expect(pass("all", "cq")).toEqual([false, true, false, false, true]);
+    expect(pass("all", "free")).toEqual([false, true, false, true, true]);
+    expect(pass("needed", "free")).toEqual([false, true, false, false, false]);
   });
 });

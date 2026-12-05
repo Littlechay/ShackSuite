@@ -5,6 +5,7 @@ import type {
   PskReporterStatus,
   QsoLoggedEvent,
   RigState,
+  SolarIndices,
   Spot,
   WsjtxDecode,
   WsjtxLink,
@@ -22,12 +23,16 @@ export interface EventHandlers {
   onQsoLogged?: (event: QsoLoggedEvent) => void;
   /** The server changed a QSO by itself, such as filling in details from QRZ.com. */
   onQsoUpdated?: (event: { id: number }) => void;
+  /** The server changed many QSOs at once (confirmations, a country fix): reload the log. */
+  onLogChanged?: () => void;
   /** The link to PSK Reporter's live feed changed. */
   onPskStatus?: (status: PskReporterStatus) => void;
   /** A station reported hearing this one. */
   onPskReport?: (report: PskReport) => void;
   /** The radio's frequency, mode, PTT or link changed. */
   onRigState?: (state: RigState) => void;
+  /** New sun and geomagnetic indices arrived from NOAA. */
+  onSolar?: (indices: SolarIndices) => void;
   /** The stream opened (or reopened after a break). */
   onOpen?: () => void;
   /** The stream broke. The browser retries by itself. */
@@ -68,8 +73,10 @@ export function subscribeEvents(
   listen<unknown>("wsjtx_clear", handlers.onWsjtxClear ? () => handlers.onWsjtxClear?.() : undefined);
   listen<QsoLoggedEvent>("qso_logged", handlers.onQsoLogged);
   listen<{ id: number }>("qso_updated", handlers.onQsoUpdated);
+  listen<unknown>("log_changed", handlers.onLogChanged ? () => handlers.onLogChanged?.() : undefined);
   listen<PskReporterStatus>("psk_status", handlers.onPskStatus);
   listen<PskReport>("psk_report", handlers.onPskReport);
+  listen<SolarIndices>("solar", handlers.onSolar);
   listen<RigState>("rig_state", handlers.onRigState);
   source.onopen = () => handlers.onOpen?.();
   source.onerror = () => handlers.onError?.();

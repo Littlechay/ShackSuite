@@ -2,13 +2,25 @@
   import { untrack } from "svelte";
   import { ApiError, DEFAULT_SERVER_URL, type StationSettingsInput } from "@shacksuite/ui";
   import { formatLongitude } from "@shacksuite/ui";
+  import { locatorHere, position } from "./position.svelte";
   import { app } from "./state.svelte";
   import { mapPrefs } from "./map/prefs.svelte";
   import { theme, type ThemeChoice } from "./theme.svelte";
   import QrzSettingsPanel from "./QrzSettingsPanel.svelte";
+  import QrzJobsPanel from "./QrzJobsPanel.svelte";
   import PskReporterPanel from "./PskReporterPanel.svelte";
   import AwardsPanel from "./AwardsPanel.svelte";
-  import { alertPrefs, playCallAlert } from "./alerts.svelte";
+  import { SOUNDS, alertPrefs, playSound } from "./alerts.svelte";
+  import WatchlistPanel from "./WatchlistPanel.svelte";
+  import { layout, PANEL_PLACES, type PanelPlace } from "./layoutPrefs.svelte";
+
+  const PLACE_LABEL: Record<PanelPlace, string> = {
+    auto: "Automatic",
+    right: "Right",
+    left: "Left",
+    top: "Above",
+    bottom: "Below",
+  };
 
   const THEMES: { id: ThemeChoice; label: string }[] = [
     { id: "system", label: "System" },
@@ -61,6 +73,23 @@
       stationName = s?.station_name ?? "";
     });
   });
+
+  let locating = $state(false);
+  let hereNote = $state("");
+  /** Fills the grid square from this computer's position (save to keep it). */
+  async function useHere() {
+    locating = true;
+    hereNote = "";
+    try {
+      gridSquare = await locatorHere();
+      edited();
+      hereNote = `This computer is in ${gridSquare}. Save to use it.`;
+    } catch (e) {
+      hereNote = `Couldn't find the position: ${e instanceof Error ? e.message : String(e)}`;
+    } finally {
+      locating = false;
+    }
+  }
 
   function edited() {
     dirty = true;
@@ -145,8 +174,22 @@
       </label>
       <label>
         Grid square
-        <input class="mono" bind:value={gridSquare} oninput={edited} placeholder="IO91wm" />
+        <input class="mono" bind:value={gridSquare} oninput={edited} placeholder="IO91wm" disabled={position.following} />
       </label>
+      <div class="wide where-now">
+        <button type="button" onclick={useHere} disabled={locating || position.following}>
+          {locating ? "Finding…" : "Use this computer's position"}
+        </button>
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={position.following}
+            onchange={(e) => position.setFollowing(e.currentTarget.checked)}
+          />
+          Keep it up to date (portable, mobile, maritime mobile)
+        </label>
+        {#if position.note || hereNote}<span class="muted small">{position.note || hereNote}</span>{/if}
+      </div>
       <label>
         QTH
         <input bind:value={qth} oninput={edited} />
@@ -184,6 +227,8 @@
 
 <QrzSettingsPanel />
 
+<QrzJobsPanel />
+
 <PskReporterPanel />
 
 <AwardsPanel />
@@ -192,16 +237,45 @@
   <div class="panel-head"><h2>Alerts</h2></div>
   <p class="muted note">
     When a station calls you in WSJT-X or WS, a band across the top of every screen says so, with a button to answer,
-    and the station gets a pulsing ring on the map.
+    and the station gets a pulsing ring on the map. These sounds can go with that, and with stations worth knowing
+    about. Each station sounds at most once per band every 15 minutes. The choices are kept on this computer.
+    <button class="link help-link" onclick={() => app.openHelp("09-settings", "alerts")}>More on alerts</button>
   </p>
-  <div class="row-actions">
-    <label class="check">
-      <input type="checkbox" checked={alertPrefs.sound} onchange={(e) => alertPrefs.setSound(e.currentTarget.checked)} />
-      Play a sound when a station calls me
-    </label>
-    <button type="button" onclick={playCallAlert}>Play it now</button>
-  </div>
+  <table class="sounds">
+    <thead><tr><th>Sound when</th><th>On</th><th>Volume</th><th></th></tr></thead>
+    <tbody>
+      {#each SOUNDS as s (s.id)}
+        {@const set = alertPrefs.sounds[s.id]}
+        <tr>
+          <td>{s.label} <span class="muted">({s.when})</span></td>
+          <td>
+            <input
+              type="checkbox"
+              aria-label="{s.label}: on"
+              checked={set.on}
+              onchange={(e) => alertPrefs.set(s.id, { on: e.currentTarget.checked })}
+            />
+          </td>
+          <td>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="5"
+              aria-label="{s.label}: volume"
+              value={set.volume}
+              oninput={(e) => alertPrefs.set(s.id, { volume: Number(e.currentTarget.value) })}
+              onchange={() => playSound(s.id)}
+            />
+          </td>
+          <td><button type="button" onclick={() => playSound(s.id)}>Test</button></td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
 </section>
+
+<WatchlistPanel />
 
 <section class="panel">
   <div class="panel-head"><h2>Appearance</h2></div>
@@ -227,6 +301,32 @@
       {:else}
         Always {theme.choice}, whatever your computer is set to.
       {/if}
+    </p>
+  </fieldset>
+  <fieldset class="settings-map">
+    <legend>Operating panel</legend>
+    <label class="check inline-check">
+      <input type="checkbox" bind:checked={layout.panel} />
+      Show the operating panel: a log form, the radio, UTC and local time, and the station checked
+      against your log (F2 shows or hides it)
+    </label>
+    <div class="segmented" role="radiogroup" aria-label="Where the operating panel goes">
+      {#each PANEL_PLACES as place (place)}
+        <label class="segment" class:on={layout.place === place}>
+          <input
+            type="radio"
+            name="panel-place"
+            value={place}
+            checked={layout.place === place}
+            onchange={() => (layout.place = place)}
+          />
+          {PLACE_LABEL[place]}
+        </label>
+      {/each}
+    </div>
+    <p class="muted note">
+      Automatic puts it beside the screens when the window is wide (3:2 or wider: 16:10, 16:9) and below them
+      on a squarer one (4:3, 5:4).
     </p>
   </fieldset>
 </section>
@@ -274,6 +374,6 @@
       {/if}
     </label>
     {#if lonProblem}<p class="error-text note">{lonProblem}</p>{/if}
-    <p class="muted note">The map can also be dragged to any longitude; its <em>Make default</em> button saves where it is.</p>
+    <p class="muted note">The map can also be dragged to any longitude; its <em>Set default</em> button (the pin) saves where it is.</p>
   </fieldset>
 </section>

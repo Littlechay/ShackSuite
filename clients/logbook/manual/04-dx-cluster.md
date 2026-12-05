@@ -45,14 +45,14 @@ The newest spot is at the top. The columns are:
 |---|---|
 | **UTC** | The time on the spot, `HH:MM` |
 | **DX** | The spotted station |
-| **Country** | Its DXCC entity, once [country data](#country-data-ctydat) is loaded |
+| **Country** | Its DXCC entity, once [country data](#country-data-ctydat) is loaded. Long official names are shortened (*Germany* for *Fed. Rep. of Germany*, *USA*); point at one for the full name |
 | **Freq (kHz)** | The frequency spotted |
 | **Band** | Worked out from the frequency |
 | **Mode** | Read from the comment (CW, FT8, USB and so on) or from the FT8/FT4 calling frequencies. Often empty: the Logbook doesn't guess |
 | **Spotter** | Who spotted it |
 | **Comment** | The spotter's comment |
 | **Status** | What the station would add to your log: its tier, and tags for each award it is new for. See [Station tiers](12-statuses-and-colours.md#station-tiers) |
-| *(Tune, Log)* | **Tune** puts the radio on the spot (shown only while the radio is connected; see [Tuning](07-radio.md#tuning)). **Log** starts a QSO with the station |
+| *(Tune, Log)* | **Tune** puts the radio on the spot (shown only while the radio is connected; see [Tuning](07-radio.md#tuning)). For an FT8 or FT4 spot while WSJT-X is connected, a button named after it (such as **WS**) sets WSJT-X up to work the station instead (see [Setting WSJT-X up from a spot](06-wsjtx.md#setting-wsjt-x-up-from-a-spot)). **Log** starts a QSO with the station |
 
 Each row has a coloured bar at the left for its tier, and rows that are **needed** (a new or
 unconfirmed country, a new band or mode, or something new for another award) are tinted as
@@ -92,7 +92,14 @@ Cards can be sorted by **Most needed** (then by tier, then by how many needs), *
 are**, so a card doesn't move as you reach for it; new ones are added at the end, and the order
 catches up when the pointer leaves.
 
-The choice of view, row size and sort is remembered on this computer.
+The choice of view, row size and sort, and the filters (mode and band chips, callsign, time
+and **Show**), are remembered on this computer, so they stay set across tabs, restarts and
+updates.
+
+Only the list scrolls; the filters above it stay put. Below it, **Key and notes** opens the
+colour key, a note on what the colours mean, the country data line and the node console, and
+folds them away again to give the list the height. With no country data loaded a warning shows
+beside it even when folded.
 
 ## Filtering spots
 
@@ -107,12 +114,36 @@ The filters above the list combine: a spot is shown only if it passes all of the
   a wildcard the whole callsign must match, so `*/P` finds portables and `G?ABC` finds `G4ABC`
   and `G3ABC`.
 - **From the last**: 15 minutes, 30 minutes, 1, 3, 6 or 24 hours.
-- **Show**:
-  - *All spots*
+- **Show** (the same choices as on the WSJT-X tab, for rows and cards alike):
+  - *Everything*
   - *Needed (new for any award)*: the four needed [tiers](12-statuses-and-colours.md#station-tiers)
   - *Country needs*: a new country, an unconfirmed country, or a country new on this band or mode
   - *New countries only*
   - *Not yet confirmed*: everything except stations you have a confirmed QSO with.
+
+## Possibly misread callsigns
+
+Skimmers (the Reverse Beacon Network's automatic CW and RTTY decoders, whose spotter callsigns
+end in `-#`) sometimes mishear a callsign, or run two together. Such a spot can look like a
+rare new country. Two kinds are marked with a dashed **Check call** tag (**Busted?** on cards and
+compact rows), and the callsign is lightly struck through:
+
+- a callsign that **can't be a real one**, such as `K9MAN8II` (letters, then digits, then more
+  letters, with nothing after them, is the shape every callsign has);
+- a station that would be a **new country** but that **only one skimmer** has reported in the
+  last 15 minutes, and no one else.
+
+A marked spot is treated as a new call: it isn't tinted, doesn't sound an alert and doesn't
+sort to the top, so it doesn't pull you away from real needs. Its tags still say what it would
+be if it is real, and the tooltip says why it was marked. A second skimmer or a human spotting
+it clears the second kind on the next update.
+
+## Distances
+
+Cards and the operating panel give the distance to each station from your grid square. Most
+spots have no locator for the station, so the distance is to its QRZ.com locator if it has been
+looked up, and otherwise to the middle of its country, shown with **≈** (*≈12,998 km*), which can
+be thousands of kilometres out for a large country.
 
 ## Country data (cty.dat)
 
@@ -122,7 +153,8 @@ refresh now and then (it is updated every few weeks, and for DXpeditions).
 
 1. Download **Big CTY** from country-files.com: `cty.dat` or `cty.csv`. Either works; only
    `cty.csv` carries the ADIF DXCC entity numbers.
-2. At the bottom of the DX Cluster tab, choose **Load cty.dat or cty.csv…** and pick the file.
+2. At the bottom of the DX Cluster tab, open **Key and notes**, choose **Load cty.dat or
+   cty.csv…** and pick the file.
 
 The line above the button then reads *DXCC data: 340 entities, loaded …* (the number varies).
 Choose **Replace cty data…** to load a newer file. The data is stored by the server, so you only

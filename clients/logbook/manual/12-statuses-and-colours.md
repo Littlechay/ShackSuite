@@ -80,10 +80,17 @@ In the log these are the `lotw_qsl_rcvd`, `qsl_rcvd` and `eqsl_qsl_rcvd` fields 
 download sets. Bring confirmations into the log by importing an ADIF download from the
 service; see [Import and export](08-import-export.md).
 
+### The watch list
+
+A station on your [watch list](09-settings.md#watch-list) gets a **★** tag with your note (or
+the pattern it matched) first among its tags, and its card an outline in the highlight colour,
+whatever its tier. It can also sound an alert: see [Alerts](09-settings.md#alerts).
+
 ## Spot statuses
 
 Behind the tier, each station also has a simpler **status**, worked out from DXCC and the
-callsign alone. The map colours its marks by it. The first that applies is the one given:
+callsign alone. It decides the size of a mark on the map (the tier decides its colour). The first
+that applies is the one given:
 
 | Status | Means |
 |---|---|
@@ -141,10 +148,19 @@ Nothing in the Logbook is shown by colour alone.
   blindness even without the words, and the bars meet the 3 to 1 contrast level against the
   panels. On a tinted row or card, text that is grey elsewhere is shown in the full text colour so
   it stays easy to read.
-- **Map marks** differ in **shape** (circle, diamond, square for cluster, WSJT-X and log), in
-  **size** (larger for more needed) and in **fill** (solid for confirmed, hollow for not yet
+- **Map marks** differ in **shape** (circle, diamond, square and triangle for cluster, WSJT-X,
+  log and PSK Reporter), are coloured by tier as in the lists, differ in **size** (larger for more
+  needed) and in **fill** (solid for confirmed, hollow for not yet
   confirmed), and a **dashed ring** marks a station placed by country only. The colours repeat
   that information rather than carry it alone.
+- **Map shading** and the **slots** grid of the station check fill confirmed areas solid green
+  and worked-but-unconfirmed ones with amber **hatching**, so the pattern tells them apart even
+  where the colours are hard to; the counts are written in the key.
+- **Propagation bands** each have a colour, and twelve colours can't all be kept apart for
+  everyone. Neighbouring bands, which are most often shown together, are kept apart for each
+  kind of colour blindness by alternating dark and light as well as changing hue; the band is
+  always named in the toolbar, the key and the readout, and showing one or two bands at a time
+  removes any doubt.
 - **Text** meets the WCAG 2 AA contrast level (4.5 to 1) against every background it appears on,
   in both themes.
 - **Map marks** meet the 3 to 1 contrast level for non-text graphics against the ring they sit

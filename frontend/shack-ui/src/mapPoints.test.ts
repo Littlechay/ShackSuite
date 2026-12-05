@@ -57,9 +57,26 @@ describe("map points", () => {
     expect(p).toMatchObject({ key: "cluster:7", call: "VP8LP", lat: -51.5, lon: -57, approximate: false });
     expect(p.tone).toBe("needed");
     expect(p.rank).toBe(0);
-    expect(p.detail).toBe("14.074 MHz FT8 · ATNO · Falkland Islands · spotted by W3LPL at 01:23Z");
+    // Without a tier from the server, it is worked out from the status.
+    expect(p.tier).toBe("dxcc");
+    expect(p.detail).toBe("14.074 MHz FT8 · New country · Falkland Islands · spotted by W3LPL at 01:23Z");
+    const tagged = spotPoint({
+      ...spot(),
+      tier: "award",
+      needs: [{ award: "grid", kind: "new", value: "FD54" }],
+    } as Spot)!;
+    expect(tagged.tier).toBe("award");
+    expect(tagged.rank).toBe(2);
+    expect(tagged.detail).toContain("New for an award, FD54");
     expect(spotPoint(spot({ position: { lat: 1, lon: 2, source: "dxcc" } }))!.approximate).toBe(true);
     expect(spotPoint(spot({ position: null }))).toBeNull();
+    // Placed by its callbook locator: exact enough, and said so.
+    const home = spotPoint(spot({ position: { lat: 1, lon: 2, source: "callbook" } }))!;
+    expect(home.approximate).toBe(false);
+    expect(home.detail).toContain("at its QRZ locator");
+    expect(spotPoint(spot({ suspect: "one_skimmer" }))!.detail).toContain(
+      "possibly misread: only one skimmer has heard it",
+    );
   });
 
   it("colour by how much the station is needed", () => {

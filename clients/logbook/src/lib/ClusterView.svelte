@@ -12,6 +12,7 @@
     holdOrder,
     locatorToLatLon,
     spotTier,
+    shortCountry,
     stationsFromSpots,
     tierClass,
     type SpottedStation,
@@ -19,14 +20,16 @@
     type ClusterStatus,
     type Spot,
     type SpotFilter,
-    type StatusFilter,
     type DxccStatus,
+    wsjtDial,
   } from "@shacksuite/ui";
   import { app } from "./state.svelte";
   import NeedTags from "./NeedTags.svelte";
   import StationCard from "./StationCard.svelte";
   import TierKey from "./TierKey.svelte";
-  import { ListViewPrefs } from "./viewPrefs.svelte";
+  import ViewFooter from "./ViewFooter.svelte";
+  import NeedFilterSelect from "./NeedFilterSelect.svelte";
+  import { listViewPrefs } from "./viewPrefs.svelte";
 
   const BANDS = ["160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "2m", "70cm"];
   const MODES = ["CW", "SSB", "FT8", "FT4", "FT2", "RTTY", "JS8", "PSK31"];
@@ -51,12 +54,6 @@
   let saved = $state<string | null>(null);
   let loading = $state(false);
 
-  // Filters
-  let bands = $state<string[]>([]);
-  let modes = $state<string[]>([]);
-  let call = $state("");
-  let maxAge = $state(60);
-  let show = $state<StatusFilter>("all");
   let dxcc = $state<DxccStatus | null>(null);
   let dxccFile: HTMLInputElement | undefined = $state();
   let dxccBusy = $state(false);
@@ -75,16 +72,16 @@
   /** Counts status updates pushed by the server, to tell which reply is newest. */
   let pushed = 0;
 
+  // The view and its filters are remembered on this computer.
+  const view = listViewPrefs("cluster");
   const filter = $derived<SpotFilter>({
-    bands,
-    modes,
-    call,
-    maxAgeMinutes: maxAge,
+    bands: view.bands,
+    modes: view.modes,
+    call: view.call,
+    maxAgeMinutes: view.maxAge,
     limit: 300,
   });
-  const visible = $derived(spots.filter((s) => statusPasses(s, show)));
-
-  const view = new ListViewPrefs("cluster");
+  const visible = $derived(spots.filter((s) => statusPasses(s, view.show)));
   /** The card order while the pointer is over the cards, so nothing moves under it. */
   let heldOrder = $state<string[] | null>(null);
   let now = $state(Date.now());
@@ -109,9 +106,14 @@
   function km(n: number | null): string {
     return n == null ? "" : `${Math.round(n).toLocaleString("en-GB")} km`;
   }
-  /** Tunes to a spot if the radio is connected, otherwise starts a QSO with it. */
+  /** An FT8 or FT4 spot WSJT-X can be set up for (it is running, and the spot is in an
+   *  ordinary passband above the usual dial frequency). */
+  const forWsjtx = (s: Spot) => !!app.wsjtx?.connected && !!s.mode && wsjtDial(s.freq_khz, s.mode) !== null;
+  /** Sets WSJT-X up for a digital spot; tunes to any other if the radio is connected;
+   *  otherwise starts a QSO with it. */
   function primary(s: Spot) {
-    if (app.rig?.link === "connected") void app.tune(s.freq_khz * 1000, s.mode, s.dx_call);
+    if (forWsjtx(s)) void app.workInWsjtx(s);
+    else if (app.rig?.link === "connected") void app.tune(s.freq_khz * 1000, s.mode, s.dx_call);
     else log(s);
   }
   const connected = $derived(status.state === "connected");
@@ -187,7 +189,7 @@
 
   // Reload the list when a filter changes; typing in the callsign box waits for a pause.
   $effect(() => {
-    void [bands.join(), modes.join(), call, maxAge];
+    void [view.bands.join(), view.modes.join(), view.call, view.maxAge];
     if (!app.connected) return;
     const wait = setTimeout(() => untrack(() => void loadSpots()), 250);
     return () => clearTimeout(wait);
@@ -270,11 +272,11 @@
   }
 
   function toggleMode(mode: string) {
-    modes = modes.includes(mode) ? modes.filter((m) => m !== mode) : [...modes, mode];
+    view.modes = view.modes.includes(mode) ? view.modes.filter((m) => m !== mode) : [...view.modes, mode];
   }
 
   function toggleBand(band: string) {
-    bands = bands.includes(band) ? bands.filter((b) => b !== band) : [...bands, band];
+    view.bands = view.bands.includes(band) ? view.bands.filter((b) => b !== band) : [...view.bands, band];
   }
 
   async function loadDxcc(event: Event) {
@@ -370,38 +372,29 @@
   <div class="filters">
     <div class="band-chips" role="group" aria-label="Modes">
       {#each MODES as m (m)}
-        <button class="chip" class:on={modes.includes(m)} aria-pressed={modes.includes(m)} onclick={() => toggleMode(m)}>
+        <button class="chip" class:on={view.modes.includes(m)} aria-pressed={view.modes.includes(m)} onclick={() => toggleMode(m)}>
           {m}
         </button>
       {/each}
     </div>
     <div class="band-chips" role="group" aria-label="Bands">
       {#each BANDS as b (b)}
-        <button class="chip" class:on={bands.includes(b)} aria-pressed={bands.includes(b)} onclick={() => toggleBand(b)}>
+        <button class="chip" class:on={view.bands.includes(b)} aria-pressed={view.bands.includes(b)} onclick={() => toggleBand(b)}>
           {b}
         </button>
       {/each}
     </div>
     <label class="inline">
       Callsign
-      <input class="mono narrow-ish" bind:value={call} placeholder="VP8*" autocomplete="off" spellcheck="false" />
+      <input class="mono narrow-ish" bind:value={view.call} placeholder="VP8*" autocomplete="off" spellcheck="false" />
     </label>
     <label class="inline">
       From the last
-      <select bind:value={maxAge}>
+      <select bind:value={view.maxAge}>
         {#each AGES as a (a.minutes)}<option value={a.minutes}>{a.label}</option>{/each}
       </select>
     </label>
-    <label class="inline">
-      Show
-      <select bind:value={show}>
-        <option value="all">All spots</option>
-        <option value="needed">Needed (new for any award)</option>
-        <option value="country">Country needs (new, unconfirmed, new band or mode)</option>
-        <option value="atno">New countries only</option>
-        <option value="unconfirmed">Not yet confirmed</option>
-      </select>
-    </label>
+    <NeedFilterSelect bind:value={view.show} />
     <div class="view-controls">
       {#if view.layout === "cards"}
         <label class="inline">
@@ -448,11 +441,16 @@
               needs={st.needs}
               figure={s.freq_khz.toFixed(1)}
               figureTitle="Frequency, kHz"
-              left={s.country ?? ""}
-              right={km(st.distanceKm)}
+              left={shortCountry(s.country)}
+              leftTitle={s.country ?? ""}
+              right={(s.position?.source === "dxcc" && st.distanceKm != null ? "≈" : "") + km(st.distanceKm)}
               {activity}
               old={ageOf(st) > 15 * 60}
-              action={app.rig?.link === "connected"
+              watch={s.watch}
+              suspect={s.suspect}
+              action={forWsjtx(s)
+                ? `Set ${app.wsjtx?.program ?? "WSJT-X"} up for ${s.dx_call} (double-click to log)${s.comment ? `\n${s.comment}` : ""}`
+                : app.rig?.link === "connected"
                 ? `Tune to ${s.dx_call} (double-click to log)${s.comment ? `\n${s.comment}` : ""}`
                 : `Start a QSO with ${s.dx_call}${s.comment ? `\n${s.comment}` : ""}`}
               onclick={() => primary(s)}
@@ -464,7 +462,6 @@
         {/each}
       </div>
     </div>
-    <TierKey />
   {:else}
   <div class="table-wrap spots">
     <table class="log" class:compact={view.compact}>
@@ -477,18 +474,26 @@
       <tbody>
         {#each visible as s (s.id)}
           {@const tier = spotTier(s)}
-          <tr class="{s.status} {tierClass(tier)}" class:needed-tier={NEEDED_TIERS.includes(tier)} ondblclick={() => log(s)}>
+          <tr class="{s.status} {tierClass(tier)}" class:needed-tier={NEEDED_TIERS.includes(tier)} class:suspect={!!s.suspect} ondblclick={() => log(s)}>
             <td class="mono">{spotClock(s)}</td>
             <td class="call mono">{s.dx_call}</td>
-            <td class="country">{s.country ?? ""}</td>
+            <td class="country" title={s.country ?? ""}>{shortCountry(s.country)}</td>
             <td class="mono right">{s.freq_khz.toFixed(1)}</td>
             <td>{s.band ?? ""}</td>
             <td>{s.mode ?? ""}</td>
             <td class="mono">{s.spotter ?? ""}</td>
             <td class="comment">{s.comment ?? ""}</td>
-            <td><NeedTags {tier} needs={s.needs ?? []} max={view.compact ? 3 : 4} short={view.compact} /></td>
+            <td>
+              <NeedTags {tier} needs={s.needs ?? []} max={view.compact ? 3 : 4} short={view.compact} watch={s.watch} suspect={s.suspect} />
+            </td>
             <td class="spot-actions">
-              {#if app.rig?.link === "connected"}
+              {#if forWsjtx(s)}
+                <button
+                  onclick={() => void app.workInWsjtx(s)}
+                  title="Set {app.wsjtx?.program ?? 'WSJT-X'} up for {s.dx_call}: {s.mode}, the usual dial frequency, {s.dx_call} as DX Call, Rx on its signal"
+                  >{app.wsjtx?.program ?? "WSJT-X"}</button
+                >
+              {:else if app.rig?.link === "connected"}
                 <button
                   onclick={() => void app.tune(s.freq_khz * 1000, s.mode, s.dx_call)}
                   title="Tune the radio to {s.freq_khz.toFixed(1)} kHz{s.mode ? ` ${s.mode}` : ''}"
@@ -515,47 +520,55 @@
     </table>
   </div>
   {/if}
-  <p class="muted note">
-    Double-click a spot, or press Log, to start a QSO with it. The coloured bar and tags say what the
-    station would add: a new country, a country you haven't had confirmed, a country new on this band
-    or mode, or something new for another award (zone, state, grid, prefix, island, summit or park).
-    <button class="link help-link" onclick={() => app.openHelp("12-statuses-and-colours", "station-tiers")}>More on what the colours mean</button>
-  </p>
-  <p class="muted note dxcc">
-    {#if dxcc?.loaded}
-      DXCC data: {dxcc.entities} entities, loaded {dxcc.loaded_at?.slice(0, 10)}.
-    {:else}
-      No DXCC data is loaded, so there is no country or ATNO, and statuses are judged by
-      callsign. Download Big CTY (<code>cty.dat</code> or <code>cty.csv</code>) from country-files.com and load it.
-      <button class="link help-link" onclick={() => app.openHelp("04-dx-cluster", "country-data-ctydat")}>How?</button>
-    {/if}
-    <button type="button" disabled={dxccBusy} onclick={() => dxccFile?.click()}>
-      {dxcc?.loaded ? "Replace cty data…" : "Load cty.dat or cty.csv…"}
-    </button>
-    <input
-      type="file"
-      accept=".dat,.csv,.txt,text/plain"
-      hidden
-      bind:this={dxccFile}
-      onchange={loadDxcc}
-      aria-label="Choose cty.dat"
-    />
-  </p>
-
-  <details class="feed">
-    <summary>Node console ({lines.length} lines)</summary>
-    <pre class="console" aria-label="Raw lines from the node">{lines.join("\n")}</pre>
-    <form class="command" onsubmit={sendCommand}>
+  <ViewFooter id="cluster">
+    {#snippet alert()}
+      {#if dxcc && !dxcc.loaded}
+        <span class="warn-text">No DXCC data is loaded, so there are no countries or needs.</span>
+      {/if}
+    {/snippet}
+    <TierKey />
+    <p class="muted note">
+      Double-click a spot, or press Log, to start a QSO with it. The coloured bar and tags say what the
+      station would add: a new country, a country you haven't had confirmed, a country new on this band
+      or mode, or something new for another award (zone, state, grid, prefix, island, summit or park).
+      <button class="link help-link" onclick={() => app.openHelp("12-statuses-and-colours", "station-tiers")}>More on what the colours mean</button>
+    </p>
+    <p class="muted note dxcc">
+      {#if dxcc?.loaded}
+        DXCC data: {dxcc.entities} entities, loaded {dxcc.loaded_at?.slice(0, 10)}.
+      {:else}
+        No DXCC data is loaded, so there is no country or ATNO, and statuses are judged by
+        callsign. Download Big CTY (<code>cty.dat</code> or <code>cty.csv</code>) from country-files.com and load it.
+        <button class="link help-link" onclick={() => app.openHelp("04-dx-cluster", "country-data-ctydat")}>How?</button>
+      {/if}
+      <button type="button" disabled={dxccBusy} onclick={() => dxccFile?.click()}>
+        {dxcc?.loaded ? "Replace cty data…" : "Load cty.dat or cty.csv…"}
+      </button>
       <input
-        class="mono"
-        bind:value={command}
-        placeholder="Send a command, for example sh/dx 20"
-        disabled={!connected}
-        autocomplete="off"
-        spellcheck="false"
-        aria-label="Cluster command"
+        type="file"
+        accept=".dat,.csv,.txt,text/plain"
+        hidden
+        bind:this={dxccFile}
+        onchange={loadDxcc}
+        aria-label="Choose cty.dat"
       />
-      <button type="submit" disabled={!connected || !command.trim()}>Send</button>
-    </form>
-  </details>
+    </p>
+
+    <details class="feed">
+      <summary>Node console ({lines.length} lines)</summary>
+      <pre class="console" aria-label="Raw lines from the node">{lines.join("\n")}</pre>
+      <form class="command" onsubmit={sendCommand}>
+        <input
+          class="mono"
+          bind:value={command}
+          placeholder="Send a command, for example sh/dx 20"
+          disabled={!connected}
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="Cluster command"
+        />
+        <button type="submit" disabled={!connected || !command.trim()}>Send</button>
+      </form>
+    </details>
+  </ViewFooter>
 </section>

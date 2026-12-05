@@ -123,14 +123,35 @@ to *New call* unless something you do follow is new.
 ### No *WAS* tags, or few grid squares
 
 A station's state is only known once QRZ.com has been asked about it, and a grid square only
-when the station sends one or QRZ.com has it. See
+when the station sends one or QRZ.com has it. Tick **Look up stations heard in WSJT-X or spotted
+on the cluster** under [QRZ.com background work](10-qrz.md#looking-up-stations-on-the-air) and
+the server finds them for you. See
 [Where the details come from](12-statuses-and-colours.md#where-the-details-come-from).
+
+### A spot says *Check call* or *Busted?*
+
+The callsign may be a skimmer's misreading: it either can't be a real callsign, or only one
+skimmer has reported it and it would be a new country. Listen before chasing it. See
+[Possibly misread callsigns](04-dx-cluster.md#possibly-misread-callsigns).
+
+### Every station in a country shows the same distance
+
+Without a locator a station is measured to the middle of its country (marked **≈**). Switch on
+automatic lookups in **Settings, QRZ.com background work** and stations are placed at their QRZ
+locators instead. See [Distances](04-dx-cluster.md#distances).
 
 ### The mode is empty on many spots
 
 The Logbook only fills in the mode when the comment or the
 frequency makes it clear; it doesn't guess. Spots with no mode are hidden while any mode chip is
 selected.
+
+### No alert sounds
+
+Check the sound is **On** and its volume above nothing under [Settings, Alerts](09-settings.md#alerts),
+and press **Test**. Sound may not play until you have clicked somewhere in the Logbook once
+after starting it. A station sounds only once per band in 15 minutes, never for the station you
+are working, and only for spots and decodes that arrive while the Logbook is open.
 
 ## WSJT-X and WS
 
@@ -162,6 +183,12 @@ clicked somewhere in the window once.
 Check the tab shows *connected* when you
 log. If the contact was already in the log, it was merged rather than added: look for the
 existing QSO.
+
+### Stop TX doesn't stop WSJT-X
+
+As with calling, WSJT-X acts on it only if **Accept UDP requests** is ticked in its Settings,
+Reporting, and doesn't say whether it did. Use WSJT-X's own **Halt Tx** (or <kbd>Esc</kbd> in its
+window) if it carries on.
 
 ## The radio
 
@@ -218,8 +245,8 @@ stop the radio being left transmitting.
   you, and arrive a few minutes after a transmission.
 - Is the callsign right? It follows the **station callsign** in Settings exactly: if WSJT-X
   sends `ZL2ABC/P` but Settings says `ZL2ABC`, the reports are under the other one.
-- Check the band and time lists beside the source: *All bands* and *last 2 h* show everything
-  held.
+- Check the band and time lists under **PSK Reporter** in the map's **Show** menu: *All bands*
+  and *last 2 h* show everything held.
 - Stations reporting no locator are placed by country, which needs the
   [country data](04-dx-cluster.md#country-data-ctydat); without it they can't be placed.
 
@@ -228,6 +255,27 @@ stop the radio being left transmitting.
 The server needs to reach mqtt.pskreporter.info on port 1883. Check the internet connection,
 and that a firewall isn't blocking that port. The feed is run by volunteers and is
 occasionally down; the server keeps trying by itself.
+
+## The Log
+
+### A country in the Log is wrong, such as *Japan* for 5W1SA
+
+QSOs completed by a QRZ.com lookup before 5 December 2026 may have the country of the
+station's QSL address rather than of its callsign: a DXpedition or a station with a QSL manager
+abroad, or a Hawaiian station shown as *United States*. Lookups now use the callsign's country.
+Open the QSO in the Log and choose **Look up on QRZ**: it shows the corrected country beside the
+old one, for you to choose. Saved QRZ answers were cleared when the server was updated, so the
+lookup asks QRZ afresh.
+
+The country in the Log is not used for awards, so these QSOs already counted for the right
+country.
+
+### Download confirmations says some QSOs are *not in this log*
+
+Those QSOs are confirmed on QRZ.com but couldn't be matched to one here: logged with another
+callsign (a `/P`), band or mode, more than 5 minutes apart, or simply never logged here. They
+aren't added. To bring in QSOs that are only on QRZ.com, download your log there as ADIF and
+[import](08-import-export.md) it.
 
 ## Import
 
@@ -263,6 +311,41 @@ country can't be found because the country data isn't loaded.
 ### The map doesn't respond to keys
 
 Click it first, so it has the focus.
+
+### The map shading shows nothing, or too little
+
+- **Nothing at all:** check **Shade** isn't set to *Nothing*, and that **All bands** and **All
+  modes** are chosen (a band or mode you haven't worked shades nothing).
+- **No DXCC entities shaded:** load the country data (see
+  [Country data](04-dx-cluster.md#country-data-ctydat)). Entities are found from callsigns with
+  it, not from the country written in each QSO.
+- **Few states:** only QSOs with the *state* field filled in count. Looking QSOs up on QRZ.com
+  fills it (see [Background work](10-qrz.md#background-work)).
+- **No six-character squares:** only QSOs logged with a six-character locator count; FT8
+  sends four. Zoom in on a square to see the six-character ones inside it.
+
+### The propagation layer shows nothing
+
+- **Live reports, nothing at all:** check the time chosen, and that the bands chosen are ones in
+  use. Cluster spots need the cluster connected; WSJT-X needs WSJT-X running; PSK Reporter
+  reports of you need PSK Reporter switched on and you transmitting. The **Worldwide feed** (in
+  the sources menu) fills the map within a minute.
+- **Few glows, all at country centres:** stations with no locator are placed by their country.
+  Load the country data (see [Country data](04-dx-cluster.md#country-data-ctydat)).
+- **From my log, nothing:** the log has no QSOs within an hour of this time of day and a month
+  of today's date in earlier years, on the bands chosen.
+
+### The sun figures are missing from the panel
+
+The server fetches them from NOAA SWPC over the internet. Point at the line for when they were
+last fetched and anything that failed; with no internet connection there is no line. The server
+tries again after two minutes.
+
+### The operating panel takes too much room
+
+Press <kbd>F2</kbd> (or **Panel** in the top bar) to hide it, and again to bring it back. On a
+squarer screen **Settings, Appearance** can put it at a side instead of below, or the other way
+round. See [The operating panel](03-new-qso.md#the-operating-panel).
 
 ## Still stuck?
 

@@ -203,3 +203,62 @@ export function formatLongitude(lon: number): string {
   if (l === 0 || l === -180) return l === 0 ? "0°" : "180°";
   return `${Math.abs(l)}°${l < 0 ? "W" : "E"}`;
 }
+
+/** Whether a box `b` (west, south, east, north, as d3's geoBounds gives it: east < west when
+ *  it crosses 180°) meets the visible area (`west` may be below -180 and `east` above 180 when
+ *  the view crosses the antimeridian). */
+export function boundsMeet(
+  b: [number, number, number, number],
+  west: number,
+  south: number,
+  east: number,
+  north: number,
+): boolean {
+  if (b[3] < south || b[1] > north) return false;
+  if (east - west >= 360) return true;
+  const spans: [number, number][] = b[0] <= b[2] ? [[b[0], b[2]]] : [[b[0], 180], [-180, b[2]]];
+  return spans.some(([w, e]) => [-360, 0, 360].some((k) => w + k <= east && e + k >= west));
+}
+
+/** How a station was placed: by a locator (from its own messages or one supplied), by the
+ *  locator in its callbook answer, or at the middle of its country. */
+export type PlacedBy = "grid" | "callbook" | "dxcc";
+
+export interface Placed extends LatLon {
+  by: PlacedBy;
+}
+
+/** Where a station is, the one way every screen works it out, so the distance and heading
+ *  agree everywhere: a position from what the station sent or its callbook, then a locator
+ *  supplied (WSJT-X's DX Grid, or one typed), then the position the server worked out from its
+ *  country, then the middle of its country. */
+export function placeStation(options: {
+  /** Where the server placed the station from what it heard (a decode, a spot). */
+  heard?: { lat: number; lon: number; source: PlacedBy } | null;
+  /** A locator from elsewhere: WSJT-X's DX Grid, or the form's Grid. */
+  grid?: string | null;
+  /** The middle of the station's country. */
+  entity?: LatLon | null;
+}): Placed | null {
+  const { heard, grid, entity } = options;
+  if (heard && heard.source !== "dxcc") return { lat: heard.lat, lon: heard.lon, by: heard.source };
+  const fromGrid = grid ? locatorToLatLon(grid.trim()) : null;
+  if (fromGrid) return { ...fromGrid, by: "grid" };
+  if (heard) return { lat: heard.lat, lon: heard.lon, by: "dxcc" };
+  return entity ? { lat: entity.lat, lon: entity.lon, by: "dxcc" } : null;
+}
+
+/** Whether two spans of longitude overlap, either of which may cross the date line. */
+export function lonOverlap(w1: number, e1: number, w2: number, e2: number): boolean {
+  const span = (w: number, e: number) => {
+    let width = e - w;
+    while (width < 0) width += 360;
+    return width;
+  };
+  const a = span(w1, e1);
+  const b = span(w2, e2);
+  if (a >= 359.9 || b >= 359.9) return true;
+  let d = (w2 - w1) % 360;
+  if (d < 0) d += 360;
+  return d <= a || d + b >= 360;
+}

@@ -11,7 +11,7 @@ use axum::{
 };
 use serde::Deserialize;
 use shackcore::adif::ImportReport;
-use shackcore::awards::{AwardSettings, Need, Tier};
+use shackcore::awards::{AwardSettings, Need, Tier, WatchEntry};
 use shackcore::cluster::{
     ClusterCommand, ClusterLine, ClusterSettings, ClusterState, ClusterStatus, command,
 };
@@ -19,13 +19,15 @@ use shackcore::dxcc::Entity;
 use shackcore::geo::{Position, PositionSource};
 use shackcore::merge::ImportMode;
 use shackcore::qrz::{
-    CallsignInfo, QrzSettings, QrzSettingsInput, QrzSyncReport, QrzSyncStatus, QrzTestResult,
-    ServiceCheck, SyncFailure,
+    AutoLookupStatus, CallsignInfo, ConfirmationsStatus, CountryChange, CountryFixStatus,
+    QrzAutomation, QrzJobsStatus, QrzSettings, QrzSettingsInput, QrzSyncReport, QrzSyncStatus,
+    QrzTestResult, ServiceCheck, SyncFailure,
 };
 use shackcore::qso::{LoggedStation, LoggedStationList, Qso, QsoData, QsoList};
 use shackcore::spot::{Spot, SpotList, SpotStatus, Worked};
 use shackcore::wsjtx::{
-    Decode, Heard, ListenerState, QsoLoggedEvent, WsjtxCallRequest, WsjtxCallResult, WsjtxLink,
+    Decode, Heard, ListenerState, QsoLoggedEvent, WsjtxCallRequest, WsjtxCallResult,
+    WsjtxConfigureRequest, WsjtxHaltRequest, WsjtxLink,
     WsjtxSettings, WsjtxStatus,
 };
 
@@ -80,11 +82,21 @@ const MAX_PAGE_SIZE: i64 = 1000;
         get_dxcc_status,
         put_dxcc_cty,
         lookup_dxcc,
+        get_award_map,
+        get_solar,
+        get_prop_paths,
+        get_prop_settings,
+        put_prop_settings,
+        get_prop_status,
+        get_prop_season,
+        check_station,
         get_wsjtx_settings,
         put_wsjtx_settings,
         get_wsjtx_status,
         get_wsjtx_decodes,
         call_in_wsjtx,
+        halt_wsjtx,
+        configure_wsjtx,
         get_qrz_settings,
         put_qrz_settings,
         test_qrz,
@@ -92,6 +104,11 @@ const MAX_PAGE_SIZE: i64 = 1000;
         get_qrz_sync,
         run_qrz_sync,
         retry_qrz_sync,
+        get_qrz_jobs,
+        put_qrz_automation,
+        start_country_fix,
+        cancel_country_fix,
+        download_qrz_confirmations,
         get_pskreporter_settings,
         put_pskreporter_settings,
         get_pskreporter_status,
@@ -100,6 +117,8 @@ const MAX_PAGE_SIZE: i64 = 1000;
         put_rig_settings,
         get_award_settings,
         put_award_settings,
+        get_watchlist,
+        put_watchlist,
         get_rig_state,
         list_rig_models,
         tune_rig,
@@ -109,8 +128,25 @@ const MAX_PAGE_SIZE: i64 = 1000;
     ),
     components(schemas(
         AwardSettings,
+        shackcore::history::AwardMap,
+        shackcore::solar::SolarIndices,
+        shackcore::propagation::PropPath,
+        shackcore::propagation::PathEnd,
+        shackcore::propagation::PathSource,
+        shackcore::propagation::PropSettings,
+        shackcore::propagation::GlobalFeedStatus,
+        shackcore::propagation::SeasonPoint,
+        shackcore::history::WorkedSet,
+        shackcore::history::IslandMark,
+        shackcore::history::StationHistory,
+        shackcore::history::BandSlots,
+        shackcore::history::SlotState,
+        shackcore::history::PastQso,
+        crate::dxcc::StationCheck,
+        crate::dxcc::CheckedEntity,
         Need,
         Tier,
+        WatchEntry,
         HealthResponse,
         ErrorResponse,
         StationSettings,
@@ -142,6 +178,8 @@ const MAX_PAGE_SIZE: i64 = 1000;
         Decode,
         Heard,
         WsjtxCallRequest,
+        WsjtxHaltRequest,
+        WsjtxConfigureRequest,
         WsjtxCallResult,
         QsoLoggedEvent,
         QrzSettings,
@@ -150,6 +188,12 @@ const MAX_PAGE_SIZE: i64 = 1000;
         ServiceCheck,
         CallsignInfo,
         QrzSyncStatus,
+        QrzJobsStatus,
+        QrzAutomation,
+        CountryFixStatus,
+        CountryChange,
+        ConfirmationsStatus,
+        AutoLookupStatus,
         QrzSyncReport,
         SyncFailure,
         PskReporterSettings,
@@ -296,7 +340,7 @@ async fn create_qso(
     Ok((StatusCode::CREATED, Json(qso)))
 }
 
-/// Paging parameters for listing QSOs.
+/// Paging and filter parameters for listing QSOs.
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 struct ListParams {
@@ -304,14 +348,77 @@ struct ListParams {
     limit: Option<i64>,
     /// Number of QSOs to skip (default 0).
     offset: Option<i64>,
+    /// A callsign, or a pattern with `*` and `?`; without wildcards it matches the start.
+    call: Option<String>,
+    /// Comma-separated bands, such as `20m,40m`.
+    band: Option<String>,
+    /// Comma-separated modes, matched against the mode or the submode.
+    mode: Option<String>,
+    /// Only QSOs on or after this date, `YYYY-MM-DD`.
+    from: Option<String>,
+    /// Only QSOs on or before this date, `YYYY-MM-DD`.
+    to: Option<String>,
+    /// Text the country contains.
+    country: Option<String>,
+    /// `true` for confirmed QSOs only, `false` for unconfirmed ones only. "Confirmed" uses the
+    /// sources chosen in the award settings.
+    confirmed: Option<bool>,
+    /// Text to find in the callsign, name, QTH, grid, state, comment, notes or a reference.
+    q: Option<String>,
 }
 
-/// Lists QSOs, newest first.
+/// A non-empty, trimmed text parameter.
+fn text_param(v: &Option<String>) -> Option<String> {
+    v.as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned)
+}
+
+/// A comma-separated list parameter.
+fn list_param(v: &Option<String>) -> Vec<String> {
+    v.as_deref()
+        .unwrap_or("")
+        .split(',')
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// A date parameter, which must be `YYYY-MM-DD`.
+fn date_param(v: &Option<String>, name: &str) -> Result<Option<String>, ApiError> {
+    match text_param(v) {
+        None => Ok(None),
+        Some(d) => {
+            let ok = d.len() == 10
+                && d.chars().enumerate().all(|(i, c)| {
+                    if i == 4 || i == 7 {
+                        c == '-'
+                    } else {
+                        c.is_ascii_digit()
+                    }
+                });
+            if ok {
+                Ok(Some(d))
+            } else {
+                Err(ApiError::BadRequest(format!(
+                    "{name} must be a date like 2026-12-04"
+                )))
+            }
+        }
+    }
+}
+
+/// Lists QSOs, newest first, optionally filtered.
 #[utoipa::path(
     get,
     path = "/api/v1/qsos",
     params(ListParams),
-    responses((status = 200, description = "A page of QSOs", body = QsoList))
+    responses(
+        (status = 200, description = "A page of QSOs", body = QsoList),
+        (status = 400, description = "A bad date", body = ErrorResponse)
+    )
 )]
 async fn list_qsos(
     State(state): State<AppState>,
@@ -322,9 +429,22 @@ async fn list_qsos(
         .unwrap_or(DEFAULT_PAGE_SIZE)
         .clamp(1, MAX_PAGE_SIZE);
     let offset = params.offset.unwrap_or(0).max(0);
-    let (total, items) = store::list_qsos(&state.db, limit, offset).await?;
+    let filter = store::QsoFilter {
+        call: text_param(&params.call),
+        bands: list_param(&params.band),
+        modes: list_param(&params.mode),
+        from: date_param(&params.from, "from")?,
+        to: date_param(&params.to, "to")?,
+        country: text_param(&params.country),
+        confirmed: params.confirmed,
+        text: text_param(&params.q),
+    };
+    let confirmed = crate::dxcc::confirmed_sql(&state.dxcc.settings().await?.confirm);
+    let (total, log_total, items) =
+        store::list_qsos(&state.db, &filter, &confirmed, limit, offset).await?;
     Ok(Json(QsoList {
         total,
+        log_total,
         limit,
         offset,
         items,
@@ -837,6 +957,218 @@ async fn lookup_dxcc(
         .ok_or_else(|| ApiError::NotFound("no entity matches that callsign".into()))
 }
 
+/// The latest sun and geomagnetic indices from NOAA SWPC. The first request starts the
+/// server fetching them (every 15 minutes); until the first fetch they are all empty.
+#[utoipa::path(
+    get,
+    path = "/api/v1/solar",
+    responses((status = 200, description = "The latest indices", body = shackcore::solar::SolarIndices))
+)]
+async fn get_solar(State(state): State<AppState>) -> Json<shackcore::solar::SolarIndices> {
+    Json(state.solar.latest())
+}
+
+/// Which propagation paths to give.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct PathParams {
+    /// Comma-separated bands (`20m,40m`); all when absent.
+    bands: Option<String>,
+    /// How far back, in minutes (1 to 180, default 30).
+    minutes: Option<u32>,
+    /// Comma-separated sources (`cluster`, `wsjtx`, `pskreporter`); all when absent.
+    sources: Option<String>,
+    /// The most paths to give, newest first (default 8000, at most 20000).
+    limit: Option<usize>,
+}
+
+fn list(text: Option<&str>) -> Vec<String> {
+    text.unwrap_or("")
+        .split(',')
+        .map(|b| b.trim().to_ascii_lowercase())
+        .filter(|b| !b.is_empty())
+        .collect()
+}
+
+/// Paths heard recently: who heard whom, on which band, the best signal and how long ago,
+/// from cluster spots, WSJT-X decodes and PSK Reporter. Grouped by band, source and the
+/// four-character squares at each end.
+#[utoipa::path(
+    get,
+    path = "/api/v1/prop/paths",
+    params(PathParams),
+    responses((status = 200, description = "Paths, newest first", body = Vec<shackcore::propagation::PropPath>))
+)]
+async fn get_prop_paths(
+    State(state): State<AppState>,
+    Query(p): Query<PathParams>,
+) -> Json<Vec<shackcore::propagation::PropPath>> {
+    let query = shackcore::propagation::PathQuery {
+        bands: list(p.bands.as_deref()),
+        minutes: p.minutes.unwrap_or(30).clamp(1, 180),
+        sources: list(p.sources.as_deref())
+            .iter()
+            .filter_map(|s| shackcore::propagation::PathSource::parse(s))
+            .collect(),
+        limit: p.limit.unwrap_or(8000).clamp(1, 20_000),
+    };
+    Json(state.prop.paths(&query))
+}
+
+/// Whether PSK Reporter's worldwide feed is followed, and for which bands.
+#[utoipa::path(
+    get,
+    path = "/api/v1/prop/settings",
+    responses((status = 200, description = "The settings", body = shackcore::propagation::PropSettings))
+)]
+async fn get_prop_settings(
+    State(state): State<AppState>,
+) -> Result<Json<shackcore::propagation::PropSettings>, ApiError> {
+    Ok(Json(crate::prop::get_settings(&state.db).await?))
+}
+
+/// Changes the worldwide feed: on or off, and its bands (unknown bands are dropped).
+#[utoipa::path(
+    put,
+    path = "/api/v1/prop/settings",
+    request_body = shackcore::propagation::PropSettings,
+    responses((status = 200, description = "The settings as saved", body = shackcore::propagation::PropSettings))
+)]
+async fn put_prop_settings(
+    State(state): State<AppState>,
+    Json(settings): Json<shackcore::propagation::PropSettings>,
+) -> Result<Json<shackcore::propagation::PropSettings>, ApiError> {
+    Ok(Json(state.prop.put_settings(settings).await?))
+}
+
+/// How the worldwide feed is doing: off, connecting, connected or retrying, and reports a
+/// minute.
+#[utoipa::path(
+    get,
+    path = "/api/v1/prop/status",
+    responses((status = 200, description = "The feed's state", body = shackcore::propagation::GlobalFeedStatus))
+)]
+async fn get_prop_status(
+    State(state): State<AppState>,
+) -> Json<shackcore::propagation::GlobalFeedStatus> {
+    Json(state.prop.feed_status())
+}
+
+/// Which QSOs count as "like now".
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct SeasonParams {
+    /// Comma-separated bands; all when absent.
+    bands: Option<String>,
+    /// Minutes either side of the current UTC time of day (default 60, at most 180).
+    minutes: Option<i32>,
+    /// Days either side of today's date, in any year (default 30, at most 90).
+    days: Option<i32>,
+    /// The moment to compare with (`YYYY-MM-DDTHH:MM`, UTC); now when absent.
+    at: Option<String>,
+}
+
+/// Where the log has reached at about this time of day and year, in any year: one point per
+/// band and four-character square, with the number of QSOs, the latest date and how many
+/// years.
+#[utoipa::path(
+    get,
+    path = "/api/v1/prop/season",
+    params(SeasonParams),
+    responses((status = 200, description = "Points, most QSOs first", body = Vec<shackcore::propagation::SeasonPoint>))
+)]
+async fn get_prop_season(
+    State(state): State<AppState>,
+    Query(p): Query<SeasonParams>,
+) -> Result<Json<Vec<shackcore::propagation::SeasonPoint>>, ApiError> {
+    let now = p.at.clone().unwrap_or_else(|| {
+        shackcore::pskreporter::iso_utc(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs() as i64),
+        )
+    });
+    let (date, time) = (now.get(..10).unwrap_or(""), now.get(11..16).unwrap_or(""));
+    let points = state
+        .dxcc
+        .season(
+            date,
+            time,
+            p.minutes.unwrap_or(60).clamp(1, 180),
+            p.days.unwrap_or(30).clamp(1, 90),
+            &list(p.bands.as_deref()),
+        )
+        .await?;
+    Ok(Json(points))
+}
+
+/// Which QSOs the award map counts.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct AwardMapParams {
+    /// One band (`20m`), or every band when absent.
+    band: Option<String>,
+    /// `cw`, `phone` or `digital` for a mode group, or a mode as logged (`FT8`); every mode
+    /// when absent.
+    mode: Option<String>,
+}
+
+/// What the log has worked and confirmed (entities, zones, states, squares, islands) on a
+/// band and mode, or on all of them, for shading the map.
+#[utoipa::path(
+    get,
+    path = "/api/v1/awards/map",
+    params(AwardMapParams),
+    responses((status = 200, description = "Worked and confirmed, award by award", body = shackcore::history::AwardMap))
+)]
+async fn get_award_map(
+    State(state): State<AppState>,
+    Query(params): Query<AwardMapParams>,
+) -> Result<Json<shackcore::history::AwardMap>, ApiError> {
+    let filter = shackcore::history::MarkFilter {
+        band: params.band,
+        mode: params.mode,
+    };
+    Ok(Json(state.dxcc.award_map(&filter).await?))
+}
+
+/// The band and mode a station is being checked for.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct CheckParams {
+    band: Option<String>,
+    mode: Option<String>,
+    /// The locator the station gave, if any.
+    grid: Option<String>,
+}
+
+/// A callsign against the log: what it would add on this band and mode, its entity's band and
+/// mode slots, and earlier QSOs with it.
+#[utoipa::path(
+    get,
+    path = "/api/v1/stations/{call}/check",
+    params(("call" = String, Path, description = "The callsign"), CheckParams),
+    responses((status = 200, description = "The station's standing and history", body = crate::dxcc::StationCheck))
+)]
+async fn check_station(
+    State(state): State<AppState>,
+    Path(call): Path<String>,
+    Query(params): Query<CheckParams>,
+) -> Result<Json<crate::dxcc::StationCheck>, ApiError> {
+    let call = call.trim().to_ascii_uppercase();
+    if call.is_empty() || call.len() > 20 {
+        return Err(ApiError::BadRequest("a callsign is needed".into()));
+    }
+    let station = crate::dxcc::Station {
+        call: &call,
+        band: params.band.as_deref(),
+        mode: params.mode.as_deref(),
+        grid: params.grid.as_deref(),
+        comment: None,
+    };
+    Ok(Json(state.dxcc.check(station).await?))
+}
+
 /// Where the server listens for WSJT-X.
 #[utoipa::path(
     get,
@@ -933,6 +1265,158 @@ async fn call_in_wsjtx(
         }
         Err(e) => Err(ApiError::Conflict(e.to_string())),
     }
+}
+
+/// Asks WSJT-X to stop transmitting: at once, as its *Halt Tx* button does (the default), or
+/// after the current transmission. Like a call, it needs *Accept UDP requests* ticked in
+/// WSJT-X, which doesn't say whether it acted.
+#[utoipa::path(
+    post,
+    path = "/api/v1/wsjtx/halt",
+    request_body = WsjtxHaltRequest,
+    responses(
+        (status = 204, description = "Sent to WSJT-X"),
+        (status = 400, description = "A bad request", body = ErrorResponse),
+        (status = 409, description = "WSJT-X is not connected", body = ErrorResponse)
+    )
+)]
+async fn halt_wsjtx(State(state): State<AppState>, body: Bytes) -> Result<StatusCode, ApiError> {
+    let request: WsjtxHaltRequest = if body.is_empty() {
+        WsjtxHaltRequest::default()
+    } else {
+        serde_json::from_slice(&body).map_err(|e| ApiError::BadRequest(e.to_string()))?
+    };
+    match state.wsjtx.halt(request.after_this_one).await {
+        Ok(()) => Ok(StatusCode::NO_CONTENT),
+        Err(e @ CallError::Send(_)) => {
+            eprintln!("{e}");
+            Err(ApiError::Internal)
+        }
+        Err(e) => Err(ApiError::Conflict(e.to_string())),
+    }
+}
+
+/// Sets WSJT-X up to work a station: its mode, *DX Call* and *DX Grid*, with the messages
+/// made up (empty fields are left as they are). Needs *Accept UDP requests* in WSJT-X.
+#[utoipa::path(
+    post,
+    path = "/api/v1/wsjtx/configure",
+    request_body = WsjtxConfigureRequest,
+    responses(
+        (status = 204, description = "Sent to WSJT-X"),
+        (status = 400, description = "A bad request", body = ErrorResponse),
+        (status = 409, description = "WSJT-X is not connected", body = ErrorResponse)
+    )
+)]
+async fn configure_wsjtx(
+    State(state): State<AppState>,
+    body: Bytes,
+) -> Result<StatusCode, ApiError> {
+    let mut request: WsjtxConfigureRequest =
+        serde_json::from_slice(&body).map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    request.mode = request.mode.trim().to_ascii_uppercase();
+    request.dx_call = request.dx_call.trim().to_ascii_uppercase();
+    request.dx_grid = request.dx_grid.trim().to_owned();
+    if request.mode.len() > 12
+        || !request
+            .mode
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-')
+    {
+        return Err(ApiError::BadRequest(
+            "mode: letters and digits, such as FT8".into(),
+        ));
+    }
+    if request.dx_call.len() > 20
+        || !request
+            .dx_call
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '/')
+    {
+        return Err(ApiError::BadRequest(
+            "dx_call: letters, digits and '/' only".into(),
+        ));
+    }
+    if !request.dx_grid.is_empty() {
+        match shackcore::history::grid6(&request.dx_grid) {
+            Some(g) => request.dx_grid = g,
+            None => {
+                return Err(ApiError::BadRequest(
+                    "dx_grid: a Maidenhead locator such as FN42".into(),
+                ));
+            }
+        }
+    }
+    match state.wsjtx.configure(&request).await {
+        Ok(()) => Ok(StatusCode::NO_CONTENT),
+        Err(e @ CallError::Send(_)) => {
+            eprintln!("{e}");
+            Err(ApiError::Internal)
+        }
+        Err(e) => Err(ApiError::Conflict(e.to_string())),
+    }
+}
+
+/// What the background QRZ.com work is doing: automatic lookups, the country fix, and
+/// confirmation downloads.
+#[utoipa::path(
+    get,
+    path = "/api/v1/qrz/jobs",
+    responses((status = 200, description = "Background QRZ work", body = QrzJobsStatus))
+)]
+async fn get_qrz_jobs(State(state): State<AppState>) -> Json<QrzJobsStatus> {
+    Json(state.qrz_jobs.status())
+}
+
+/// Switches automatic lookups of stations heard or spotted, and the regular download of
+/// confirmations from the QRZ logbook, on or off.
+#[utoipa::path(
+    put,
+    path = "/api/v1/qrz/automation",
+    request_body = QrzAutomation,
+    responses((status = 200, description = "Saved", body = QrzAutomation))
+)]
+async fn put_qrz_automation(
+    State(state): State<AppState>,
+    Json(automation): Json<QrzAutomation>,
+) -> Result<Json<QrzAutomation>, ApiError> {
+    Ok(Json(state.qrz_jobs.put_automation(automation).await?))
+}
+
+/// Starts correcting QSOs given the country of a station's QSL address instead of its
+/// callsign's: every callsign in the log with a country is looked up (at most one a second),
+/// and its QSOs whose country is QRZ's mailing country, where that differs from the
+/// callsign's, are changed to the callsign's. Returns at once; follow it with `GET /qrz/jobs`.
+#[utoipa::path(
+    post,
+    path = "/api/v1/qrz/country-fix",
+    responses((status = 200, description = "Started (or already running)", body = CountryFixStatus))
+)]
+async fn start_country_fix(
+    State(state): State<AppState>,
+) -> Result<Json<CountryFixStatus>, ApiError> {
+    Ok(Json(state.qrz_jobs.start_country_fix().await?))
+}
+
+/// Stops the country fix after the lookup in progress. Changes already made stay.
+#[utoipa::path(
+    post,
+    path = "/api/v1/qrz/country-fix/cancel",
+    responses((status = 200, description = "Stopping", body = CountryFixStatus))
+)]
+async fn cancel_country_fix(State(state): State<AppState>) -> Json<CountryFixStatus> {
+    Json(state.qrz_jobs.cancel_country_fix())
+}
+
+/// Downloads confirmations from the QRZ logbook now, marking matching QSOs confirmed by QRZ.
+/// QSOs not in this log are not added. Returns at once; follow it with `GET /qrz/jobs`.
+#[utoipa::path(
+    post,
+    path = "/api/v1/qrz/confirmations",
+    responses((status = 200, description = "Started (or already running)", body = ConfirmationsStatus))
+)]
+async fn download_qrz_confirmations(State(state): State<AppState>) -> Json<ConfirmationsStatus> {
+    Json(state.qrz_jobs.download_confirmations_now())
 }
 
 /// The QRZ.com settings. The password and API key are never returned, only whether they are
@@ -1152,6 +1636,31 @@ async fn put_award_settings(
     Ok(Json(state.dxcc.put_settings(settings).await?))
 }
 
+/// The watch list: callsigns and patterns whose spots and decodes are marked.
+#[utoipa::path(
+    get,
+    path = "/api/v1/watchlist",
+    responses((status = 200, description = "The watch list", body = Vec<WatchEntry>))
+)]
+async fn get_watchlist(State(state): State<AppState>) -> Result<Json<Vec<WatchEntry>>, ApiError> {
+    Ok(Json(state.dxcc.watchlist().await?))
+}
+
+/// Replaces the watch list. Patterns are upper-cased; empty or unusable ones (anything but
+/// letters, digits, `/`, `*` and `?`) are dropped, and a pattern given twice is kept once.
+#[utoipa::path(
+    put,
+    path = "/api/v1/watchlist",
+    request_body = Vec<WatchEntry>,
+    responses((status = 200, description = "The watch list as saved", body = Vec<WatchEntry>))
+)]
+async fn put_watchlist(
+    State(state): State<AppState>,
+    Json(entries): Json<Vec<WatchEntry>>,
+) -> Result<Json<Vec<WatchEntry>>, ApiError> {
+    Ok(Json(state.dxcc.put_watchlist(entries).await?))
+}
+
 /// How the radio is set up to be controlled.
 #[utoipa::path(
     get,
@@ -1369,6 +1878,16 @@ pub fn app(state: AppState) -> Router {
             axum::routing::put(put_dxcc_cty).layer(DefaultBodyLimit::max(MAX_CTY_BYTES)),
         )
         .route("/dxcc/lookup", get(lookup_dxcc))
+        .route("/awards/map", get(get_award_map))
+        .route("/solar", get(get_solar))
+        .route("/prop/paths", get(get_prop_paths))
+        .route(
+            "/prop/settings",
+            get(get_prop_settings).put(put_prop_settings),
+        )
+        .route("/prop/status", get(get_prop_status))
+        .route("/prop/season", get(get_prop_season))
+        .route("/stations/{call}/check", get(check_station))
         .route(
             "/wsjtx/settings",
             get(get_wsjtx_settings).put(put_wsjtx_settings),
@@ -1376,10 +1895,23 @@ pub fn app(state: AppState) -> Router {
         .route("/wsjtx/status", get(get_wsjtx_status))
         .route("/wsjtx/decodes", get(get_wsjtx_decodes))
         .route("/wsjtx/call", axum::routing::post(call_in_wsjtx))
+        .route("/wsjtx/halt", axum::routing::post(halt_wsjtx))
+        .route("/wsjtx/configure", axum::routing::post(configure_wsjtx))
         .route("/qrz/settings", get(get_qrz_settings).put(put_qrz_settings))
         .route("/qrz/test", axum::routing::post(test_qrz))
         .route("/qrz/sync", get(get_qrz_sync).post(run_qrz_sync))
         .route("/qrz/sync/retry", axum::routing::post(retry_qrz_sync))
+        .route("/qrz/jobs", get(get_qrz_jobs))
+        .route("/qrz/automation", axum::routing::put(put_qrz_automation))
+        .route("/qrz/country-fix", axum::routing::post(start_country_fix))
+        .route(
+            "/qrz/country-fix/cancel",
+            axum::routing::post(cancel_country_fix),
+        )
+        .route(
+            "/qrz/confirmations",
+            axum::routing::post(download_qrz_confirmations),
+        )
         .route("/lookup/{call}", get(lookup_callsign))
         .route(
             "/pskreporter/settings",
@@ -1392,6 +1924,7 @@ pub fn app(state: AppState) -> Router {
             "/awards/settings",
             get(get_award_settings).put(put_award_settings),
         )
+        .route("/watchlist", get(get_watchlist).put(put_watchlist))
         .route("/rig/state", get(get_rig_state))
         .route("/rig/models", get(list_rig_models))
         .route("/rig/tune", axum::routing::post(tune_rig))

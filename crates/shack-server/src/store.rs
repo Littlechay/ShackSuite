@@ -196,23 +196,142 @@ pub async fn delete_qso(pool: &SqlitePool, id: i64) -> Result<bool, sqlx::Error>
 }
 
 /// Reads a page of QSOs, newest first, and the total count.
+/// Which QSOs to list. Empty fields don't restrict.
+#[derive(Debug, Clone, Default)]
+pub struct QsoFilter {
+    /// A callsign, or a pattern with `*` and `?`. Without wildcards it matches the start.
+    pub call: Option<String>,
+    /// Only these bands.
+    pub bands: Vec<String>,
+    /// Only these modes; a QSO matches on its mode or its submode (`FT4` finds `MFSK`/`FT4`).
+    pub modes: Vec<String>,
+    /// Only QSOs on or after this date (`YYYY-MM-DD`).
+    pub from: Option<String>,
+    /// Only QSOs on or before this date.
+    pub to: Option<String>,
+    /// Text the country contains.
+    pub country: Option<String>,
+    /// `Some(true)`: only confirmed QSOs; `Some(false)`: only unconfirmed ones.
+    pub confirmed: Option<bool>,
+    /// Text found in the callsign, name, QTH, grid, state, comment, notes or a reference.
+    pub text: Option<String>,
+}
+
+impl QsoFilter {
+    pub fn is_empty(&self) -> bool {
+        self.call.is_none()
+            && self.bands.is_empty()
+            && self.modes.is_empty()
+            && self.from.is_none()
+            && self.to.is_none()
+            && self.country.is_none()
+            && self.confirmed.is_none()
+            && self.text.is_none()
+    }
+
+    /// Adds the filter's conditions to a query that already has a `WHERE`. `confirmed` is
+    /// the SQL expression for a confirmed QSO (see [`crate::dxcc::confirmed_sql`]).
+    fn push(&self, q: &mut sqlx::QueryBuilder<sqlx::Sqlite>, confirmed: &str) {
+        if let Some(call) = &self.call {
+            q.push(" AND callsign LIKE ")
+                .push_bind(crate::spots::like_pattern(call))
+                .push(" ESCAPE '\\'");
+        }
+        if !self.bands.is_empty() {
+            q.push(" AND LOWER(band) IN (");
+            let mut sep = q.separated(", ");
+            for b in &self.bands {
+                sep.push_bind(b.to_ascii_lowercase());
+            }
+            sep.push_unseparated(")");
+        }
+        if !self.modes.is_empty() {
+            for (column, first) in [("mode", true), ("submode", false)] {
+                q.push(if first { " AND (UPPER(" } else { " OR UPPER(" })
+                    .push(column)
+                    .push(") IN (");
+                let mut sep = q.separated(", ");
+                for m in &self.modes {
+                    sep.push_bind(m.to_ascii_uppercase());
+                }
+                sep.push_unseparated(")");
+            }
+            q.push(")");
+        }
+        if let Some(from) = &self.from {
+            q.push(" AND qso_date >= ").push_bind(from.clone());
+        }
+        if let Some(to) = &self.to {
+            q.push(" AND qso_date <= ").push_bind(to.clone());
+        }
+        if let Some(country) = &self.country {
+            q.push(" AND country LIKE ")
+                .push_bind(format!("%{}%", escape_like(country)))
+                .push(" ESCAPE '\\'");
+        }
+        if let Some(yes) = self.confirmed {
+            q.push(if yes { " AND (" } else { " AND NOT (" })
+                .push(confirmed.to_owned())
+                .push(")");
+        }
+        if let Some(text) = &self.text {
+            let like = format!("%{}%", escape_like(text));
+            q.push(" AND (");
+            let mut sep = q.separated(" OR ");
+            for column in [
+                "callsign", "name", "qth", "grid", "state", "comment", "notes", "iota", "sota_ref",
+                "pota_ref", "country",
+            ] {
+                sep.push(column)
+                    .push_unseparated(" LIKE ")
+                    .push_bind_unseparated(like.clone())
+                    .push_unseparated(" ESCAPE '\\'");
+            }
+            q.push(")");
+        }
+    }
+}
+
+/// Escapes `%`, `_` and `\` for a `LIKE` pattern with escape character `\`.
+fn escape_like(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.trim().chars() {
+        if matches!(c, '%' | '_' | '\\') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// A page of QSOs matching a filter, newest first, with how many match and how many the log
+/// holds in all.
 pub async fn list_qsos(
     pool: &SqlitePool,
+    filter: &QsoFilter,
+    confirmed: &str,
     limit: i64,
     offset: i64,
-) -> Result<(i64, Vec<Qso>), sqlx::Error> {
-    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM qsos")
+) -> Result<(i64, i64, Vec<Qso>), sqlx::Error> {
+    let all: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM qsos")
         .fetch_one(pool)
         .await?;
-    let rows = sqlx::query(
-        "SELECT * FROM qsos ORDER BY qso_date DESC, time_on DESC, id DESC LIMIT ? OFFSET ?",
-    )
-    .bind(limit)
-    .bind(offset)
-    .fetch_all(pool)
-    .await?;
+    let matching = if filter.is_empty() {
+        all
+    } else {
+        let mut q = sqlx::QueryBuilder::new("SELECT COUNT(*) FROM qsos WHERE 1 = 1");
+        filter.push(&mut q, confirmed);
+        q.build_query_scalar().fetch_one(pool).await?
+    };
+    let mut q = sqlx::QueryBuilder::new("SELECT * FROM qsos WHERE 1 = 1");
+    filter.push(&mut q, confirmed);
+    q.push(" ORDER BY qso_date DESC, time_on DESC, id DESC LIMIT ")
+        .push_bind(limit)
+        .push(" OFFSET ")
+        .push_bind(offset);
+    let rows = q.build().fetch_all(pool).await?;
     let items = rows.iter().map(row_to_qso).collect::<Result<_, _>>()?;
-    Ok((total, items))
+    Ok((matching, all, items))
 }
 
 /// Which QSOs to summarise as stations.
@@ -489,6 +608,103 @@ pub async fn import_adif(
         tx.commit().await?;
     }
     Ok(report)
+}
+
+/// What applying the QRZ logbook's confirmations did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ConfirmationsApplied {
+    /// Records QRZ sent.
+    pub records: u64,
+    /// QSOs newly marked confirmed by QRZ.
+    pub confirmed: u64,
+    /// QSOs already marked.
+    pub already: u64,
+    /// Records with no matching QSO in the log (they are not added).
+    pub not_in_log: u64,
+    /// Records that couldn't be read.
+    pub invalid: u64,
+    /// The highest `APP_QRZLOG_LOGID` among the records, for fetching the next page.
+    pub max_logid: Option<u64>,
+    /// The QSOs marked.
+    pub ids: Vec<i64>,
+}
+
+/// Marks QSOs confirmed on the QRZ logbook (`APP_QRZLOG_STATUS` `C`) from records QRZ sent.
+/// Only QSOs already in the log are changed, matched as an import matches them; nothing is
+/// added, and no other field is touched, so a confirmed QSO isn't sent back to QRZ as changed.
+pub async fn apply_qrz_confirmations(
+    pool: &SqlitePool,
+    adif_text: &str,
+    time_tolerance_minutes: i64,
+) -> Result<ConfirmationsApplied, ImportError> {
+    let parsed = adif::parse(adif_text.as_bytes()).map_err(ImportError::Parse)?;
+    let mut out = ConfirmationsApplied::default();
+    let mut tx = pool.begin().await?;
+    let last_id: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(id), 0) FROM qsos")
+        .fetch_one(&mut *tx)
+        .await?;
+    let mut claimed: HashSet<i64> = HashSet::new();
+    for record in &parsed.records {
+        out.records += 1;
+        let Ok(imported) = adif::record_to_qso(record) else {
+            out.invalid += 1;
+            continue;
+        };
+        let extra = imported.data.extra_fields.clone().unwrap_or_default();
+        let field = |name: &str| {
+            extra
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(name))
+                .map(|(_, v)| v.trim().to_owned())
+        };
+        if let Some(id) = field("APP_QRZLOG_LOGID").and_then(|v| v.parse::<u64>().ok()) {
+            out.max_logid = Some(out.max_logid.map_or(id, |m| m.max(id)));
+        }
+        if !field("APP_QRZLOG_STATUS").is_some_and(|v| v.eq_ignore_ascii_case("C")) {
+            continue;
+        }
+        let Some(existing) = find_match(
+            &mut tx,
+            &imported.data,
+            time_tolerance_minutes,
+            last_id,
+            &claimed,
+        )
+        .await?
+        else {
+            out.not_in_log += 1;
+            continue;
+        };
+        claimed.insert(existing.id);
+        let had = existing
+            .data
+            .extra_fields
+            .as_ref()
+            .and_then(|e| e.get("APP_QRZLOG_STATUS"))
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case("C"));
+        if had {
+            out.already += 1;
+            continue;
+        }
+        let mut query = String::from(
+            "UPDATE qsos SET extra_fields = json_set(COALESCE(extra_fields, '{}'), \
+             '$.APP_QRZLOG_STATUS', 'C'",
+        );
+        let date = field("APP_QRZLOG_QSLDATE");
+        if date.is_some() {
+            query.push_str(", '$.APP_QRZLOG_QSLDATE', ?2");
+        }
+        query.push_str(") WHERE id = ?1");
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(query)).bind(existing.id);
+        if let Some(date) = date {
+            q = q.bind(date);
+        }
+        q.execute(&mut *tx).await?;
+        out.confirmed += 1;
+        out.ids.push(existing.id);
+    }
+    tx.commit().await?;
+    Ok(out)
 }
 
 /// Exports the whole log as ADIF, oldest QSO first.

@@ -100,6 +100,45 @@
         }
       }
     },
+    "/api/v1/awards/map": {
+      "get": {
+        "tags": [],
+        "summary": "What the log has worked and confirmed (entities, zones, states, squares, islands) on a\nband and mode, or on all of them, for shading the map.",
+        "operationId": "get_award_map",
+        "parameters": [
+          {
+            "name": "band",
+            "in": "query",
+            "description": "One band (`20m`), or every band when absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "description": "`cw`, `phone` or `digital` for a mode group, or a mode as logged (`FT8`); every mode\nwhen absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Worked and confirmed, award by award",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwardMap"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/awards/settings": {
       "get": {
         "tags": [],
@@ -586,6 +625,196 @@
         }
       }
     },
+    "/api/v1/prop/paths": {
+      "get": {
+        "tags": [],
+        "summary": "Paths heard recently: who heard whom, on which band, the best signal and how long ago,\nfrom cluster spots, WSJT-X decodes and PSK Reporter. Grouped by band, source and the\nfour-character squares at each end.",
+        "operationId": "get_prop_paths",
+        "parameters": [
+          {
+            "name": "bands",
+            "in": "query",
+            "description": "Comma-separated bands (`20m,40m`); all when absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "minutes",
+            "in": "query",
+            "description": "How far back, in minutes (1 to 180, default 30).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "sources",
+            "in": "query",
+            "description": "Comma-separated sources (`cluster`, `wsjtx`, `pskreporter`); all when absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "The most paths to give, newest first (default 8000, at most 20000).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paths, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PropPath"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/prop/season": {
+      "get": {
+        "tags": [],
+        "summary": "Where the log has reached at about this time of day and year, in any year: one point per\nband and four-character square, with the number of QSOs, the latest date and how many\nyears.",
+        "operationId": "get_prop_season",
+        "parameters": [
+          {
+            "name": "bands",
+            "in": "query",
+            "description": "Comma-separated bands; all when absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "minutes",
+            "in": "query",
+            "description": "Minutes either side of the current UTC time of day (default 60, at most 180).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "description": "Days either side of today's date, in any year (default 30, at most 90).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "description": "The moment to compare with (`YYYY-MM-DDTHH:MM`, UTC); now when absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Points, most QSOs first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SeasonPoint"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/prop/settings": {
+      "get": {
+        "tags": [],
+        "summary": "Whether PSK Reporter's worldwide feed is followed, and for which bands.",
+        "operationId": "get_prop_settings",
+        "responses": {
+          "200": {
+            "description": "The settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "summary": "Changes the worldwide feed: on or off, and its bands (unknown bands are dropped).",
+        "operationId": "put_prop_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PropSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The settings as saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/prop/status": {
+      "get": {
+        "tags": [],
+        "summary": "How the worldwide feed is doing: off, connecting, connected or retrying, and reports a\nminute.",
+        "operationId": "get_prop_status",
+        "responses": {
+          "200": {
+            "description": "The feed's state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlobalFeedStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/pskreporter/reports": {
       "get": {
         "tags": [],
@@ -679,6 +908,111 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PskReporterStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/qrz/automation": {
+      "put": {
+        "tags": [],
+        "summary": "Switches automatic lookups of stations heard or spotted, and the regular download of\nconfirmations from the QRZ logbook, on or off.",
+        "operationId": "put_qrz_automation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QrzAutomation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrzAutomation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/qrz/confirmations": {
+      "post": {
+        "tags": [],
+        "summary": "Downloads confirmations from the QRZ logbook now, marking matching QSOs confirmed by QRZ.\nQSOs not in this log are not added. Returns at once; follow it with `GET /qrz/jobs`.",
+        "operationId": "download_qrz_confirmations",
+        "responses": {
+          "200": {
+            "description": "Started (or already running)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmationsStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/qrz/country-fix": {
+      "post": {
+        "tags": [],
+        "summary": "Starts correcting QSOs given the country of a station's QSL address instead of its\ncallsign's: every callsign in the log with a country is looked up (at most one a second),\nand its QSOs whose country is QRZ's mailing country, where that differs from the\ncallsign's, are changed to the callsign's. Returns at once; follow it with `GET /qrz/jobs`.",
+        "operationId": "start_country_fix",
+        "responses": {
+          "200": {
+            "description": "Started (or already running)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountryFixStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/qrz/country-fix/cancel": {
+      "post": {
+        "tags": [],
+        "summary": "Stops the country fix after the lookup in progress. Changes already made stay.",
+        "operationId": "cancel_country_fix",
+        "responses": {
+          "200": {
+            "description": "Stopping",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountryFixStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/qrz/jobs": {
+      "get": {
+        "tags": [],
+        "summary": "What the background QRZ.com work is doing: automatic lookups, the country fix, and\nconfirmation downloads.",
+        "operationId": "get_qrz_jobs",
+        "responses": {
+          "200": {
+            "description": "Background QRZ work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrzJobsStatus"
                 }
               }
             }
@@ -819,7 +1153,7 @@
     "/api/v1/qsos": {
       "get": {
         "tags": [],
-        "summary": "Lists QSOs, newest first.",
+        "summary": "Lists QSOs, newest first, optionally filtered.",
         "operationId": "list_qsos",
         "parameters": [
           {
@@ -841,6 +1175,78 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "call",
+            "in": "query",
+            "description": "A callsign, or a pattern with `*` and `?`; without wildcards it matches the start.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "band",
+            "in": "query",
+            "description": "Comma-separated bands, such as `20m,40m`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "description": "Comma-separated modes, matched against the mode or the submode.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Only QSOs on or after this date, `YYYY-MM-DD`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Only QSOs on or before this date, `YYYY-MM-DD`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "description": "Text the country contains.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confirmed",
+            "in": "query",
+            "description": "`true` for confirmed QSOs only, `false` for unconfirmed ones only. \"Confirmed\" uses the\nsources chosen in the award settings.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Text to find in the callsign, name, QTH, grid, state, comment, notes or a reference.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -850,6 +1256,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/QsoList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1261,6 +1677,25 @@
         }
       }
     },
+    "/api/v1/solar": {
+      "get": {
+        "tags": [],
+        "summary": "The latest sun and geomagnetic indices from NOAA SWPC. The first request starts the\nserver fetching them (every 15 minutes); until the first fetch they are all empty.",
+        "operationId": "get_solar",
+        "responses": {
+          "200": {
+            "description": "The latest indices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolarIndices"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/spots": {
       "get": {
         "tags": [],
@@ -1405,6 +1840,116 @@
         }
       }
     },
+    "/api/v1/stations/{call}/check": {
+      "get": {
+        "tags": [],
+        "summary": "A callsign against the log: what it would add on this band and mode, its entity's band and\nmode slots, and earlier QSOs with it.",
+        "operationId": "check_station",
+        "parameters": [
+          {
+            "name": "call",
+            "in": "path",
+            "description": "The callsign",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "band",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grid",
+            "in": "query",
+            "description": "The locator the station gave, if any.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The station's standing and history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationCheck"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/watchlist": {
+      "get": {
+        "tags": [],
+        "summary": "The watch list: callsigns and patterns whose spots and decodes are marked.",
+        "operationId": "get_watchlist",
+        "responses": {
+          "200": {
+            "description": "The watch list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WatchEntry"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "summary": "Replaces the watch list. Patterns are upper-cased; empty or unusable ones (anything but\nletters, digits, `/`, `*` and `?`) are dropped, and a pattern given twice is kept once.",
+        "operationId": "put_watchlist",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WatchEntry"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The watch list as saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WatchEntry"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/wsjtx/call": {
       "post": {
         "tags": [],
@@ -1464,6 +2009,48 @@
         }
       }
     },
+    "/api/v1/wsjtx/configure": {
+      "post": {
+        "tags": [],
+        "summary": "Sets WSJT-X up to work a station: its mode, *DX Call* and *DX Grid*, with the messages\nmade up (empty fields are left as they are). Needs *Accept UDP requests* in WSJT-X.",
+        "operationId": "configure_wsjtx",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WsjtxConfigureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Sent to WSJT-X"
+          },
+          "400": {
+            "description": "A bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "WSJT-X is not connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/wsjtx/decodes": {
       "get": {
         "tags": [],
@@ -1479,6 +2066,48 @@
                   "items": {
                     "$ref": "#/components/schemas/Decode"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wsjtx/halt": {
+      "post": {
+        "tags": [],
+        "summary": "Asks WSJT-X to stop transmitting: at once, as its *Halt Tx* button does (the default), or\nafter the current transmission. Like a call, it needs *Accept UDP requests* ticked in\nWSJT-X, which doesn't say whether it acted.",
+        "operationId": "halt_wsjtx",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WsjtxHaltRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Sent to WSJT-X"
+          },
+          "400": {
+            "description": "A bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "WSJT-X is not connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1564,6 +2193,35 @@
   },
   "components": {
     "schemas": {
+      "AutoLookupStatus": {
+        "type": "object",
+        "description": "Automatic lookups of stations heard or spotted.",
+        "required": [
+          "queued",
+          "done"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lookups made since the server started.",
+            "minimum": 0
+          },
+          "last": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last callsign looked up."
+          },
+          "queued": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Callsigns waiting to be looked up.",
+            "minimum": 0
+          }
+        }
+      },
       "Award": {
         "type": "string",
         "description": "An award a station can count towards.",
@@ -1578,6 +2236,55 @@
           "sota",
           "pota"
         ]
+      },
+      "AwardMap": {
+        "type": "object",
+        "description": "Everything worked and confirmed on one band and mode (or all), for shading the map.",
+        "required": [
+          "qsos",
+          "entities",
+          "cq_zones",
+          "itu_zones",
+          "regions",
+          "squares",
+          "subsquares",
+          "islands"
+        ],
+        "properties": {
+          "cq_zones": {
+            "$ref": "#/components/schemas/WorkedSet"
+          },
+          "entities": {
+            "$ref": "#/components/schemas/WorkedSet",
+            "description": "DXCC entities, by primary prefix."
+          },
+          "islands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IslandMark"
+            }
+          },
+          "itu_zones": {
+            "$ref": "#/components/schemas/WorkedSet"
+          },
+          "qsos": {
+            "type": "integer",
+            "description": "QSOs counted.",
+            "minimum": 0
+          },
+          "regions": {
+            "$ref": "#/components/schemas/WorkedSet",
+            "description": "States, provinces and prefectures, as ISO 3166-2 (`US-NV`)."
+          },
+          "squares": {
+            "$ref": "#/components/schemas/WorkedSet",
+            "description": "Four-character squares (`RF80`), counting six-character locators by their square."
+          },
+          "subsquares": {
+            "$ref": "#/components/schemas/WorkedSet",
+            "description": "Six-character subsquares (`RF80lm`), only from QSOs logged with one."
+          }
+        }
       },
       "AwardSettings": {
         "type": "object",
@@ -1599,6 +2306,30 @@
           }
         }
       },
+      "BandSlots": {
+        "type": "object",
+        "description": "One band's row of an entity's slots.",
+        "required": [
+          "band",
+          "cw",
+          "phone",
+          "digital"
+        ],
+        "properties": {
+          "band": {
+            "type": "string"
+          },
+          "cw": {
+            "$ref": "#/components/schemas/SlotState"
+          },
+          "digital": {
+            "$ref": "#/components/schemas/SlotState"
+          },
+          "phone": {
+            "$ref": "#/components/schemas/SlotState"
+          }
+        }
+      },
       "CallsignInfo": {
         "type": "object",
         "description": "What a lookup service knows about a callsign. Fields the service doesn't give are absent.",
@@ -1616,7 +2347,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The DXCC country of the callsign."
           },
           "cq_zone": {
             "type": [
@@ -1717,6 +2449,13 @@
               "null"
             ]
           },
+          "qsl_country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The country of the station's QSL mailing address, which for a DXpedition or a station\nwith a QSL manager abroad is not the callsign's country."
+          },
           "qsl_via": {
             "type": [
               "string",
@@ -1745,6 +2484,49 @@
               "null"
             ],
             "description": "State, province or county."
+          }
+        }
+      },
+      "CheckedEntity": {
+        "type": "object",
+        "required": [
+          "name",
+          "prefix",
+          "continent",
+          "cq_zone",
+          "itu_zone",
+          "lat",
+          "lon"
+        ],
+        "properties": {
+          "continent": {
+            "type": "string"
+          },
+          "cq_zone": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "itu_zone": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "lat": {
+            "type": "number",
+            "format": "double"
+          },
+          "lon": {
+            "type": "number",
+            "format": "double",
+            "description": "Degrees east."
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string",
+            "description": "The DXCC entity's primary prefix."
           }
         }
       },
@@ -1890,6 +2672,150 @@
           },
           "qrz": {
             "type": "boolean"
+          }
+        }
+      },
+      "ConfirmationsStatus": {
+        "type": "object",
+        "description": "Downloading confirmations from the QRZ logbook.",
+        "required": [
+          "running",
+          "last_failed"
+        ],
+        "properties": {
+          "last_failed": {
+            "type": "boolean",
+            "description": "Whether the last download failed."
+          },
+          "last_result": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the last download found, in words."
+          },
+          "last_run": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the last download finished, ISO 8601 UTC."
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The next download asks only for records changed since this date."
+          }
+        }
+      },
+      "CountryChange": {
+        "type": "object",
+        "description": "One callsign whose country the fix changed.",
+        "required": [
+          "call",
+          "from",
+          "to",
+          "qsos"
+        ],
+        "properties": {
+          "call": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "qsos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many QSOs with it were changed.",
+            "minimum": 0
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "CountryFixStatus": {
+        "type": "object",
+        "description": "The fix for QSOs given the country of a station's QSL address instead of its callsign's.",
+        "required": [
+          "running",
+          "total",
+          "done",
+          "changed_calls",
+          "changed_qsos",
+          "not_found",
+          "failed",
+          "changes"
+        ],
+        "properties": {
+          "changed_calls": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Callsigns, and QSOs, whose country was changed.",
+            "minimum": 0
+          },
+          "changed_qsos": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountryChange"
+            },
+            "description": "The changes made, newest first (at most 500)."
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Callsigns that couldn't be looked up for another reason.",
+            "minimum": 0
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it stopped early, or how it ended."
+          },
+          "not_found": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Callsigns QRZ doesn't know.",
+            "minimum": 0
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Callsigns to check, and how many have been.",
+            "minimum": 0
           }
         }
       },
@@ -2086,6 +3012,32 @@
           }
         }
       },
+      "GlobalFeedStatus": {
+        "type": "object",
+        "description": "How the worldwide feed is doing.",
+        "required": [
+          "state",
+          "per_minute"
+        ],
+        "properties": {
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "per_minute": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Reports received in the last minute.",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "description": "`off`, `connecting`, `connected` or `retrying`."
+          }
+        }
+      },
       "HealthResponse": {
         "type": "object",
         "description": "Response body of the server health endpoint.",
@@ -2172,6 +3124,13 @@
                 "type": "null"
               }
             ]
+          },
+          "watch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the station is on the watch list: the entry's note, or its pattern."
           }
         }
       },
@@ -2280,6 +3239,32 @@
             "format": "int64",
             "description": "Records that matched a QSO in the log and changed it (merge and overwrite modes).",
             "minimum": 0
+          }
+        }
+      },
+      "IslandMark": {
+        "type": "object",
+        "description": "An island group worked, placed where the first QSO with it was.",
+        "required": [
+          "reference",
+          "lat",
+          "lon",
+          "confirmed"
+        ],
+        "properties": {
+          "confirmed": {
+            "type": "boolean"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double"
+          },
+          "lon": {
+            "type": "number",
+            "format": "double"
+          },
+          "reference": {
+            "type": "string"
           }
         }
       },
@@ -2405,6 +3390,68 @@
           "unconfirmed"
         ]
       },
+      "PastQso": {
+        "type": "object",
+        "description": "A QSO with the station itself.",
+        "required": [
+          "date",
+          "time",
+          "mode",
+          "confirmed"
+        ],
+        "properties": {
+          "band": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "date": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          }
+        }
+      },
+      "PathEnd": {
+        "type": "object",
+        "description": "One end of a path.",
+        "required": [
+          "call",
+          "lat",
+          "lon"
+        ],
+        "properties": {
+          "call": {
+            "type": "string"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double"
+          },
+          "lon": {
+            "type": "number",
+            "format": "double",
+            "description": "Degrees east."
+          }
+        }
+      },
+      "PathSource": {
+        "type": "string",
+        "description": "Where a report came from.",
+        "enum": [
+          "cluster",
+          "wsjtx",
+          "pskreporter"
+        ]
+      },
       "Position": {
         "type": "object",
         "description": "Where a station is.",
@@ -2434,8 +3481,85 @@
         "description": "How a position was found, which says how far it can be trusted.",
         "enum": [
           "grid",
-          "dxcc"
+          "dxcc",
+          "callbook"
         ]
+      },
+      "PropPath": {
+        "type": "object",
+        "description": "A path as the map draws it: the best signal and newest report in the window asked for.",
+        "required": [
+          "band",
+          "source",
+          "tx",
+          "rx",
+          "age",
+          "count",
+          "qso"
+        ],
+        "properties": {
+          "age": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds since the newest report."
+          },
+          "band": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Reports in the window.",
+            "minimum": 0
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "qso": {
+            "type": "boolean",
+            "description": "The two stations were in QSO with each other."
+          },
+          "rx": {
+            "$ref": "#/components/schemas/PathEnd"
+          },
+          "snr": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The best signal report in the window, dB (none from most cluster spots)."
+          },
+          "source": {
+            "$ref": "#/components/schemas/PathSource"
+          },
+          "tx": {
+            "$ref": "#/components/schemas/PathEnd"
+          }
+        }
+      },
+      "PropSettings": {
+        "type": "object",
+        "description": "The server-side choices for the propagation layer: whether to follow PSK Reporter's\nworldwide feed, and for which bands. Everything else is chosen on the map.",
+        "required": [
+          "global",
+          "global_bands"
+        ],
+        "properties": {
+          "global": {
+            "type": "boolean"
+          },
+          "global_bands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Lower-case bands (`20m`). At most [`PropSettings::MAX_BANDS`]."
+          }
+        }
       },
       "PskLinkState": {
         "type": "string",
@@ -2622,6 +3746,48 @@
         "properties": {
           "on": {
             "type": "boolean"
+          }
+        }
+      },
+      "QrzAutomation": {
+        "type": "object",
+        "description": "Background QRZ work that can be switched on or off.",
+        "required": [
+          "auto_lookup",
+          "download_confirmations"
+        ],
+        "properties": {
+          "auto_lookup": {
+            "type": "boolean",
+            "description": "Look up stations heard or spotted that may be new for an award, or that are in the\nUSA, so their state, zones and grid are known. At most one lookup a second."
+          },
+          "download_confirmations": {
+            "type": "boolean",
+            "description": "Download confirmations from the QRZ logbook every few hours."
+          }
+        }
+      },
+      "QrzJobsStatus": {
+        "type": "object",
+        "description": "Everything the QRZ background work is doing.",
+        "required": [
+          "automation",
+          "country_fix",
+          "confirmations",
+          "auto_lookup"
+        ],
+        "properties": {
+          "auto_lookup": {
+            "$ref": "#/components/schemas/AutoLookupStatus"
+          },
+          "automation": {
+            "$ref": "#/components/schemas/QrzAutomation"
+          },
+          "confirmations": {
+            "$ref": "#/components/schemas/ConfirmationsStatus"
+          },
+          "country_fix": {
+            "$ref": "#/components/schemas/CountryFixStatus"
           }
         }
       },
@@ -3335,6 +4501,11 @@
             "format": "int64",
             "description": "Page size used."
           },
+          "log_total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many QSOs the log holds in all."
+          },
           "offset": {
             "type": "integer",
             "format": "int64",
@@ -3343,7 +4514,7 @@
           "total": {
             "type": "integer",
             "format": "int64",
-            "description": "Total number of QSOs in the log."
+            "description": "How many QSOs match the filter (the whole log when there is no filter)."
           }
         }
       },
@@ -3537,6 +4708,14 @@
           "tx_timeout_s"
         ],
         "properties": {
+          "alc": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "The ALC meter (0 to 1), when transmitting, for radios that report it."
+          },
           "band": {
             "type": [
               "string",
@@ -3587,6 +4766,14 @@
             "format": "float",
             "description": "Output power as a fraction of full power (0 to 1), when transmitting."
           },
+          "power_w": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Output power in watts, when transmitting, for radios that report watts rather than a\nshare of full power (the FT-857, for one)."
+          },
           "ptt": {
             "type": "boolean",
             "description": "Transmitting."
@@ -3635,6 +4822,46 @@
           }
         }
       },
+      "SeasonPoint": {
+        "type": "object",
+        "description": "Where the log has reached at about this time of day and year: one point per band and\nsquare, with how many QSOs and the latest date.",
+        "required": [
+          "band",
+          "lat",
+          "lon",
+          "qsos",
+          "last",
+          "years"
+        ],
+        "properties": {
+          "band": {
+            "type": "string"
+          },
+          "last": {
+            "type": "string",
+            "description": "The most recent QSO counted (`YYYY-MM-DD`)."
+          },
+          "lat": {
+            "type": "number",
+            "format": "double"
+          },
+          "lon": {
+            "type": "number",
+            "format": "double"
+          },
+          "qsos": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "years": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Distinct years with a QSO here.",
+            "minimum": 0
+          }
+        }
+      },
       "ServiceCheck": {
         "type": "object",
         "description": "One part of [`QrzTestResult`].",
@@ -3649,6 +4876,100 @@
           },
           "ok": {
             "type": "boolean"
+          }
+        }
+      },
+      "SlotState": {
+        "type": "string",
+        "description": "Worked, and whether confirmed, for one band and mode group of an entity.",
+        "enum": [
+          "none",
+          "worked",
+          "confirmed"
+        ]
+      },
+      "SolarIndices": {
+        "type": "object",
+        "description": "The indices as last fetched. Each is `None` until its file has been read.",
+        "properties": {
+          "a": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Planetary A index: the mean of the last eight 3-hourly ap values (24 hours).",
+            "minimum": 0
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fetched_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the server last fetched them (UTC), and why the last fetch failed, if it did."
+          },
+          "k": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Planetary K index of the latest 3-hour period (0 to 9)."
+          },
+          "k_time": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sfi": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Solar flux index, 10.7 cm (2800 MHz), in solar flux units."
+          },
+          "sfi_time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the flux was measured (UTC, ISO 8601)."
+          },
+          "ssn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Sunspot number for the latest day reported.",
+            "minimum": 0
+          },
+          "ssn_date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "xray": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The latest X-ray flux as a flare class (`B5.5`, `C1.2`, `M2.0`)."
+          },
+          "xray_time": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3750,9 +5071,23 @@
             "$ref": "#/components/schemas/SpotStatus",
             "description": "Where the station stands against the log. Computed, not stored."
           },
+          "suspect": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the callsign may be a misread rather than a real station: `not_a_callsign` (it\ncan't be one), or `one_skimmer` (only one skimmer has heard it, and it would be a new\ncountry). A suspect spot's tier is lowered to *new call*, so it neither sounds nor sorts\nas needed; its needs are still listed. Computed, not stored."
+          },
           "tier": {
             "$ref": "#/components/schemas/Tier",
             "description": "The station summed up for colouring and sorting. Computed, not stored."
+          },
+          "watch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the station is on the watch list: the entry's note, or its pattern."
           },
           "worked": {
             "$ref": "#/components/schemas/Worked",
@@ -3786,6 +5121,90 @@
           "worked",
           "confirmed"
         ]
+      },
+      "StationCheck": {
+        "type": "object",
+        "description": "A callsign checked against the log, for the operating panel.",
+        "required": [
+          "call",
+          "status",
+          "tier",
+          "needs",
+          "history"
+        ],
+        "properties": {
+          "call": {
+            "type": "string"
+          },
+          "entity": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CheckedEntity",
+                "description": "Its entity from the Country Files, if loaded (a WAE area by its own name, with its\nDXCC entity's prefix)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "$ref": "#/components/schemas/StationHistory"
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Need"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/SpotStatus"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/Tier"
+          },
+          "watch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "StationHistory": {
+        "type": "object",
+        "description": "What the log holds for a callsign and its entity.",
+        "required": [
+          "entity_qsos",
+          "slots",
+          "qsos",
+          "call_qsos"
+        ],
+        "properties": {
+          "call_qsos": {
+            "type": "integer",
+            "description": "How many QSOs there are with the callsign, of which `qsos` shows the newest.",
+            "minimum": 0
+          },
+          "entity_qsos": {
+            "type": "integer",
+            "description": "QSOs with the entity, all bands and modes.",
+            "minimum": 0
+          },
+          "qsos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PastQso"
+            },
+            "description": "QSOs with the callsign itself (any suffix like `/P` counts as another station), newest\nfirst, at most ten."
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BandSlots"
+            },
+            "description": "The entity's slots, on the usual HF bands and 6 m, and any other band worked."
+          }
+        }
       },
       "StationSettings": {
         "type": "object",
@@ -3981,6 +5400,29 @@
           }
         }
       },
+      "WatchEntry": {
+        "type": "object",
+        "description": "One entry of the watch list.",
+        "required": [
+          "pattern"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it is watched, shown with the station."
+          },
+          "pattern": {
+            "type": "string",
+            "description": "A callsign or prefix (`VP8` matches every callsign starting with it), or a pattern\nwith `*` (any run of characters) and `?` (any one) that must match the whole\ncallsign (`*/MM`, `3Y0?`)."
+          }
+        }
+      },
       "Worked": {
         "type": "object",
         "description": "Whether the QSO log already holds the spotted station.",
@@ -4001,6 +5443,29 @@
           "on_band_mode": {
             "type": "boolean",
             "description": "Worked on this band and mode."
+          }
+        }
+      },
+      "WorkedSet": {
+        "type": "object",
+        "description": "What has been worked of one kind, and which of those are confirmed. Sorted.",
+        "required": [
+          "worked",
+          "confirmed"
+        ],
+        "properties": {
+          "confirmed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A subset of `worked`."
+          },
+          "worked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -4042,6 +5507,49 @@
             "description": "The program asked, as it names itself (`WSJT-X`, or WS's or JTDX's own name)."
           }
         }
+      },
+      "WsjtxConfigureRequest": {
+        "type": "object",
+        "description": "What a Configure datagram changes; empty text leaves that setting as it is.",
+        "properties": {
+          "dx_call": {
+            "type": "string",
+            "description": "The station to work: WSJT-X's *DX Call*."
+          },
+          "dx_grid": {
+            "type": "string",
+            "description": "Its locator: WSJT-X's *DX Grid*."
+          },
+          "generate_messages": {
+            "type": "boolean",
+            "description": "Make up the messages for the DX call, as WSJT-X's *Generate Std Msgs* does."
+          },
+          "mode": {
+            "type": "string",
+            "description": "The mode, as WSJT-X names it: `FT8`, `FT4`, `JT65`…"
+          },
+          "rx_df": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Where to listen in the passband, in hertz (WSJT-X's *Rx* frequency): the audio\noffset of the station's signal. None leaves it as it is.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "WsjtxHaltRequest": {
+        "type": "object",
+        "description": "Asks WSJT-X to stop transmitting.",
+        "properties": {
+          "after_this_one": {
+            "type": "boolean",
+            "description": "Let the current transmission finish and send no more (turn off *Enable Tx*), rather\nthan stopping at once (*Halt Tx*, the default)."
+          }
+        },
+        "additionalProperties": false
       },
       "WsjtxLink": {
         "type": "object",
@@ -4115,11 +5623,22 @@
             "type": "boolean",
             "description": "Listen at all."
           },
+          "highlight": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Which stations to colour in WSJT-X's Band Activity window: any of\n[`HIGHLIGHT_KINDS`]. Empty for none."
+          },
           "port": {
             "type": "integer",
             "format": "int32",
             "description": "The UDP port, which must match WSJT-X's \"UDP Server port number\" (default 2237).",
             "minimum": 0
+          },
+          "send_locator": {
+            "type": "boolean",
+            "description": "Keep WSJT-X's locator the station's: when they differ, send the station's (for\nportable and mobile operating, where it changes)."
           }
         }
       },

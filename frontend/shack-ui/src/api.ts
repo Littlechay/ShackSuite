@@ -25,7 +25,14 @@ export type WsjtxStatus = components["schemas"]["WsjtxStatus"];
 export type WsjtxDecode = components["schemas"]["Decode"];
 export type QsoLoggedEvent = components["schemas"]["QsoLoggedEvent"];
 export type Heard = components["schemas"]["Heard"];
+export type WatchEntry = components["schemas"]["WatchEntry"];
+export type QrzJobsStatus = components["schemas"]["QrzJobsStatus"];
+export type QrzAutomation = components["schemas"]["QrzAutomation"];
+export type CountryFixStatus = components["schemas"]["CountryFixStatus"];
+export type ConfirmationsStatus = components["schemas"]["ConfirmationsStatus"];
+export type WsjtxHaltRequest = components["schemas"]["WsjtxHaltRequest"];
 export type WsjtxCallResult = components["schemas"]["WsjtxCallResult"];
+export type WsjtxConfigureRequest = components["schemas"]["WsjtxConfigureRequest"];
 export type QrzSettings = components["schemas"]["QrzSettings"];
 export type QrzSettingsInput = components["schemas"]["QrzSettingsInput"];
 export type QrzTestResult = components["schemas"]["QrzTestResult"];
@@ -49,6 +56,41 @@ export type AwardSettings = components["schemas"]["AwardSettings"];
 export type Award = AwardSettings["awards"][number];
 export type Need = components["schemas"]["Need"];
 export type Tier = components["schemas"]["Tier"];
+export type AwardMap = components["schemas"]["AwardMap"];
+export type WorkedSet = components["schemas"]["WorkedSet"];
+export type IslandMark = components["schemas"]["IslandMark"];
+export type StationCheck = components["schemas"]["StationCheck"];
+export type StationHistory = components["schemas"]["StationHistory"];
+export type BandSlots = components["schemas"]["BandSlots"];
+export type SlotState = components["schemas"]["SlotState"];
+export type PastQso = components["schemas"]["PastQso"];
+export type SolarIndices = components["schemas"]["SolarIndices"];
+export type PropPath = components["schemas"]["PropPath"];
+export type PathEnd = components["schemas"]["PathEnd"];
+export type PathSource = components["schemas"]["PathSource"];
+export type PropSettings = components["schemas"]["PropSettings"];
+export type GlobalFeedStatus = components["schemas"]["GlobalFeedStatus"];
+export type SeasonPoint = components["schemas"]["SeasonPoint"];
+
+/** Which reported paths to fetch for the propagation layer. */
+export interface PathFilter {
+  bands?: readonly string[];
+  /** How far back, 1 to 180 minutes (server default 30). */
+  minutes?: number;
+  sources?: readonly PathSource[];
+  limit?: number;
+}
+
+/** The query string for reported paths. */
+export function pathsQuery(filter: PathFilter = {}): string {
+  const p = new URLSearchParams();
+  if (filter.bands?.length) p.set("bands", filter.bands.join(","));
+  if (filter.minutes !== undefined) p.set("minutes", String(Math.round(filter.minutes)));
+  if (filter.sources?.length) p.set("sources", filter.sources.join(","));
+  if (filter.limit !== undefined) p.set("limit", String(filter.limit));
+  const text = p.toString();
+  return text ? `?${text}` : "";
+}
 
 /** Which QSOs to summarise when listing the stations in the log. */
 export interface LoggedStationFilter {
@@ -158,8 +200,9 @@ export function createApi(baseUrl: string, fetchImpl?: typeof fetch) {
       json<StationSettings>("/station", sendJson("PUT", settings)),
 
     createQso: (qso: QsoData) => json<Qso>("/qsos", sendJson("POST", qso)),
-    listQsos: (limit = 100, offset = 0) =>
-      json<QsoList>(`/qsos?limit=${limit}&offset=${offset}`),
+    /** A page of the log, newest first, optionally filtered. */
+    listQsos: (limit = 100, offset = 0, filter: QsoFilter = {}) =>
+      json<QsoList>(`/qsos${qsoQuery(filter, limit, offset)}`),
     getQso: (id: number) => json<Qso>(`/qsos/${id}`),
     /** Changes only the fields given; a field set to `null` is cleared. */
     updateQso: (id: number, changes: Partial<Record<keyof QsoData, unknown>>) =>
@@ -206,6 +249,15 @@ export function createApi(baseUrl: string, fetchImpl?: typeof fetch) {
     getQrzSync: () => json<QrzSyncStatus>("/qrz/sync"),
     runQrzSync: () => json<QrzSyncReport>("/qrz/sync", { method: "POST" }),
     retryQrzSync: () => json<QrzSyncStatus>("/qrz/sync/retry", { method: "POST" }),
+    /** What the background QRZ work is doing. */
+    getQrzJobs: () => json<QrzJobsStatus>("/qrz/jobs"),
+    putQrzAutomation: (automation: QrzAutomation) =>
+      json<QrzAutomation>("/qrz/automation", sendJson("PUT", automation)),
+    /** Starts correcting countries taken from QSL addresses; follow it with `getQrzJobs`. */
+    startCountryFix: () => json<CountryFixStatus>("/qrz/country-fix", { method: "POST" }),
+    cancelCountryFix: () => json<CountryFixStatus>("/qrz/country-fix/cancel", { method: "POST" }),
+    /** Downloads confirmations from the QRZ logbook now; follow it with `getQrzJobs`. */
+    downloadQrzConfirmations: () => json<ConfirmationsStatus>("/qrz/confirmations", { method: "POST" }),
     /** Asks WSJT-X (or WS, JTDX…) to call a station it has decoded. */
     getPskReporterSettings: () => json<PskReporterSettings>("/pskreporter/settings"),
     putPskReporterSettings: (settings: PskReporterSettings) =>
@@ -214,7 +266,42 @@ export function createApi(baseUrl: string, fetchImpl?: typeof fetch) {
     /** Reports of this station from the last `minutes` (1 to 120), newest first. */
     getPskReports: (minutes = 30) =>
       json<PskReport[]>(`/pskreporter/reports?max_age_minutes=${Math.round(minutes)}`),
+    /** The latest sun and geomagnetic indices from NOAA SWPC. */
+    getSolar: () => json<SolarIndices>("/solar"),
+    /** Stations reported hearing each other, newest first. */
+    getPropPaths: (filter?: PathFilter) => json<PropPath[]>(`/prop/paths${pathsQuery(filter)}`),
+    getPropSettings: () => json<PropSettings>("/prop/settings"),
+    putPropSettings: (settings: PropSettings) =>
+      json<PropSettings>("/prop/settings", sendJson("PUT", settings)),
+    /** How the worldwide PSK Reporter feed is doing. */
+    getPropStatus: () => json<GlobalFeedStatus>("/prop/status"),
+    /** Where the log worked at this time of day and season in past years, by band. */
+    getPropSeason: (bands: readonly string[] = []) =>
+      json<SeasonPoint[]>(`/prop/season${bands.length ? `?bands=${bands.join(",")}` : ""}`),
     getAwardSettings: () => json<AwardSettings>("/awards/settings"),
+    /** What the log has worked and confirmed, award by award, on one band and mode (empty for
+     *  all). `mode` is `cw`, `phone`, `digital` or a mode as logged. */
+    getAwardMap: (band = "", mode = "") => {
+      const q = new URLSearchParams();
+      if (band) q.set("band", band);
+      if (mode) q.set("mode", mode);
+      const qs = q.toString();
+      return json<AwardMap>(`/awards/map${qs ? `?${qs}` : ""}`);
+    },
+    /** A callsign against the log: what it would add on this band and mode, its entity's
+     *  slots, and earlier QSOs with it. */
+    checkStation: (call: string, band = "", mode = "", grid = "") => {
+      const q = new URLSearchParams();
+      if (band) q.set("band", band);
+      if (mode) q.set("mode", mode);
+      if (grid) q.set("grid", grid);
+      const qs = q.toString();
+      return json<StationCheck>(`/stations/${encodeURIComponent(call)}/check${qs ? `?${qs}` : ""}`);
+    },
+    /** The watch list: callsigns and patterns whose spots and decodes are marked. */
+    getWatchlist: () => json<WatchEntry[]>("/watchlist"),
+    /** Replaces the watch list; returns it as saved (tidied, unusable entries dropped). */
+    putWatchlist: (entries: WatchEntry[]) => json<WatchEntry[]>("/watchlist", sendJson("PUT", entries)),
     putAwardSettings: (settings: AwardSettings) =>
       json<AwardSettings>("/awards/settings", sendJson("PUT", settings)),
     getRigSettings: () => json<RigSettings>("/rig/settings"),
@@ -228,6 +315,15 @@ export function createApi(baseUrl: string, fetchImpl?: typeof fetch) {
     /** Keys the radio for three seconds (repeat while held), or unkeys it. */
     setRigPtt: (on: boolean) => json<RigState>("/rig/ptt", sendJson("POST", { on })),
     callInWsjtx: (call: string) => json<WsjtxCallResult>("/wsjtx/call", sendJson("POST", { call })),
+    /** Asks WSJT-X to stop transmitting: at once, or after the current transmission. */
+    async haltWsjtx(afterThisOne = false): Promise<void> {
+      const body: WsjtxHaltRequest = { after_this_one: afterThisOne };
+      await request("/wsjtx/halt", sendJson("POST", body));
+    },
+    /** Sets WSJT-X up to work a station: mode, DX call and grid, Rx frequency. */
+    async configureWsjtx(c: WsjtxConfigureRequest): Promise<void> {
+      await request("/wsjtx/configure", sendJson("POST", c));
+    },
     /** Loads the text of a Country Files `cty.dat` so spots get a country and ATNO status. */
     putDxccCty: (text: string) =>
       json<DxccStatus>("/dxcc/cty", {
@@ -246,3 +342,43 @@ export function createApi(baseUrl: string, fetchImpl?: typeof fetch) {
 }
 
 export type Api = ReturnType<typeof createApi>;
+
+/** Which QSOs to list. Empty values don't restrict. */
+export interface QsoFilter {
+  /** A callsign, or a pattern with `*` and `?`; without wildcards it matches the start. */
+  call?: string;
+  bands?: readonly string[];
+  /** Matched against the mode or the submode. */
+  modes?: readonly string[];
+  /** `YYYY-MM-DD`, inclusive. */
+  from?: string;
+  to?: string;
+  /** Text the country contains. */
+  country?: string;
+  /** Only confirmed, or only unconfirmed, QSOs. */
+  confirmed?: boolean | null;
+  /** Text to find in the callsign, name, QTH, grid, state, comment, notes or a reference. */
+  text?: string;
+}
+
+/** The query string for listing QSOs. */
+export function qsoQuery(filter: QsoFilter, limit: number, offset: number): string {
+  const p = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  const text = (key: string, v: string | undefined) => {
+    if (v?.trim()) p.set(key, v.trim());
+  };
+  text("call", filter.call?.toUpperCase());
+  if (filter.bands?.length) p.set("band", filter.bands.join(","));
+  if (filter.modes?.length) p.set("mode", filter.modes.join(","));
+  text("from", filter.from);
+  text("to", filter.to);
+  text("country", filter.country);
+  if (filter.confirmed === true || filter.confirmed === false) p.set("confirmed", String(filter.confirmed));
+  text("q", filter.text);
+  return `?${p.toString()}`;
+}
+
+/** Whether a QSO filter restricts anything. */
+export function qsoFilterActive(filter: QsoFilter): boolean {
+  return qsoQuery(filter, 1, 0) !== "?limit=1&offset=0";
+}

@@ -144,6 +144,9 @@ async fn rig() -> Rig {
             enabled: true,
             bind_address: "127.0.0.1".into(),
             port,
+            // Off here, so only what a test asks for comes back; tested on their own below.
+            highlight: vec![],
+            send_locator: false,
         })
         .await
         .unwrap();
@@ -190,7 +193,10 @@ impl Rig {
     }
 
     async fn qsos(&self) -> Vec<shackcore::qso::Qso> {
-        store::list_qsos(&self.state.db, 100, 0).await.unwrap().1
+        store::list_qsos(&self.state.db, &store::QsoFilter::default(), "0", 100, 0)
+            .await
+            .unwrap()
+            .2
     }
 }
 
@@ -622,6 +628,41 @@ async fn a_decoded_station_can_be_called_from_the_logbook() {
 }
 
 #[tokio::test]
+async fn transmitting_can_be_stopped_from_the_logbook() {
+    let rig = rig().await;
+    let (code, _) = post(&rig, "/api/v1/wsjtx/halt", json!({})).await;
+    assert_eq!(code, StatusCode::CONFLICT);
+    rig.send(heartbeat()).await;
+    rig.send(status(14_074_000, "FT8", "K1ABC")).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    let received = || async {
+        let mut buf = [0u8; 256];
+        let (len, _) = timeout(WAIT, rig.socket.recv_from(&mut buf))
+            .await
+            .expect("a message arrived")
+            .unwrap();
+        buf[..len].to_vec()
+    };
+    // Stop at once: Halt Tx with "auto Tx only" false.
+    let (code, body) = post(&rig, "/api/v1/wsjtx/halt", json!({})).await;
+    assert_eq!(code, StatusCode::NO_CONTENT, "{body}");
+    let m = received().await;
+    assert_eq!(
+        u32::from_be_bytes(m[8..12].try_into().unwrap()),
+        8,
+        "Halt Tx"
+    );
+    assert_eq!(*m.last().unwrap(), 0);
+    // After this transmission: only Enable Tx goes off.
+    let (code, _) = post(&rig, "/api/v1/wsjtx/halt", json!({"after_this_one": true})).await;
+    assert_eq!(code, StatusCode::NO_CONTENT);
+    assert_eq!(*received().await.last().unwrap(), 1);
+    let (code, _) = post(&rig, "/api/v1/wsjtx/halt", json!({"now": true})).await;
+    assert_eq!(code, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn decodes_addressed_to_this_station_are_marked() {
     let mut rig = rig().await;
     // Before WSJT-X says which callsign it uses, the station callsign in Settings counts.
@@ -672,4 +713,101 @@ async fn decodes_addressed_to_this_station_are_marked() {
             ("TNX ZL1OSC 73 GL", false),
         ]
     );
+}
+
+/// The kind of a datagram sent to WSJT-X, and the datagram.
+async fn sent_to_wsjtx(rig: &Rig) -> (u32, Vec<u8>) {
+    let mut buf = [0u8; 512];
+    let (len, _) = timeout(WAIT, rig.socket.recv_from(&mut buf))
+        .await
+        .expect("a message arrived")
+        .unwrap();
+    (
+        u32::from_be_bytes(buf[8..12].try_into().unwrap()),
+        buf[..len].to_vec(),
+    )
+}
+
+/// Whether a datagram carries this text as a Qt string.
+fn carries(datagram: &[u8], text: &str) -> bool {
+    let mut field = (text.len() as u32).to_be_bytes().to_vec();
+    field.extend(text.as_bytes());
+    datagram.windows(field.len()).any(|w| w == field.as_slice())
+}
+
+#[tokio::test]
+async fn setting_up_a_station_is_sent_to_wsjtx() {
+    let rig = rig().await;
+    rig.send(heartbeat()).await;
+    rig.send(status(14_074_000, "FT8", "")).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    let (code, body) = post(
+        &rig,
+        "/api/v1/wsjtx/configure",
+        json!({"mode": "ft8", "dx_call": "k1abc", "dx_grid": "fn42"}),
+    )
+    .await;
+    assert_eq!(code, StatusCode::NO_CONTENT, "{body}");
+    let (kind, m) = sent_to_wsjtx(&rig).await;
+    assert_eq!(kind, 15, "Configure");
+    assert!(carries(&m, "FT8") && carries(&m, "K1ABC") && carries(&m, "FN42"));
+    assert_eq!(*m.last().unwrap(), 1, "messages made up");
+    let (code, _) = post(
+        &rig,
+        "/api/v1/wsjtx/configure",
+        json!({"dx_grid": "nowhere"}),
+    )
+    .await;
+    assert_eq!(code, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn needed_stations_are_coloured_and_the_locator_kept_in_step() {
+    let rig = rig().await;
+    // The station is portable in RE78 (WSJT-X says RF72).
+    store::put_station(
+        &rig.state.db,
+        &serde_json::from_value(json!({"callsign": "ZL1OSC", "grid_square": "RE78ir"})).unwrap(),
+    )
+    .await
+    .unwrap();
+    rig.state
+        .dxcc
+        .load("United States: 5: 8: NA: 37.5: 91.7: 5.0: K:\n K;\n")
+        .await
+        .unwrap()
+        .unwrap();
+    let mut settings = shack_server::wsjtx::get_settings(&rig.state.db)
+        .await
+        .unwrap();
+    settings.highlight = vec!["dxcc".into(), "watch".into()];
+    settings.send_locator = true;
+    rig.state.wsjtx.apply(&settings).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    rig.send(heartbeat()).await;
+    rig.send(status(14_074_000, "FT8", "")).await;
+    let (kind, m) = sent_to_wsjtx(&rig).await;
+    assert_eq!(kind, 11, "Location");
+    assert!(carries(&m, "RE78ir"));
+
+    // A station never worked: a new country, coloured.
+    rig.send(decode("CQ K1ABC FN42")).await;
+    let (kind, m) = sent_to_wsjtx(&rig).await;
+    assert_eq!(kind, 13, "Highlight Callsign");
+    assert!(carries(&m, "K1ABC"));
+    let after_call = m
+        .windows(9)
+        .position(|w| w == [0, 0, 0, 5, b'K', b'1', b'A', b'B', b'C'])
+        .unwrap()
+        + 9;
+    assert_eq!(m[after_call], 1, "an RGB colour");
+
+    // Switched off: the colour comes off.
+    settings.highlight = vec![];
+    rig.state.wsjtx.apply(&settings).await.unwrap();
+    let (kind, m) = sent_to_wsjtx(&rig).await;
+    assert_eq!(kind, 13);
+    assert_eq!(m[after_call], 0, "no colour");
 }

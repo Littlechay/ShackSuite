@@ -346,6 +346,81 @@ fn is_pota(word: &str) -> bool {
         && num.chars().all(|c| c.is_ascii_digit())
 }
 
+/// One entry of the watch list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct WatchEntry {
+    /// A callsign or prefix (`VP8` matches every callsign starting with it), or a pattern
+    /// with `*` (any run of characters) and `?` (any one) that must match the whole
+    /// callsign (`*/MM`, `3Y0?`).
+    pub pattern: String,
+    /// Why it is watched, shown with the station.
+    #[serde(default)]
+    pub note: Option<String>,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl WatchEntry {
+    /// The entry tidied: pattern upper-cased and trimmed, empty note dropped. `None` if the
+    /// pattern is empty or has characters a callsign can't.
+    pub fn validated(mut self) -> Option<Self> {
+        self.pattern = self.pattern.trim().to_ascii_uppercase();
+        self.note = self
+            .note
+            .map(|n| n.trim().to_owned())
+            .filter(|n| !n.is_empty());
+        let ok = !self.pattern.is_empty()
+            && self.pattern.len() <= 20
+            && self
+                .pattern
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '*' | '?'));
+        ok.then_some(self)
+    }
+
+    /// Whether a callsign matches.
+    pub fn matches(&self, call: &str) -> bool {
+        let call = call.trim().to_ascii_uppercase();
+        if self.pattern.contains(['*', '?']) {
+            glob(self.pattern.as_bytes(), call.as_bytes())
+        } else {
+            call.starts_with(&self.pattern)
+        }
+    }
+}
+
+/// `*` and `?` matching over the whole text.
+fn glob(pattern: &[u8], text: &[u8]) -> bool {
+    let (mut p, mut t) = (0, 0);
+    let (mut star, mut mark) = (None, 0);
+    while t < text.len() {
+        if p < pattern.len() && (pattern[p] == b'?' || pattern[p] == text[t]) {
+            p += 1;
+            t += 1;
+        } else if p < pattern.len() && pattern[p] == b'*' {
+            star = Some(p);
+            mark = t;
+            p += 1;
+        } else if let Some(s) = star {
+            p = s + 1;
+            mark += 1;
+            t = mark;
+        } else {
+            return false;
+        }
+    }
+    pattern[p..].iter().all(|&c| c == b'*')
+}
+
+/// The first enabled watch-list entry a callsign matches.
+pub fn watched<'a>(list: &'a [WatchEntry], call: &str) -> Option<&'a WatchEntry> {
+    list.iter().find(|w| w.enabled && w.matches(call))
+}
+
 /// What one logged QSO contributes to the tally.
 #[derive(Debug, Clone, Default)]
 pub struct Logged {
@@ -675,6 +750,51 @@ mod tests {
         };
         let n = needs(&cand, &tally, &AwardSettings::default());
         assert!(n.iter().all(|n| n.award != Award::Pota), "{n:?}");
+    }
+
+    #[test]
+    fn watch_list_patterns() {
+        let w = |p: &str| {
+            WatchEntry {
+                pattern: p.into(),
+                note: None,
+                enabled: true,
+            }
+            .validated()
+            .unwrap()
+        };
+        assert!(w("vp8").matches("VP8LP"));
+        assert!(w("VP8").matches("vp8/g4abc"));
+        assert!(!w("VP8").matches("G4ABC/VP8"));
+        assert!(w("*/MM").matches("G4ABC/MM"));
+        assert!(!w("*/MM").matches("G4ABC/MM2"));
+        assert!(w("3Y0?").matches("3Y0J"));
+        assert!(!w("3Y0?").matches("3Y0JA"));
+        assert!(w("*").matches("ANY"));
+        assert!(
+            WatchEntry {
+                pattern: " G4 ABC ".into(),
+                note: None,
+                enabled: true
+            }
+            .validated()
+            .is_none()
+        );
+        let list = [
+            WatchEntry {
+                enabled: false,
+                ..w("K1")
+            },
+            WatchEntry {
+                note: Some("Jim".into()),
+                ..w("K1ABC")
+            },
+        ];
+        assert_eq!(
+            watched(&list, "K1ABC").and_then(|e| e.note.as_deref()),
+            Some("Jim")
+        );
+        assert!(watched(&list, "K1XYZ").is_none());
     }
 
     #[test]

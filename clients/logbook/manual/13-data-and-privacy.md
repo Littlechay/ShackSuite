@@ -4,7 +4,7 @@
 ## Where your data is
 
 Everything the Shack Server keeps is in one database file, **`shack.db`**: the log, station
-settings, DX cluster, WSJT-X, radio, PSK Reporter and award settings, recent spots, the country data, QRZ.com settings and
+settings, DX cluster, WSJT-X, radio, PSK Reporter and award settings, the watch list, the QRZ.com background-work settings, recent spots, the country data, QRZ.com settings and
 saved lookups, and the upload queue.
 
 It is in your per-user data folder:
@@ -42,9 +42,14 @@ itself:
 - the **colour theme** (Settings, Appearance);
 - the **map's default centre, sources and layers**;
 - the **push-to-talk key**, and whether it is on;
-- whether the **alert sound** plays;
-- for the DX Cluster and WSJT-X tabs, **table or station cards**, **compact rows**, and the
-  card sort and filter.
+- which **alert sounds** play, and how loud;
+- for the DX Cluster and WSJT-X tabs, **table or station cards**, **compact rows**, the card
+  sort, and the **Show** and **Doing** filters;
+- whether the **map's controls** are above it or down the side, the **map's shading**, band
+  and mode, and where its **key** is and whether it is open;
+- whether the **operating panel** is shown, and where;
+- whether **Key and notes** is open below each list;
+- the **filters** on the Log, DX Cluster and WSJT-X screens.
 
 ## Backups
 
@@ -70,12 +75,43 @@ The Logbook itself only talks to the Shack Server on this computer. The server c
 | **QRZ.com** lookups | When a callsign is looked up | Your QRZ.com username and password (over HTTPS), and the callsign |
 | **QRZ.com** logbook | While upload is on | Your API key and your QSOs (over HTTPS) |
 | **PSK Reporter** live feed (mqtt.pskreporter.info) | While switched on | Your station callsign, to ask for its reports, in a connection named `ShackSuite-` and your callsign. The feed is public, so this connection is not encrypted; there is nothing secret in it |
+| **PSK Reporter** worldwide feed (the same server) | While **Worldwide** is on, on the map's propagation layer | Only which bands to follow, in a second connection named `ShackSuite-prop-` and a random number |
+| **NOAA SWPC** (services.swpc.noaa.gov) | Every 15 minutes, once the Logbook has asked for the sun figures | Nothing: four public files are fetched over HTTPS (solar flux, sunspot number, K and A indices, X-rays). The figures are public domain, from the US National Oceanic and Atmospheric Administration |
+
+**This computer's position**, if you choose **Use this computer's position** or **Keep it up
+to date** in Settings, Station, is read from the computer's own location service and turned into
+a six-character grid square, which is all that is kept: as the station's grid square, and sent
+to WSJT-X on this computer. The latitude and longitude aren't stored or sent anywhere.
 
 Nothing else is sent anywhere: no usage statistics, no update checks. The map is drawn from data
 built into the program, and the country data is a file you load yourself.
 
 The server only accepts connections from this computer, and only from the Logbook's own window
 (not from web pages you happen to have open in a browser).
+
+## Map data
+
+The map needs no internet connection: its outlines are part of the program (about 3 MB in all,
+loaded the first time each is needed).
+
+| What | From | Licence |
+|---|---|---|
+| Coastlines and country borders, world view | [Natural Earth](https://www.naturalearthdata.com) 1:110m and 1:50m, via the world-atlas package | Public domain |
+| Detailed coastline, DXCC entity outlines, states and provinces | Natural Earth 1:10m states and provinces, regrouped into DXCC entities | Public domain |
+| CQ and ITU zones | [HB9HIL's hamradio-zones-geojson](https://github.com/HB9HIL/hamradio-zones-geojson) | MIT |
+| Which entities belong to which country | [k0swe's dxcc-json](https://github.com/k0swe/dxcc-json) | Apache 2.0 |
+| Entity prefixes, names and positions | Big CTY, by AD1C ([country-files.com](https://www.country-files.com)) | Free to use |
+
+Natural Earth has countries and their states and provinces, not DXCC entities, so the entity
+outlines are made by giving each piece of land to the entity it belongs to: by its state or
+province where an entity is one (Alaska, the Azores, Asiatic Russia), by a box around an island
+entity's islands (the Canaries, Lord Howe), and otherwise to its country's main entity. About ten
+entities have no land at this scale (Mellish Reef, the UN in New York, Scarborough Reef and the
+like); the map shows them as dots. The outlines are drawn for operating, not surveying: at
+1:10 million the smallest islands are simplified or left out.
+
+The program that builds the data is in `tools/mapdata` in the source; it can be run again when a
+source is updated.
 
 ## Settings for the server itself
 

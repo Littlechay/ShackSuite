@@ -9,15 +9,46 @@ import type { FeatureCollection, MultiLineString, MultiPolygon, Feature } from "
 
 export interface WorldShapes {
   land: FeatureCollection<MultiPolygon> | Feature<MultiPolygon>;
+  /** The coastline, as lines. Stroking the land shapes instead would also draw the edges
+   *  Natural Earth adds along the 180° meridian and the South Pole (Antarctica, Chukotka),
+   *  which show as lines across the map where it repeats. */
+  coast: MultiLineString;
   /** Borders between countries (not coastlines). */
   borders: MultiLineString;
 }
 
 type WorldTopology = Topology<{ countries: GeometryCollection; land: GeometryCollection }>;
 
+/** True for a segment along the 180° meridian or the pole: an edge of the data, not a coast. */
+function artificial(a: number[], b: number[]): boolean {
+  const onMeridian = (p: number[]) => Math.abs(Math.abs(p[0] ?? 0) - 180) < 1e-6;
+  const atPole = (p: number[]) => (p[1] ?? 0) < -89.999;
+  return (onMeridian(a) && onMeridian(b)) || (atPole(a) && atPole(b));
+}
+
+/** The lines without their artificial segments, split where those were. */
+function coastline(lines: MultiLineString): MultiLineString {
+  const out: number[][][] = [];
+  for (const line of lines.coordinates) {
+    let run: number[][] = [];
+    for (let i = 0; i < line.length; i++) {
+      const point = line[i]!;
+      const prev = line[i - 1];
+      if (prev && artificial(prev, point)) {
+        if (run.length > 1) out.push(run);
+        run = [];
+      }
+      run.push(point);
+    }
+    if (run.length > 1) out.push(run);
+  }
+  return { type: "MultiLineString", coordinates: out };
+}
+
 function shapes(topology: WorldTopology): WorldShapes {
   return {
     land: feature(topology, topology.objects.land) as WorldShapes["land"],
+    coast: coastline(mesh(topology, topology.objects.land)),
     borders: mesh(topology, topology.objects.countries, (a, b) => a !== b),
   };
 }

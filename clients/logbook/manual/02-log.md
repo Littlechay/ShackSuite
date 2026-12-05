@@ -23,6 +23,26 @@ The **Log** tab lists every QSO in your log, newest first, 50 to a page.
 - **Refresh** reloads the page. You rarely need it: the log reloads by itself when a QSO is
   logged, edited, deleted or imported, including QSOs logged by WSJT-X.
 
+## Finding QSOs
+
+The filters above the list narrow it down. They combine: a QSO is shown only if it passes all
+of them.
+
+| Filter | Finds |
+|---|---|
+| **Callsign** | A callsign or pattern. Without wildcards it matches the start, so `VK` finds every VK; `*` matches any run of characters and `?` any one, so `*/P` finds portables |
+| **Band** | One band |
+| **Mode** | One mode. FT4 finds QSOs logged as FT4, including those logged as MFSK with submode FT4 |
+| **From**, **To** | QSOs on or between these dates (UTC). Either can be left empty |
+| **Country** | QSOs whose country contains this text, such as `japan` or `russia` |
+| **Confirmed** | *Confirmed* or *Not confirmed*, counting the sources chosen under [Settings, Awards](09-settings.md#awards) (LoTW and QSL cards to start with) |
+| **Search** | Text in the callsign, name, QTH, grid, state, comment, notes, country, or IOTA, SOTA or POTA reference |
+
+The count then reads, for instance, *1–50 of 312 matching (6,699 in the log)*, and the pages
+step through the matching QSOs. **Clear filters** shows the whole log again. The filters are
+remembered on this computer: they stay set while you visit other tabs, and when the Logbook is
+closed and opened again or updated.
+
 ## A QSO's details
 
 Click a row, or move to it with <kbd>Tab</kbd> and press <kbd>Enter</kbd> or

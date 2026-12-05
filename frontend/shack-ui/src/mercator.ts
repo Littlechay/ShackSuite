@@ -3,9 +3,10 @@
 // into a projection (for d3-geo: `geoMercator().rotate([-centreLon, 0]).scale(scale)
 // .translate([width / 2, height / 2 + centreY * scale])`).
 //
-// The map always fills its box: at the lowest zoom the world (to the usual Mercator limit of
-// about 85°) just covers the box, and it can't be dragged so far north or south that empty
-// space shows. Dragging sideways turns the globe, so it never runs out: the map can be centred
+// At zoom 1 the world's width fills the box. A wide box can zoom out further, until the
+// whole world (to the usual Mercator limit of about 85°) fits its height, and the map then
+// repeats the world sideways to fill the width. It can't be dragged so far north or south
+// that empty space shows. Dragging sideways turns the globe, so it never runs out: the map can be centred
 // on any longitude, which is what puts the Pacific in the middle for a station in New Zealand.
 
 import { normaliseLon, type LatLon } from "./geo";
@@ -19,9 +20,19 @@ export interface MercatorView {
   zoom: number;
 }
 
+/** The zoom that shows the whole world across the box. A wide box can go below it: see
+ *  [`minZoom`]. */
 export const MIN_ZOOM = 1;
-/** Past this the bundled coastline (Natural Earth 1:50m) runs out of detail. */
-export const MAX_ZOOM = 12;
+
+/** The lowest zoom for a box: 1, or less for a box wider than it is tall, so that the whole
+ *  world from about 85° north to 85° south fits its height. */
+export function minZoom(width: number, height: number): number {
+  const longest = Math.max(width, height, 1);
+  return Math.min(MIN_ZOOM, Math.max(height, 1) / longest);
+}
+/** Close enough to see six-character locator squares (5′ × 2.5′). Past zoom 5 the map draws
+ *  the bundled 1:10m coastline; it is coarse this close, but the squares are exact. */
+export const MAX_ZOOM = 160;
 
 const DEG = 180 / Math.PI;
 
@@ -49,7 +60,7 @@ export function viewScale(view: MercatorView, width: number, height: number): nu
 /** The view adjusted so it fills the box: zoom within limits, no empty space above or below,
  *  longitude in -180..180. */
 export function clampView(view: MercatorView, width: number, height: number): MercatorView {
-  const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.zoom));
+  const zoom = Math.min(MAX_ZOOM, Math.max(minZoom(width, height), view.zoom));
   const clamped = { ...view, zoom };
   const scale = viewScale(clamped, width, height);
   const room = Math.max(0, Math.PI - height / 2 / scale);
@@ -88,7 +99,7 @@ export function zoomViewAt(
   x: number,
   y: number,
 ): MercatorView {
-  const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.zoom * factor));
+  const zoom = Math.min(MAX_ZOOM, Math.max(minZoom(width, height), view.zoom * factor));
   const scale = viewScale(view, width, height);
   const after = viewScale({ ...view, zoom }, width, height);
   // The point under the pixel, in unwrapped units so the arithmetic doesn't jump at ±180°.

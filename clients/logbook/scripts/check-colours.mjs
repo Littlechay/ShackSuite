@@ -117,7 +117,11 @@ for (const [mode, v] of Object.entries(themes())) {
   textOn(v, "map-ring", ["map-halo"]);
 
   console.log(" Map marks against the ring they sit on (3:1)");
-  for (const name of ["map-needed", "map-new-call", "map-worked", "map-log", "map-psk", "accent"]) {
+  for (const name of [
+    "map-needed", "map-new-call", "map-worked", "map-log", "map-psk", "accent",
+    "tier-dxcc", "tier-dxcc-unconfirmed", "tier-slot", "tier-award", "tier-new-call", "tier-worked",
+    "shade-confirmed", "shade-worked",
+  ]) {
     const ratio = contrast(v[name], v["map-halo"]);
     report(ratio >= 3, `--${name} on --map-halo: ${ratio.toFixed(2)}:1`);
   }
@@ -132,6 +136,11 @@ for (const [mode, v] of Object.entries(themes())) {
   apart("spots", { needed: v["map-needed"], "new call": v["map-new-call"], worked: v["map-worked"] }, 8);
   console.log(" Told apart by colour and shape (log squares beside spot circles and diamonds)");
   apart("map", { log: v["map-log"], needed: v["map-needed"], "new call": v["map-new-call"] }, 6);
+  // Spots and stations heard are coloured by tier on the map, beside the log's and PSK
+  // Reporter's marks (which also differ in shape).
+  for (const t of ["dxcc", "dxcc-unconfirmed", "slot", "award", "new-call"]) {
+    apart(`map ${t}`, { [t]: v[`tier-${t}`], log: v["map-log"], psk: v["map-psk"] }, 6);
+  }
   // The log mark and the grey "worked" mark are both cool and mid-light, so they are closer
   // for normal vision; shape always separates them.
   apart("map", { log: v["map-log"], worked: v["map-worked"] }, 6, 13);
@@ -158,6 +167,29 @@ for (const [mode, v] of Object.entries(themes())) {
         report(ratio >= 4.5, `--${name} on --${base} tinted ${t}: ${ratio.toFixed(2)}:1`);
       }
     }
+  }
+  console.log(" Map shading: confirmed (solid) and worked (hatched) areas");
+  // The two also differ in pattern, so ΔE 6 under colour blindness is enough; each must
+  // show against the land and sea, and slot cells against the panel (3:1).
+  apart("shade", { confirmed: v["shade-confirmed"], worked: v["shade-worked"] }, 6);
+  for (const name of ["shade-confirmed", "shade-worked"]) {
+    for (const ground of ["map-land", "map-sea-bottom", "panel"]) {
+      const ratio = contrast(v[name], v[ground]);
+      report(ratio >= 1.8, `--${name} on --${ground}: ${ratio.toFixed(2)}:1 (fill, needs 1.8:1; the hatching and outlines carry the rest)`);
+    }
+  }
+  console.log(" Propagation bands: on the map (3:1 against the ring) and beside their neighbours");
+  // Twelve colours can't all be kept apart; neighbouring bands, which are watched together
+  // most, are. The band is always named in the chips, the key and the readout, so ΔE 6
+  // under colour blindness is enough.
+  const bands = ["160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "2m"];
+  for (const b of bands) {
+    const ratio = contrast(v[`band-${b}`], v["map-halo"]);
+    report(ratio >= 3, `--band-${b} on --map-halo: ${ratio.toFixed(2)}:1`);
+  }
+  for (const b of bands) textOn(v, `band-ink-${b}`, [`band-${b}`]); // numbers in the band strip
+  for (let i = 1; i < bands.length; i++) {
+    apart("band", { [bands[i - 1]]: v[`band-${bands[i - 1]}`], [bands[i]]: v[`band-${bands[i]}`] }, 6);
   }
   console.log(" Status colours (always shown with a word or symbol)");
   apart("status", { ok: v.ok, warn: v.warn, bad: v.bad }, 6, 14);

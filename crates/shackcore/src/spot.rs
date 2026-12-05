@@ -138,6 +138,60 @@ const BANDS: &[(&str, f64, f64)] = &[
 ];
 
 /// The band a frequency falls in, as an ADIF band name.
+/// Whether a spotted callsign could be a real one. Skimmers sometimes run two signals
+/// together or mishear a character (`K9MAN8II`); a call like that can't be issued. The station's
+/// own callsign is the longest part with a digit (`KH0/KC0W`, `W1AW/7`): a prefix of one or two
+/// characters (`K`, `VK`, `3D`, `A6`, `9M`), one to four digits, then one to five letters, and
+/// nothing after them.
+pub fn plausible_callsign(call: &str) -> bool {
+    let call = call.trim().to_ascii_uppercase();
+    if call.is_empty()
+        || call.len() > 20
+        || !call.chars().all(|c| c.is_ascii_alphanumeric() || c == '/')
+    {
+        return false;
+    }
+    let Some(base) = call
+        .split('/')
+        .filter(|p| {
+            p.chars().any(|c| c.is_ascii_digit()) && p.chars().any(|c| c.is_ascii_alphabetic())
+        })
+        .max_by_key(|p| p.len())
+    else {
+        return false;
+    };
+    let b = base.as_bytes();
+    // The prefix: a letter, two letters, a digit and a letter or two, or a letter and a digit
+    // (with an optional letter, as in `A61`, `E51`).
+    let prefixes: &[usize] = &[1, 2, 3];
+    prefixes.iter().any(|&n| {
+        if n >= b.len() {
+            return false;
+        }
+        let (prefix, rest) = b.split_at(n);
+        let prefix_ok = match prefix {
+            [a] => a.is_ascii_alphabetic(),
+            [a, c] => {
+                (a.is_ascii_alphanumeric() && c.is_ascii_alphabetic())
+                    || (a.is_ascii_alphabetic() && c.is_ascii_digit())
+            }
+            [a, c, d] => {
+                (a.is_ascii_digit() && c.is_ascii_alphabetic() && d.is_ascii_alphabetic())
+                    || (a.is_ascii_alphabetic() && c.is_ascii_digit() && d.is_ascii_alphabetic())
+            }
+            _ => false,
+        };
+        if !prefix_ok {
+            return false;
+        }
+        let digits = rest.iter().take_while(|c| c.is_ascii_digit()).count();
+        let letters = &rest[digits..];
+        (1..=4).contains(&digits)
+            && (1..=5).contains(&letters.len())
+            && letters.iter().all(u8::is_ascii_alphabetic)
+    })
+}
+
 pub fn band_for_khz(khz: f64) -> Option<&'static str> {
     BANDS
         .iter()
@@ -318,12 +372,21 @@ pub struct Spot {
     pub worked: Worked,
     /// Where the station stands against the log. Computed, not stored.
     pub status: SpotStatus,
+    /// Why the callsign may be a misread rather than a real station: `not_a_callsign` (it
+    /// can't be one), or `one_skimmer` (only one skimmer has heard it, and it would be a new
+    /// country). A suspect spot's tier is lowered to *new call*, so it neither sounds nor sorts
+    /// as needed; its needs are still listed. Computed, not stored.
+    #[serde(default)]
+    pub suspect: Option<String>,
     /// What the station would add for each award, most wanted first. Computed, not stored.
     #[serde(default)]
     pub needs: Vec<crate::awards::Need>,
     /// The station summed up for colouring and sorting. Computed, not stored.
     #[serde(default)]
     pub tier: crate::awards::Tier,
+    /// When the station is on the watch list: the entry's note, or its pattern.
+    #[serde(default)]
+    pub watch: Option<String>,
     /// The DXCC entity, once `cty.dat` is loaded. Computed, not stored.
     pub country: Option<String>,
     /// Where the spotted station is: the middle of its DXCC entity once `cty.dat` is loaded.
@@ -340,6 +403,50 @@ pub struct SpotList {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plausible_callsigns() {
+        for call in [
+            "K9MAN",
+            "W1AW",
+            "3D2AG",
+            "A61DD",
+            "E51DWC",
+            "9M2AX",
+            "VK6ABC",
+            "2E0XYZ",
+            "XQ3SK",
+            "4U1UN",
+            "R1FJ",
+            "BV9P",
+            "KH0/KC0W",
+            "W1AW/7",
+            "VP8/G4ABC",
+            "G4ABC/P",
+            "TM100FR",
+            "GB13COL",
+            "8J1RL",
+            "OH2BH",
+            "T88XX",
+            "HB0/DL1ABC/P",
+            "ZL1OSC",
+        ] {
+            assert!(plausible_callsign(call), "{call} should pass");
+        }
+        for call in [
+            "K9MAN8II",
+            "DL1ABCDEF",
+            "QRZ",
+            "CQ",
+            "12345",
+            "K9",
+            "AB1CD2",
+            "W1AW-#",
+            "",
+        ] {
+            assert!(!plausible_callsign(call), "{call} should fail");
+        }
+    }
 
     #[test]
     fn parses_a_typical_spot() {

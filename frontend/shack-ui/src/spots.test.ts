@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createApi,
   spotClock,
+  suspectText,
   spotMatches,
   spotToEntry,
   spotsQuery,
@@ -163,5 +164,13 @@ describe("subscribeEvents", () => {
     expect(seen).toEqual(["VP8LP", "connected", "hello"]);
     stop();
     expect(source.closed).toBe(true);
+  });
+});
+
+describe("suspectText", () => {
+  it("says why a callsign may be misread", () => {
+    expect(suspectText("not_a_callsign")).toBe("not a possible callsign");
+    expect(suspectText("one_skimmer")).toBe("only one skimmer has heard it");
+    expect(suspectText("other")).toBe("other");
   });
 });

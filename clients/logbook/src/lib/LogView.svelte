@@ -3,12 +3,17 @@
     ApiError,
     compareWithLookup,
     lookupChanges,
+    qsoFilterActive,
     type LookupComparison,
     type LookupField,
     type Qso,
     type QsoList,
   } from "@shacksuite/ui";
   import { app } from "./state.svelte";
+  import { logFilter } from "./logFilter.svelte";
+
+  const BANDS = ["160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "4m", "2m", "70cm", "23cm"];
+  const MODES = ["SSB", "CW", "FT8", "FT4", "RTTY", "PSK31", "JS8", "AM", "FM", "DIGITALVOICE"];
 
   const PAGE_SIZE = 50;
 
@@ -102,23 +107,43 @@
     }
   }
 
+  const filter = $derived(logFilter.value);
+  const filtering = $derived(qsoFilterActive(filter));
+  /** How many QSOs the log holds in all (an older server sends only the page's total). */
+  const logTotal = $derived(list?.log_total ?? list?.total ?? 0);
+  const filterKey = $derived(JSON.stringify(filter));
+
+  // A new filter starts again at the newest page.
+  let lastKey = "";
+  $effect(() => {
+    if (filterKey !== lastKey) {
+      lastKey = filterKey;
+      page = 0;
+    }
+  });
+
   $effect(() => {
     const api = app.api;
     const offset = page * PAGE_SIZE;
+    const wanted = filter;
     void app.logVersion; // reload when the log changes
     let cancelled = false;
-    api
-      .listQsos(PAGE_SIZE, offset)
-      .then((result) => {
-        if (cancelled) return;
-        list = result;
-        error = null;
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) error = e instanceof Error ? e.message : String(e);
-      });
+    // Typing in a filter box waits for a pause.
+    const wait = setTimeout(() => {
+      api
+        .listQsos(PAGE_SIZE, offset, wanted)
+        .then((result) => {
+          if (cancelled) return;
+          list = result;
+          error = null;
+        })
+        .catch((e: unknown) => {
+          if (!cancelled) error = e instanceof Error ? e.message : String(e);
+        });
+    }, list ? 200 : 0);
     return () => {
       cancelled = true;
+      clearTimeout(wait);
     };
   });
 
@@ -155,7 +180,13 @@
     <div class="pager">
       <span class="muted">
         {#if list}
-          {#if list.total === 0}No QSOs yet{:else}{first}–{last} of {list.total}{/if}
+          {#if logTotal === 0}
+            No QSOs yet
+          {:else if filtering}
+            {#if list.total === 0}None of {logTotal} match{:else}{first}–{last} of {list.total} matching ({logTotal} in the log){/if}
+          {:else}
+            {first}–{last} of {list.total}
+          {/if}
         {/if}
       </span>
       <button onclick={() => (page -= 1)} disabled={page === 0} aria-label="Newer QSOs">‹ Newer</button>
@@ -164,8 +195,61 @@
     </div>
   </div>
 
+  {#if list && logTotal > 0}
+    <form class="filters log-filters" onsubmit={(e) => e.preventDefault()} aria-label="Filter the log">
+      <label class="inline">
+        Callsign
+        <input class="mono narrow-ish" bind:value={logFilter.call} placeholder="VK*" autocomplete="off" spellcheck="false" />
+      </label>
+      <label class="inline">
+        Band
+        <select bind:value={logFilter.band}>
+          <option value="">Any</option>
+          {#each BANDS as b (b)}<option value={b}>{b}</option>{/each}
+        </select>
+      </label>
+      <label class="inline">
+        Mode
+        <select bind:value={logFilter.mode}>
+          <option value="">Any</option>
+          {#each MODES as m (m)}<option value={m}>{m}</option>{/each}
+        </select>
+      </label>
+      <label class="inline">
+        From
+        <input type="date" bind:value={logFilter.from} />
+      </label>
+      <label class="inline">
+        To
+        <input type="date" bind:value={logFilter.to} />
+      </label>
+      <label class="inline">
+        Country
+        <input class="narrow-ish" bind:value={logFilter.country} placeholder="Japan" autocomplete="off" />
+      </label>
+      <label class="inline">
+        Confirmed
+        <select bind:value={logFilter.confirmed}>
+          <option value="">Either</option>
+          <option value="yes">Confirmed</option>
+          <option value="no">Not confirmed</option>
+        </select>
+      </label>
+      <label class="inline">
+        Search
+        <input type="search" bind:value={logFilter.text} placeholder="name, QTH, comment, park…" autocomplete="off" />
+      </label>
+      {#if filtering}<button type="button" onclick={() => logFilter.clear()}>Clear filters</button>{/if}
+    </form>
+  {/if}
+
   {#if error && !list}
     <p class="muted">Couldn't load the log: {error}</p>
+  {:else if list && logTotal > 0 && list.total === 0}
+    <p class="empty">
+      No QSOs match these filters.
+      <button class="link" onclick={() => logFilter.clear()}>Clear filters</button>
+    </p>
   {:else if list && list.total === 0}
     <p class="empty">
       The log is empty. Add a contact under <strong>New QSO</strong>, or bring in an existing log

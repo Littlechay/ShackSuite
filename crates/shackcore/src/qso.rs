@@ -296,8 +296,11 @@ pub struct Qso {
 /// One page of QSOs, newest first.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct QsoList {
-    /// Total number of QSOs in the log.
+    /// How many QSOs match the filter (the whole log when there is no filter).
     pub total: i64,
+    /// How many QSOs the log holds in all.
+    #[serde(default)]
+    pub log_total: i64,
     /// Page size used.
     pub limit: i64,
     /// Number of QSOs skipped.

@@ -1,334 +1,64 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import {
-    ApiError,
-    COMMON_BANDS,
-    applyLookup,
-    lookupWorthy,
-    type CallsignInfo,
-    type ContactFields,
-    COMMON_MODES,
-    bandForFreq,
-    defaultRst,
-    normaliseDate,
-    normaliseTime,
-    utcDate,
-    utcTime,
-    type Qso,
-    type QsoData,
-    logModeFor,
-  } from "@shacksuite/ui";
+  import { COMMON_BANDS, COMMON_MODES, lookupWorthy } from "@shacksuite/ui";
   import { app } from "./state.svelte";
+  import { draft, QsoDraft } from "./qsoDraft.svelte";
+  import StationCheckCard from "./StationCheckCard.svelte";
+  import WorkedBefore from "./WorkedBefore.svelte";
 
-  // Contact details, cleared after each QSO.
-  let callsign = $state("");
-  let name = $state("");
-  let qth = $state("");
-  let grid = $state("");
-  let country = $state("");
-  let comment = $state("");
-
-  // Operating conditions, kept between QSOs.
-  let band = $state("20m");
-  let freq = $state("");
-  let mode = $state("SSB");
-  let submode = $state("");
-  let rstSent = $state("59");
-  let rstRcvd = $state("59");
-  let power = $state("");
-
-  // Time: follows the clock until the operator types a value.
-  let live = $state(true);
-  let date = $state(utcDate());
-  let time = $state(utcTime());
-
-  let problems = $state<string[]>([]);
-  let logged = $state<string | null>(null);
-  let busy = $state(false);
-  let callsignInput: HTMLInputElement | undefined = $state();
-
-  // Callsign lookup (QRZ.com, through the server).
-  /** What the latest lookup found, for the card beside the form. */
-  let info = $state<CallsignInfo | null>(null);
-  /** idle, looking, found, missing (not on QRZ), off (not set up) or failed. */
-  let lookup = $state<"idle" | "looking" | "found" | "missing" | "off" | "failed">("idle");
-  let lookupMessage = $state("");
-  /** What the last lookup put in the form, so a later one can replace it but not typing. */
-  let filled: Partial<ContactFields> = {};
-  /** The callsign the last lookup was for, so it isn't repeated. */
-  let lookedUp = $state("");
-  let lookupTimer: ReturnType<typeof setTimeout> | undefined;
-
-  async function runLookup(refresh = false) {
-    clearTimeout(lookupTimer);
-    const call = callsign.trim().toUpperCase();
-    if (editing || !lookupWorthy(call) || (call === lookedUp && !refresh)) return;
-    lookedUp = call;
-    lookup = "looking";
-    let found: CallsignInfo | null = null;
-    try {
-      found = await app.api.lookupCallsign(call, refresh);
-      lookup = "found";
-    } catch (e) {
-      const status = e instanceof ApiError ? e.status : 0;
-      lookup = status === 404 ? "missing" : status === 409 ? "off" : "failed";
-      lookupMessage = e instanceof Error ? e.message : String(e);
-    }
-    // Typing moved on while QRZ was answering: this answer is for an older callsign.
-    if (callsign.trim().toUpperCase() !== call) return;
-    info = found;
-    const result = applyLookup({ name, qth, grid, country }, filled, found);
-    ({ name, qth, grid, country } = result.fields);
-    filled = result.filled;
-  }
-
-  /** Looks the callsign up once typing pauses. */
-  function callsignTyped() {
-    callsign = callsign.toUpperCase();
-    clearTimeout(lookupTimer);
-    if (lookupWorthy(callsign)) lookupTimer = setTimeout(() => void runLookup(), 700);
-  }
-
-  function clearLookup() {
-    clearTimeout(lookupTimer);
-    info = null;
-    lookup = "idle";
-    filled = {};
-    lookedUp = "";
-  }
-  /** The QSO being changed, when editing rather than logging a new one. */
-  let editing = $state<Qso | null>(null);
-
-  // Arriving from the log: show the QSO to change.
+  // A new QSO is the shared draft (the operating panel shows the same one); a logged QSO
+  // being changed gets a draft of its own.
+  let editDraft = $state<QsoDraft | null>(null);
   $effect(() => {
     const qso = app.editing;
-    if (!qso) return;
     untrack(() => {
-      editing = qso;
-      callsign = qso.callsign ?? "";
-      name = qso.name ?? "";
-      qth = qso.qth ?? "";
-      grid = qso.grid ?? "";
-      country = qso.country ?? "";
-      comment = qso.comment ?? "";
-      band = qso.band ?? "";
-      freq = qso.freq?.toString() ?? "";
-      mode = qso.mode ?? "SSB";
-      submode = qso.submode ?? "";
-      rstSent = qso.rst_sent ?? "";
-      rstRcvd = qso.rst_rcvd ?? "";
-      power = qso.tx_power?.toString() ?? "";
-      date = qso.qso_date ?? "";
-      time = (qso.time_on ?? "").slice(0, 5);
-      live = false;
-      logged = null;
-      problems = [];
+      if (!qso) {
+        editDraft = null;
+        return;
+      }
+      const d = new QsoDraft(false);
+      d.startEdit(qso);
+      editDraft = d;
     });
+  });
+  const d = $derived(editDraft ?? draft);
+  const editing = $derived(d.editing);
+
+  let callsignInput: HTMLInputElement | undefined = $state();
+  $effect(() => {
+    void d.focusTick;
+    callsignInput?.focus();
   });
 
   // Leaving the screen without saving abandons the edit.
   onDestroy(() => {
     if (app.editing) app.editing = null;
-    clearTimeout(lookupTimer);
   });
-
-  $effect(() => {
-    if (!live) return;
-    const tick = () => {
-      const now = new Date();
-      date = utcDate(now);
-      time = utcTime(now);
-    };
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  });
-
-  // Following the radio: while it is connected, band, frequency and mode come from it, until
-  // one of them is changed by hand. Clear, or logging a QSO, starts following again. A data
-  // mode on the radio (PKTUSB) can't say which mode (FT8, RTTY…), so the log mode is kept.
-  let followRadio = $state(true);
-  const radioLive = $derived(
-    !editing && followRadio && app.rig?.link === "connected" && !!app.rig.freq_hz,
-  );
-  $effect(() => {
-    if (!radioLive) return;
-    const hz = app.rig?.freq_hz;
-    const rigMode = app.rig?.rig_mode;
-    const rigBand = app.rig?.band;
-    untrack(() => {
-      if (!hz) return;
-      freq = (hz / 1e6).toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
-      const b = rigBand ?? bandForFreq(hz / 1e6);
-      if (b) band = b;
-      const fromRadio = logModeFor(rigMode);
-      if (fromRadio) {
-        if (mode !== fromRadio.mode) changeMode(fromRadio.mode);
-        submode = fromRadio.submode ?? "";
-      }
-    });
-  });
-
-  /** Something in the radio fields was changed by hand: stop following the radio. */
-  function byHand() {
-    followRadio = false;
-  }
-
-  // Arriving from the DX cluster: start a QSO with the spotted station.
-  $effect(() => {
-    const spotted = app.prefill;
-    if (!spotted) return;
-    untrack(() => {
-      callsign = spotted.callsign;
-      name = qth = country = comment = "";
-      grid = spotted.grid ?? "";
-      freq = spotted.freq;
-      if (spotted.band) band = spotted.band;
-      if (spotted.mode && COMMON_MODES.includes(spotted.mode)) changeMode(spotted.mode);
-      submode = spotted.submode ?? "";
-      live = true;
-      logged = null;
-      problems = [];
-      clearLookup();
-      filled = spotted.grid ? { grid: spotted.grid } : {};
-      void runLookup();
-      // The spot's frequency and mode stand, whatever the radio says.
-      followRadio = false;
-    });
-    app.prefill = null;
-    callsignInput?.focus();
-  });
-
-  /** Abandons the contact in progress: the callsign and its details, any reports typed for
-   *  it, and a typed time. Band, frequency, mode and power stay, as they do after logging. */
-  function clearForm() {
-    callsign = name = qth = grid = country = comment = "";
-    rstSent = rstRcvd = defaultRst(mode);
-    live = true;
-    logged = null;
-    problems = [];
-    clearLookup();
-    followRadio = true;
-    callsignInput?.focus();
-  }
 
   function formKey(event: KeyboardEvent) {
     if (event.key === "Escape" && !editing && !(event.target instanceof HTMLSelectElement)) {
       event.preventDefault();
-      clearForm();
+      d.clear();
     }
   }
 
-  function freqChanged() {
-    const mhz = Number(freq);
-    if (freq.trim() !== "" && Number.isFinite(mhz)) {
-      const b = bandForFreq(mhz);
-      if (b) band = b;
-    }
-  }
+  /** The bands in the station's slots grid, as the server gives them. */
+  const SLOT_BANDS = ["160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m"];
+  const FIELD_NAME = { name: "Name", qth: "QTH", grid: "Grid", country: "Country" } as const;
 
-  function changeMode(next: string) {
-    if (!editing && rstSent === defaultRst(mode)) rstSent = defaultRst(next);
-    if (!editing && rstRcvd === defaultRst(mode)) rstRcvd = defaultRst(next);
-    mode = next;
-  }
-
-  function number(text: string, label: string, errors: string[]): number | undefined {
-    if (text.trim() === "") return undefined;
-    const n = Number(text);
-    if (!Number.isFinite(n)) {
-      errors.push(`${label} must be a number`);
-      return undefined;
-    }
-    return n;
-  }
-
-  function nonEmpty(text: string): string | undefined {
-    const t = text.trim();
-    return t === "" ? undefined : t;
-  }
-
-  /** Sends only what the operator changed, so fields the form doesn't show are left alone. */
-  async function saveChanges(original: Qso, qso: QsoData) {
-    const same = (a: unknown, b: unknown) => (a ?? null) === (b ?? null);
-    const changes: Record<string, unknown> = {};
-    for (const key of [
-      "callsign", "qso_date", "band", "freq", "mode", "submode", "rst_sent", "rst_rcvd",
-      "tx_power", "name", "qth", "grid", "country", "comment",
-    ] as const) {
-      if (!same(qso[key], original[key])) changes[key] = qso[key] ?? null;
-    }
-    // The form shows HH:MM; don't drop the seconds unless the time was changed.
-    if (!same(qso.time_on, (original.time_on ?? "").slice(0, 5))) changes.time_on = qso.time_on;
-    if (Object.keys(changes).length === 0) {
-      problems = [];
-      app.finishEdit();
-      return;
-    }
-    busy = true;
-    try {
-      await app.api.updateQso(original.id, changes);
-      problems = [];
-      app.bumpLog();
-      app.finishEdit();
-    } catch (e) {
-      problems = e instanceof ApiError ? e.message.split("; ") : [String(e)];
-    } finally {
-      busy = false;
+  let logButton: HTMLButtonElement | undefined = $state();
+  /** Tab from the report received goes straight to Log: callsign, reports, log, and (once
+   *  logged) back to the callsign, for running a pile-up from the keyboard. */
+  function toLog(event: KeyboardEvent) {
+    if (event.key === "Tab" && !event.shiftKey && logButton) {
+      event.preventDefault();
+      logButton.focus();
     }
   }
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    logged = null;
-    const errors: string[] = [];
-
-    const qso: QsoData = {
-      callsign: nonEmpty(callsign),
-      qso_date: normaliseDate(date) ?? date,
-      time_on: normaliseTime(time) ?? time,
-      band: nonEmpty(band),
-      freq: number(freq, "Frequency", errors),
-      mode,
-      submode: nonEmpty(submode),
-      rst_sent: nonEmpty(rstSent),
-      rst_rcvd: nonEmpty(rstRcvd),
-      tx_power: number(power, "Power", errors),
-      name: nonEmpty(name),
-      qth: nonEmpty(qth),
-      grid: nonEmpty(grid),
-      country: nonEmpty(country),
-      comment: nonEmpty(comment),
-      station_callsign: app.station?.callsign,
-      my_gridsquare: app.station?.grid_square ?? undefined,
-      created_by_client: "logbook",
-    };
-    if (errors.length > 0) {
-      problems = errors;
-      return;
-    }
-
-    if (editing) {
-      await saveChanges(editing, qso);
-      return;
-    }
-
-    busy = true;
-    try {
-      const saved = await app.api.createQso(qso);
-      problems = [];
-      logged = `Logged ${saved.callsign} on ${saved.band ?? saved.freq} ${saved.mode} at ${(saved.time_on ?? "").slice(0, 5)} UTC`;
-      callsign = name = qth = grid = country = comment = "";
-      clearLookup();
-      followRadio = true;
-      app.bumpLog();
-      callsignInput?.focus();
-    } catch (e) {
-      // The server reports every problem in one message, separated by "; ".
-      problems = e instanceof ApiError ? e.message.split("; ") : [String(e)];
-    } finally {
-      busy = false;
-    }
+    await d.submit();
   }
 </script>
 
@@ -339,99 +69,141 @@
        elements; the form only hears their key presses. -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <form class="entry" onsubmit={submit} onkeydown={formKey}>
-    <fieldset>
-      <legend>Contact</legend>
-      <label class="wide">
-        Callsign
-        <input
-          class="mono callsign-input"
-          bind:this={callsignInput}
-          bind:value={callsign}
-          oninput={callsignTyped}
-          onblur={() => void runLookup()}
-          autocomplete="off"
-          autocapitalize="characters"
-          spellcheck="false"
-          required
-        />
-      </label>
-      <label>
-        Name
-        <input bind:value={name} autocomplete="off" />
-      </label>
-      <label>
-        QTH
-        <input bind:value={qth} autocomplete="off" />
-      </label>
-      <label>
-        Grid
-        <input class="mono" bind:value={grid} autocomplete="off" spellcheck="false" placeholder="IO91wm" />
-      </label>
-      <label>
-        Country
-        <input bind:value={country} autocomplete="off" />
-      </label>
-      <label class="wide">
-        Comment
-        <input bind:value={comment} autocomplete="off" />
-      </label>
-      {#if !editing && lookup !== "idle"}
-        <div class="lookup-card" aria-live="polite">
-          {#if lookup === "looking"}
-            <span class="muted">Looking {callsign} up on QRZ…</span>
-          {:else if lookup === "found" && info}
-            <div class="lookup-head">
-              <strong class="mono">{info.callsign}</strong>
-              {#if info.name}<span>{info.name}</span>{/if}
-              <span class="muted">
-                {[info.qth, info.state, info.country].filter(Boolean).join(", ")}
-              </span>
+    <div class="entry-top" class:editing>
+      {#if !editing}
+        <!-- What the station would add: always here, so the form doesn't move as it fills. -->
+        <div class="entry-station" aria-live="polite">
+          {#if d.check}
+            <StationCheckCard check={d.check} band={d.band} grid={d.grid} />
+          {:else}
+            <div class="station-check placeholder">
+              <div class="check-head"><span class="check-country muted">Country, zones and distance</span></div>
+              <table class="slots" aria-hidden="true">
+                <thead><tr><th></th>{#each SLOT_BANDS as b (b)}<th class:here={b === d.band}>{b.replace("m", "")}</th>{/each}</tr></thead>
+                <tbody>
+                  {#each ["CW", "Ph", "Dig"] as row (row)}
+                    <tr><th scope="row">{row}</th>{#each SLOT_BANDS as b (b)}<td class="slot" class:here={b === d.band}></td>{/each}</tr>
+                  {/each}
+                </tbody>
+              </table>
+              <p class="muted small">Type a callsign to see what it would add on each band and mode.</p>
             </div>
-            <div class="lookup-details">
-              {#if info.grid}<span>Grid <span class="mono">{info.grid}</span></span>{/if}
-              {#if info.cq_zone}<span>CQ {info.cq_zone}</span>{/if}
-              {#if info.itu_zone}<span>ITU {info.itu_zone}</span>{/if}
-              {#if info.iota}<span>IOTA {info.iota}</span>{/if}
-              <span>
-                QSL:
-                {[info.lotw && "LoTW", info.eqsl && "eQSL", info.paper_qsl && "direct"].filter(Boolean).join(", ") || "not stated"}{#if info.qsl_via}; via {info.qsl_via}{/if}
-              </span>
-              <span class="muted">
-                From QRZ.com{#if info.stale}, an older saved answer: QRZ couldn't be reached{/if}
-              </span>
-              <button type="button" class="link" onclick={() => void runLookup(true)}>Refresh</button>
-            </div>
-          {:else if lookup === "missing"}
-            <span class="muted">QRZ has no record of {lookedUp}.</span>
-          {:else if lookup === "off"}
-            <span class="muted">
-              Set up QRZ in <button type="button" class="link" onclick={() => (app.tab = "settings")}>Settings</button>
-              to fill in name, QTH and grid as you type a callsign.
-            </span>
-          {:else if lookup === "failed"}
-            <span class="error-text">{lookupMessage}</span>
           {/if}
         </div>
       {/if}
-    </fieldset>
 
-    <fieldset>
+      <fieldset class="entry-contact">
+        <legend>Contact</legend>
+        <!-- In the order Tab takes: callsign, the two reports, then Log (see contactKey). The
+             other fields are placed around them by the grid. -->
+        <label class="f-call">
+          Callsign
+          <input
+            class="mono callsign-input"
+            bind:this={callsignInput}
+            bind:value={d.callsign}
+            oninput={() => d.callsignTyped()}
+            onblur={() => void d.runLookup()}
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            required
+          />
+        </label>
+        <label class="f-sent">
+          RST sent
+          <input class="mono rst" bind:value={d.rstSent} autocomplete="off" />
+        </label>
+        <label class="f-rcvd">
+          RST received
+          <input class="mono rst" bind:value={d.rstRcvd} autocomplete="off" onkeydown={toLog} />
+        </label>
+        <label class="f-comment">
+          Comment
+          <input bind:value={d.comment} autocomplete="off" />
+        </label>
+        <label class="f-name">
+          Name
+          <input bind:value={d.name} autocomplete="off" class:from-log={d.fromLog.includes("name")} />
+        </label>
+        <label class="f-qth">
+          QTH
+          <input bind:value={d.qth} autocomplete="off" class:from-log={d.fromLog.includes("qth")} />
+        </label>
+        <label class="f-grid">
+          Grid
+          <input class="mono" bind:value={d.grid} autocomplete="off" spellcheck="false" placeholder="IO91wm" class:from-log={d.fromLog.includes("grid")} />
+        </label>
+        <label class="f-country">
+          Country
+          <input bind:value={d.country} autocomplete="off" class:from-log={d.fromLog.includes("country") || d.countryFromCty} />
+        </label>
+        {#if !editing}
+          <div class="f-source small" aria-live="polite">
+            {#if d.lookup === "looking"}
+              <span class="muted">Looking {d.callsign} up on QRZ…</span>
+            {:else if d.lookup === "found" && d.info}
+              <span class="muted">From QRZ.com{#if d.info.stale} (an older saved answer){/if}</span>
+              <span>
+                QSL:
+                {[d.info.lotw && "LoTW", d.info.eqsl && "eQSL", d.info.paper_qsl && "direct"].filter(Boolean).join(", ") || "not stated"}{#if d.info.qsl_via}; via {d.info.qsl_via}{/if}
+              </span>
+              {#if d.info.iota}<span>IOTA {d.info.iota}</span>{/if}
+              <button type="button" class="link" onclick={() => void d.runLookup(true)}>Refresh</button>
+            {:else if d.lookup === "missing"}
+              <span class="muted">QRZ has no record of {d.lookedUp}.</span>
+            {:else if d.lookup === "off"}
+              <span class="muted">
+                QRZ isn't set up (<button type="button" class="link" onclick={() => (app.tab = "settings")}>Settings</button>).
+              </span>
+            {:else if d.lookup === "failed"}
+              <span class="error-text">{d.lookupMessage}</span>
+            {/if}
+            {#if d.countryFromCty && !d.fromLog.includes("country")}
+              <span class="from-log-note">Country from the country files</span>
+            {/if}
+            {#if d.fromLog.length}
+              <span class="from-log-note">{d.fromLog.length === 4 ? "Details" : d.fromLog.map((f) => FIELD_NAME[f]).join(", ")} from your log</span>
+            {/if}
+          </div>
+        {/if}
+        {#if !editing && d.fromWorking && d.callsign.trim().toUpperCase() === d.fromWorking}
+          <p class="f-note muted small">
+            Working {d.fromWorking} in {app.wsjtx?.program ?? "WSJT-X"}, which logs this QSO itself: shown here for its
+            details. Logging it here too would add it twice.
+          </p>
+        {/if}
+      </fieldset>
+    </div>
+
+    {#if !editing}
+      <WorkedBefore
+        call={lookupWorthy(d.callsign) ? d.callsign.trim().toUpperCase() : ""}
+        contacts={d.previousFor === d.callsign.trim().toUpperCase() ? d.previous : []}
+        loading={lookupWorthy(d.callsign) && d.previousFor !== d.callsign.trim().toUpperCase()}
+        band={d.band}
+        mode={d.mode}
+      />
+    {/if}
+
+    <div class="entry-bottom">
+    <fieldset class="entry-radio">
       <legend>
         Radio
         {#if !editing && app.rig?.link === "connected"}
-          {#if radioLive}
+          {#if d.radioLive}
             <span class="follow-note">following the radio</span>
           {:else}
-            <button type="button" class="link follow-note" onclick={() => (followRadio = true)}>Follow the radio</button>
+            <button type="button" class="link follow-note" onclick={() => (d.followRadio = true)}>Follow the radio</button>
           {/if}
         {/if}
       </legend>
       <label>
         Band
-        <select bind:value={band} onchange={byHand}>
+        <select bind:value={d.band} onchange={() => d.byHand()}>
           <option value="">(none)</option>
-          {#if band && !COMMON_BANDS.includes(band)}
-            <option value={band}>{band}</option>
+          {#if d.band && !COMMON_BANDS.includes(d.band)}
+            <option value={d.band}>{d.band}</option>
           {/if}
           {#each COMMON_BANDS as b (b)}
             <option value={b}>{b}</option>
@@ -442,10 +214,10 @@
         Frequency (MHz)
         <input
           class="mono"
-          bind:value={freq}
+          bind:value={d.freq}
           oninput={() => {
-            byHand();
-            freqChanged();
+            d.byHand();
+            d.freqChanged();
           }}
           inputmode="decimal"
           autocomplete="off"
@@ -455,10 +227,10 @@
       <label>
         Mode
         <select
-          value={mode}
+          value={d.mode}
           onchange={(e) => {
-            byHand();
-            changeMode(e.currentTarget.value);
+            d.byHand();
+            d.changeMode(e.currentTarget.value);
           }}
         >
           {#each COMMON_MODES as m (m)}
@@ -468,53 +240,46 @@
       </label>
       <label>
         Submode
-        <input bind:value={submode} oninput={byHand} list="submodes" autocomplete="off" placeholder="USB" />
+        <input bind:value={d.submode} oninput={() => d.byHand()} list="submodes" autocomplete="off" placeholder="USB" />
         <datalist id="submodes">
           <option value="USB"></option>
           <option value="LSB"></option>
         </datalist>
       </label>
       <label>
-        RST sent
-        <input class="mono" bind:value={rstSent} autocomplete="off" />
-      </label>
-      <label>
-        RST received
-        <input class="mono" bind:value={rstRcvd} autocomplete="off" />
-      </label>
-      <label>
         Power (W)
-        <input class="mono" bind:value={power} inputmode="decimal" autocomplete="off" />
+        <input class="mono" bind:value={d.power} inputmode="decimal" autocomplete="off" />
       </label>
     </fieldset>
 
-    <fieldset>
+    <fieldset class="entry-time">
       <legend>Time (UTC)</legend>
       <label>
         Date
-        <input class="mono" bind:value={date} oninput={() => (live = false)} placeholder="YYYY-MM-DD" />
+        <input class="mono" bind:value={d.date} oninput={() => (d.live = false)} placeholder="YYYY-MM-DD" />
       </label>
       <label>
         Time
-        <input class="mono" bind:value={time} oninput={() => (live = false)} placeholder="HH:MM" />
+        <input class="mono" bind:value={d.time} oninput={() => (d.live = false)} placeholder="HH:MM" />
       </label>
       {#if !editing}
         <div class="live">
-          <button type="button" onclick={() => (live = true)} disabled={live}>
-            {live ? "Following the clock" : "Use current time"}
+          <button type="button" onclick={() => (d.live = true)} disabled={d.live}>
+            {d.live ? "Following the clock" : "Use current time"}
           </button>
         </div>
       {/if}
     </fieldset>
+    </div>
 
     <div class="actions">
-      <button class="primary" type="submit" disabled={busy || !app.connected}>
-        {#if editing}{busy ? "Saving…" : "Save changes"}{:else}{busy ? "Logging…" : "Log QSO"}{/if}
+      <button class="primary" type="submit" bind:this={logButton} disabled={d.busy || !app.connected}>
+        {#if editing}{d.busy ? "Saving…" : "Save changes"}{:else}{d.busy ? "Logging…" : "Log QSO"}{/if}
       </button>
       {#if editing}
         <button type="button" onclick={() => app.finishEdit()}>Cancel</button>
       {:else}
-        <button type="button" onclick={clearForm} title="Start afresh for the next QSO (Esc)">Clear</button>
+        <button type="button" onclick={() => d.clear()} title="Start afresh for the next QSO (Esc)">Clear</button>
       {/if}
       {#if !app.connected}
         <span class="muted">The server isn't reachable.</span>
@@ -522,14 +287,14 @@
     </div>
 
     <div class="messages" aria-live="polite">
-      {#if logged}
-        <p class="banner ok">{logged}</p>
+      {#if d.logged}
+        <p class="banner ok">{d.logged}</p>
       {/if}
-      {#if problems.length > 0}
+      {#if d.problems.length > 0}
         <div class="banner error" role="alert">
           <strong>{editing ? "Couldn't save the changes:" : "Couldn't log this QSO:"}</strong>
           <ul>
-            {#each problems as problem (problem)}
+            {#each d.problems as problem (problem)}
               <li>{problem}</li>
             {/each}
           </ul>

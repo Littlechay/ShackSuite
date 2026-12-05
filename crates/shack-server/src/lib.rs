@@ -8,10 +8,13 @@ pub mod cluster;
 pub mod db;
 pub mod dxcc;
 pub mod events;
+pub mod prop;
 pub mod pskreporter;
 pub mod qrz;
+pub mod qrz_jobs;
 pub mod rig;
 pub mod secrets;
+pub mod solar;
 pub mod spots;
 pub mod store;
 pub mod wsjtx;
@@ -23,6 +26,7 @@ use dxcc::Dxcc;
 use events::EventBus;
 use pskreporter::PskReporter;
 use qrz::{Qrz, QrzUrls};
+use qrz_jobs::QrzJobs;
 use rig::Rig;
 use secrets::MachineKey;
 use sqlx::SqlitePool;
@@ -43,10 +47,16 @@ pub struct AppState {
     pub wsjtx: WsjtxHandle,
     /// QRZ.com lookups and logbook upload.
     pub qrz: Qrz,
+    /// Background QRZ.com work: automatic lookups, the country fix, confirmations.
+    pub qrz_jobs: QrzJobs,
     /// The live feed of PSK Reporter reports of this station.
     pub pskreporter: PskReporter,
     /// The radio, through Hamlib's rigctld.
     pub rig: Rig,
+    /// Live propagation paths, from spots, decodes and PSK Reporter.
+    pub prop: prop::Propagation,
+    /// Sun and geomagnetic indices from NOAA.
+    pub solar: solar::Solar,
 }
 
 impl AppState {
@@ -61,9 +71,15 @@ impl AppState {
     pub fn with(db: SqlitePool, key: MachineKey, qrz_urls: QrzUrls) -> Self {
         let events = EventBus::new();
         let dxcc = Dxcc::new(db.clone());
+        // Listening before anything else starts, so no early event is missed.
+        let prop = prop::Propagation::start(db.clone(), events.clone(), dxcc.clone());
+        let solar = solar::Solar::new(events.clone());
         let wsjtx = WsjtxHandle::start(db.clone(), events.clone(), dxcc.clone());
         let cluster = ClusterHandle::start(db.clone(), events.clone(), dxcc.clone());
         let qrz = Qrz::start(db.clone(), key, qrz_urls, events.clone());
+        let (wanted, wanted_rx) = tokio::sync::mpsc::unbounded_channel();
+        dxcc.want_lookups(wanted);
+        let qrz_jobs = QrzJobs::start(qrz.clone(), db.clone(), events.clone(), wanted_rx);
         let pskreporter = PskReporter::start(db.clone(), events.clone(), dxcc.clone());
         let rig = Rig::start(db.clone(), events.clone());
         Self {
@@ -73,8 +89,11 @@ impl AppState {
             dxcc,
             wsjtx,
             qrz,
+            qrz_jobs,
             pskreporter,
             rig,
+            prop,
+            solar,
         }
     }
 }

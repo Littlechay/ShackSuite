@@ -18,6 +18,9 @@ pub enum PositionSource {
     /// The middle of the station's DXCC entity, from the Country Files data. Only a rough
     /// guide, for large countries thousands of kilometres from the station.
     Dxcc,
+    /// The locator in the station's callbook entry (QRZ.com): where it lives, which is where
+    /// it usually operates from, as precise as any locator.
+    Callbook,
 }
 
 /// Where a station is.
@@ -50,6 +53,14 @@ impl Position {
     }
 
     /// The best position available: the locator if it is valid, otherwise the entity.
+    /// A callbook entry's locator, if it is one.
+    pub fn from_callbook(locator: &str) -> Option<Self> {
+        Self::from_grid(locator).map(|p| Self {
+            source: PositionSource::Callbook,
+            ..p
+        })
+    }
+
     pub fn best(grid: Option<&str>, entity: Option<&Entity>) -> Option<Self> {
         grid.and_then(Self::from_grid)
             .or_else(|| entity.map(Self::from_entity))

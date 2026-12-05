@@ -103,6 +103,9 @@ pub struct Heard {
     pub needs: Vec<crate::awards::Need>,
     /// The station summed up for colouring and sorting. Filled in by the server.
     pub tier: Option<crate::awards::Tier>,
+    /// When the station is on the watch list: the entry's note, or its pattern.
+    #[serde(default)]
+    pub watch: Option<String>,
     /// The station's DXCC entity, when DXCC data is loaded. Filled in by the server.
     pub country: Option<String>,
 }
@@ -394,6 +397,163 @@ pub fn reply(decode: &Decode) -> Vec<u8> {
     out
 }
 
+/// Builds a Halt Tx datagram. With `auto_only` false it is WSJT-X's *Halt Tx* button: the
+/// transmission stops at once and *Enable Tx* is turned off. With `auto_only` true only
+/// *Enable Tx* is turned off, so the current transmission finishes and no more follow.
+pub fn halt_tx(id: &str, auto_only: bool) -> Vec<u8> {
+    let mut out = Vec::with_capacity(32 + id.len());
+    out.extend(MAGIC.to_be_bytes());
+    out.extend(2u32.to_be_bytes());
+    out.extend(8u32.to_be_bytes()); // Halt Tx
+    out.extend((id.len() as u32).to_be_bytes());
+    out.extend(id.as_bytes());
+    out.push(u8::from(auto_only));
+    out
+}
+
+/// A datagram to WSJT-X being built, field by field, as Qt's `QDataStream` lays them out.
+struct Out(Vec<u8>);
+
+impl Out {
+    fn new(kind: u32, id: &str) -> Self {
+        let mut out = Self(Vec::with_capacity(64));
+        out.u32(MAGIC).u32(2).u32(kind).s(id);
+        out
+    }
+    fn u32(&mut self, v: u32) -> &mut Self {
+        self.0.extend(v.to_be_bytes());
+        self
+    }
+    fn u16(&mut self, v: u16) -> &mut Self {
+        self.0.extend(v.to_be_bytes());
+        self
+    }
+    fn u8(&mut self, v: u8) -> &mut Self {
+        self.0.push(v);
+        self
+    }
+    fn bool(&mut self, v: bool) -> &mut Self {
+        self.u8(u8::from(v))
+    }
+    fn s(&mut self, v: &str) -> &mut Self {
+        self.u32(v.len() as u32);
+        self.0.extend(v.as_bytes());
+        self
+    }
+    /// A `QColor`: its kind (1 for RGB, 0 for none), then alpha, red, green and blue as 16-bit
+    /// values, and padding. An invalid colour cancels a highlight.
+    fn colour(&mut self, rgb: Option<Rgb>) -> &mut Self {
+        match rgb {
+            Some(Rgb(r, g, b)) => self
+                .u8(1)
+                .u16(0xffff)
+                .u16(u16::from(r) * 257)
+                .u16(u16::from(g) * 257)
+                .u16(u16::from(b) * 257)
+                .u16(0),
+            None => self.u8(0).u16(0xffff).u16(0).u16(0).u16(0).u16(0),
+        }
+    }
+    fn done(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.0)
+    }
+}
+
+/// A colour for WSJT-X's Band Activity window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rgb(pub u8, pub u8, pub u8);
+
+/// Builds a Location datagram: the locator WSJT-X uses until it is restarted, instead of the
+/// one in its settings, for operating portable or mobile. Four or six characters.
+pub fn location(id: &str, grid: &str) -> Vec<u8> {
+    Out::new(11, id).s(grid).done()
+}
+
+/// Builds a Highlight Callsign datagram: colours the callsign in WSJT-X's Band Activity
+/// window (background, then text), or with `None` takes the colours off again.
+pub fn highlight(id: &str, call: &str, colours: Option<(Rgb, Rgb)>) -> Vec<u8> {
+    let mut out = Out::new(13, id);
+    out.s(call);
+    match colours {
+        Some((bg, fg)) => out.colour(Some(bg)).colour(Some(fg)),
+        None => out.colour(None).colour(None),
+    };
+    out.bool(false).done() // every period, not only the last
+}
+
+/// What a Configure datagram changes; empty text leaves that setting as it is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WsjtxConfigureRequest {
+    /// The mode, as WSJT-X names it: `FT8`, `FT4`, `JT65`…
+    #[serde(default)]
+    pub mode: String,
+    /// The station to work: WSJT-X's *DX Call*.
+    #[serde(default)]
+    pub dx_call: String,
+    /// Its locator: WSJT-X's *DX Grid*.
+    #[serde(default)]
+    pub dx_grid: String,
+    /// Where to listen in the passband, in hertz (WSJT-X's *Rx* frequency): the audio
+    /// offset of the station's signal. None leaves it as it is.
+    #[serde(default)]
+    pub rx_df: Option<u32>,
+    /// Make up the messages for the DX call, as WSJT-X's *Generate Std Msgs* does.
+    #[serde(default = "yes")]
+    pub generate_messages: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// Builds a Configure datagram (WSJT-X 2.x): sets the mode, DX call and grid, and makes up the
+/// messages. Frequency tolerance, T/R period and Rx DF are left as they are; fast mode is off
+/// (it only applies to the JT9 and MSK144 fast modes).
+pub fn configure(id: &str, c: &WsjtxConfigureRequest) -> Vec<u8> {
+    Out::new(15, id)
+        .s(&c.mode)
+        .u32(u32::MAX) // frequency tolerance: no change
+        .s("") // submode: no change
+        .bool(false) // fast mode
+        .u32(u32::MAX) // T/R period: no change
+        .u32(c.rx_df.filter(|&f| f <= 5000).unwrap_or(u32::MAX)) // Rx DF, or no change
+        .s(&c.dx_call)
+        .s(&c.dx_grid)
+        .bool(c.generate_messages)
+        .done()
+}
+
+/// The kinds of station that can be highlighted in WSJT-X's Band Activity window.
+pub const HIGHLIGHT_KINDS: &[&str] = &["dxcc", "dxcc_unconfirmed", "slot", "award", "watch"];
+
+/// The highlight for a heard station, if it is one of the kinds chosen: a key for what it is,
+/// and the background and text colours. A new country outranks the watch list; the watch list
+/// outranks the other needs.
+pub fn highlight_for(
+    tier: Option<crate::awards::Tier>,
+    watched: bool,
+    chosen: &[String],
+) -> Option<(&'static str, Rgb, Rgb)> {
+    use crate::awards::Tier;
+    let on = |k: &str| chosen.iter().any(|c| c == k);
+    let white = Rgb(255, 255, 255);
+    let black = Rgb(0, 0, 0);
+    let tier_colour = match tier? {
+        Tier::Dxcc => Some(("dxcc", Rgb(200, 30, 45), white)),
+        Tier::DxccUnconfirmed => Some(("dxcc_unconfirmed", Rgb(230, 110, 0), white)),
+        Tier::Slot => Some(("slot", Rgb(255, 214, 0), black)),
+        Tier::Award => Some(("award", Rgb(110, 180, 255), black)),
+        _ => None,
+    }
+    .filter(|(k, ..)| on(k));
+    let watch = (watched && on("watch")).then_some(("watch", Rgb(150, 70, 220), white));
+    match tier_colour {
+        Some(t) if t.0 == "dxcc" => Some(t),
+        t => watch.or(t),
+    }
+}
+
 /// Whether WSJT-X answers a message by itself when asked to reply to it: a CQ or QRZ.
 pub fn invites_reply(message: &str) -> bool {
     let m = message.trim_start().to_ascii_uppercase();
@@ -569,6 +729,20 @@ pub struct WsjtxSettings {
     pub bind_address: String,
     /// The UDP port, which must match WSJT-X's "UDP Server port number" (default 2237).
     pub port: u16,
+    /// Which stations to colour in WSJT-X's Band Activity window: any of
+    /// [`HIGHLIGHT_KINDS`]. Empty for none.
+    #[serde(default = "default_highlight")]
+    pub highlight: Vec<String>,
+    /// Keep WSJT-X's locator the station's: when they differ, send the station's (for
+    /// portable and mobile operating, where it changes).
+    #[serde(default = "yes")]
+    pub send_locator: bool,
+}
+
+fn default_highlight() -> Vec<String> {
+    ["dxcc", "dxcc_unconfirmed", "slot", "watch"]
+        .map(String::from)
+        .to_vec()
 }
 
 impl Default for WsjtxSettings {
@@ -577,6 +751,8 @@ impl Default for WsjtxSettings {
             enabled: true,
             bind_address: "127.0.0.1".into(),
             port: 2237,
+            highlight: default_highlight(),
+            send_locator: true,
         }
     }
 }
@@ -591,6 +767,20 @@ impl WsjtxSettings {
         if self.port == 0 {
             return Err("port: must be between 1 and 65535".into());
         }
+        let mut kinds: Vec<String> = Vec::new();
+        for k in self.highlight.drain(..) {
+            let k = k.trim().to_ascii_lowercase();
+            if !HIGHLIGHT_KINDS.contains(&k.as_str()) {
+                return Err(format!(
+                    "highlight: {k:?} isn't one of {}",
+                    HIGHLIGHT_KINDS.join(", ")
+                ));
+            }
+            if !kinds.contains(&k) {
+                kinds.push(k);
+            }
+        }
+        self.highlight = kinds;
         Ok(self)
     }
 }
@@ -629,6 +819,16 @@ pub struct WsjtxLink {
 pub struct WsjtxCallRequest {
     /// The station to call, as WSJT-X decoded it.
     pub call: String,
+}
+
+/// Asks WSJT-X to stop transmitting.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WsjtxHaltRequest {
+    /// Let the current transmission finish and send no more (turn off *Enable Tx*), rather
+    /// than stopping at once (*Halt Tx*, the default).
+    #[serde(default)]
+    pub after_this_one: bool,
 }
 
 /// What was asked of WSJT-X.
@@ -696,6 +896,18 @@ pub(crate) mod tests {
         pub fn dt(&mut self, ms: u32) -> &mut Self {
             self.u64(2_440_588 + 20_790).u32(ms).u8(1)
         }
+    }
+
+    #[test]
+    fn halt_tx_datagram() {
+        let d = halt_tx("WS", false);
+        assert_eq!(
+            d,
+            [
+                0xAD, 0xBC, 0xCB, 0xDA, 0, 0, 0, 2, 0, 0, 0, 8, 0, 0, 0, 2, b'W', b'S', 0
+            ]
+        );
+        assert_eq!(*halt_tx("WS", true).last().unwrap(), 1);
     }
 
     #[test]
@@ -882,6 +1094,68 @@ pub(crate) mod tests {
         assert_eq!(b, expected);
         // And it is still a well-formed datagram.
         assert!(matches!(parse(&b), Ok(Message::Other(4))));
+    }
+
+    #[test]
+    fn highlights_follow_the_chosen_kinds() {
+        use crate::awards::Tier;
+        let chosen = vec!["dxcc".to_owned(), "slot".to_owned(), "watch".to_owned()];
+        assert_eq!(
+            highlight_for(Some(Tier::Dxcc), true, &chosen).unwrap().0,
+            "dxcc"
+        );
+        assert_eq!(
+            highlight_for(Some(Tier::Slot), true, &chosen).unwrap().0,
+            "watch"
+        );
+        assert_eq!(
+            highlight_for(Some(Tier::Slot), false, &chosen).unwrap().0,
+            "slot"
+        );
+        assert!(highlight_for(Some(Tier::DxccUnconfirmed), false, &chosen).is_none());
+        assert!(highlight_for(Some(Tier::Worked), false, &chosen).is_none());
+        assert!(highlight_for(None, true, &chosen).is_none());
+    }
+
+    #[test]
+    fn control_datagrams_are_laid_out_as_qt_does() {
+        let d = location("WS", "RE78ir");
+        assert_eq!(&d[8..12], &11u32.to_be_bytes());
+        assert!(d.ends_with(b"\0\0\0\x06RE78ir"));
+        // Call, two colours of 11 bytes, then "last period only".
+        let on = highlight("WS", "K1ABC", Some((Rgb(255, 0, 0), Rgb(0, 0, 0))));
+        let off = highlight("WS", "K1ABC", None);
+        assert_eq!(on.len(), off.len());
+        let colours = on.len() - 23;
+        assert_eq!(on[colours], 1);
+        assert_eq!(
+            &on[colours + 3..colours + 5],
+            &0xffffu16.to_be_bytes(),
+            "red, 16 bits"
+        );
+        assert_eq!(off[colours], 0);
+        let d = configure(
+            "WS",
+            &WsjtxConfigureRequest {
+                mode: "FT8".into(),
+                dx_call: "K1ABC".into(),
+                ..Default::default()
+            },
+        );
+        assert_eq!(&d[8..12], &15u32.to_be_bytes());
+        assert_eq!(*d.last().unwrap(), 0, "generate_messages as asked");
+    }
+
+    #[test]
+    fn highlight_settings_are_checked() {
+        let mut s = WsjtxSettings {
+            highlight: vec!["DXCC".into(), "dxcc".into()],
+            ..Default::default()
+        };
+        s = s.validated().unwrap();
+        assert_eq!(s.highlight, vec!["dxcc"]);
+        s.highlight = vec!["everything".into()];
+        assert!(s.validated().is_err());
     }
 
     #[test]

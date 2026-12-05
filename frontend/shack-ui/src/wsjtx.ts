@@ -1,7 +1,7 @@
 import type { WsjtxDecode, WsjtxLink } from "./api";
 import { bandForFreq } from "./bands";
 import type { EntryPrefill } from "./spots";
-import { NEEDED_TIERS, tierFromStatus } from "./needs";
+import { activityPasses, decodeActivity, needPasses, tierFromStatus, type ActivityFilter, type NeedFilter } from "./needs";
 
 /** A dial frequency in MHz as the entry form shows it: `14.074`, `14.0745`. */
 export function formatDial(hz: number): string {
@@ -33,15 +33,14 @@ export function decodeToEntry(decode: WsjtxDecode, link: WsjtxLink | null): Entr
   return entry;
 }
 
-/** Which decodes to show. */
-export type DecodeFilter = "all" | "cq" | "needed";
-
-/** Whether to show a decode given the filter. */
-export function decodePasses(decode: WsjtxDecode, show: DecodeFilter): boolean {
-  if (show === "all") return true;
-  if (!decode.cq_call) return false;
-  if (show === "cq") return true;
-  return NEEDED_TIERS.includes(decodeTier(decode));
+/** Whether to show a decode, by what its sender would add and what it is doing: the same
+ *  test the station cards use, so the table and the cards always agree. A decode with no
+ *  recognisable sender shows only when nothing is filtered. */
+export function decodePasses(decode: WsjtxDecode, need: NeedFilter, activity: ActivityFilter = "any"): boolean {
+  if (need === "all" && activity === "any") return true;
+  if (!decode.heard?.call) return false;
+  const status = decode.heard.status ?? decode.status;
+  return needPasses(decodeTier(decode), status, need) && activityPasses(decodeActivity(decode), activity);
 }
 
 /** The tier of the station sending a decode (for a CQ, the caller). */

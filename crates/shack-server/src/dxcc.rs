@@ -5,9 +5,12 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde::Serialize;
-use shackcore::awards::{self, AwardSettings, Candidate, Logged, Need, Refs, Tally, Tier};
+use shackcore::awards::{
+    self, Award, AwardSettings, Candidate, Logged, Need, Refs, Tally, Tier, WatchEntry,
+};
 use shackcore::dxcc::DxccTable;
 use shackcore::geo::Position;
+use shackcore::history::{self, AwardMap, Mark, MarkFilter, StationHistory};
 use shackcore::qrz::CallsignInfo;
 use shackcore::qso::LoggedStation;
 use shackcore::spot::{self, ModeGroup, Seen, Spot, SpotStatus};
@@ -39,6 +42,8 @@ struct WorkedIndex {
     /// Callsign to whether any of its QSOs is confirmed.
     calls: HashMap<String, bool>,
     tally: Tally,
+    /// One per QSO, for the award map and station histories.
+    marks: Vec<Mark>,
 }
 
 #[derive(Default)]
@@ -49,6 +54,7 @@ struct Cache {
     generation: usize,
     index: Option<Arc<WorkedIndex>>,
     settings: Option<AwardSettings>,
+    watchlist: Option<Arc<Vec<WatchEntry>>>,
 }
 
 /// A station heard or spotted, to be given a [`Standing`].
@@ -70,6 +76,38 @@ pub struct Standing {
     pub country: Option<String>,
     pub needs: Vec<Need>,
     pub tier: Tier,
+    /// When the station is on the watch list: the entry's note, or its pattern.
+    pub watch: Option<String>,
+    /// The locator in the station's saved callbook answer, when it is operating from home
+    /// (not signing portable somewhere else).
+    pub home_grid: Option<String>,
+}
+
+/// A callsign checked against the log, for the operating panel.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct StationCheck {
+    pub call: String,
+    /// Its entity from the Country Files, if loaded (a WAE area by its own name, with its
+    /// DXCC entity's prefix).
+    pub entity: Option<CheckedEntity>,
+    pub status: SpotStatus,
+    pub tier: Tier,
+    pub needs: Vec<Need>,
+    pub watch: Option<String>,
+    pub history: StationHistory,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct CheckedEntity {
+    pub name: String,
+    /// The DXCC entity's primary prefix.
+    pub prefix: String,
+    pub continent: String,
+    pub cq_zone: u8,
+    pub itu_zone: u8,
+    pub lat: f64,
+    /// Degrees east.
+    pub lon: f64,
 }
 
 /// What else is known about a callsign: its saved callbook answer, and references from
@@ -88,16 +126,21 @@ const REFS_MINUTES: i64 = 60;
 pub struct Dxcc {
     db: SqlitePool,
     cache: Arc<Mutex<Cache>>,
+    /// Where to send callsigns worth looking up (see [`Dxcc::want_lookups`]).
+    wanted: Arc<std::sync::Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>>,
 }
 
 /// The slot key for a callsign: its entity's primary prefix, or the callsign itself when the
 /// entity is unknown (prefixed so the two can't collide).
 fn slot_key(table: Option<&DxccTable>, call: &str) -> (String, bool, Option<String>) {
-    if let Some(e) = table.and_then(|t| t.lookup(call)) {
-        if e.dxcc {
-            return (format!("E:{}", e.prefix), true, Some(e.name.clone()));
+    if let Some(t) = table {
+        // A WAE-only area (Sicily, say) counts for its DXCC entity but is named as itself.
+        if let (Some(e), Some(shown)) = (t.dxcc_lookup(call), t.lookup(call)) {
+            return (format!("E:{}", e.prefix), true, Some(shown.name.clone()));
         }
-        return (format!("C:{call}"), false, Some(e.name.clone()));
+        if let Some(e) = t.lookup(call) {
+            return (format!("C:{call}"), false, Some(e.name.clone()));
+        }
     }
     (format!("C:{call}"), false, None)
 }
@@ -107,7 +150,15 @@ impl Dxcc {
         Self {
             db,
             cache: Arc::default(),
+            wanted: Arc::default(),
         }
+    }
+
+    /// Sends callsigns whose standing would be better known with a callbook answer: stations
+    /// that may be new for an award, and stations in the USA (whose state, which WAS needs,
+    /// only a callbook knows). The receiver decides whether and when to look them up.
+    pub fn want_lookups(&self, to: tokio::sync::mpsc::UnboundedSender<String>) {
+        *self.wanted.lock().unwrap_or_else(|e| e.into_inner()) = Some(to);
     }
 
     /// Loads the stored text on first use.
@@ -232,6 +283,68 @@ impl Dxcc {
         Ok(settings)
     }
 
+    /// The watch list, read from the database on first use.
+    async fn watchlist_in(&self, cache: &mut Cache) -> Result<Arc<Vec<WatchEntry>>, sqlx::Error> {
+        if let Some(w) = &cache.watchlist {
+            return Ok(w.clone());
+        }
+        let rows =
+            sqlx::query("SELECT pattern, note, enabled FROM watchlist ORDER BY position, id")
+                .fetch_all(&self.db)
+                .await?;
+        let list = rows
+            .iter()
+            .map(|r| {
+                Ok(WatchEntry {
+                    pattern: r.try_get("pattern")?,
+                    note: r.try_get("note")?,
+                    enabled: r.try_get::<i64, _>("enabled")? != 0,
+                })
+            })
+            .collect::<Result<Vec<_>, sqlx::Error>>()?;
+        let list = Arc::new(list);
+        cache.watchlist = Some(list.clone());
+        Ok(list)
+    }
+
+    /// The watch list, in order.
+    pub async fn watchlist(&self) -> Result<Vec<WatchEntry>, sqlx::Error> {
+        let mut cache = self.cache.lock().await;
+        Ok(self.watchlist_in(&mut cache).await?.as_ref().clone())
+    }
+
+    /// Replaces the watch list. Entries with an unusable pattern are dropped, and a pattern
+    /// given twice is kept once.
+    pub async fn put_watchlist(
+        &self,
+        entries: Vec<WatchEntry>,
+    ) -> Result<Vec<WatchEntry>, sqlx::Error> {
+        let mut seen = HashSet::new();
+        let list: Vec<WatchEntry> = entries
+            .into_iter()
+            .filter_map(WatchEntry::validated)
+            .filter(|e| seen.insert(e.pattern.clone()))
+            .collect();
+        let mut tx = self.db.begin().await?;
+        sqlx::query("DELETE FROM watchlist")
+            .execute(&mut *tx)
+            .await?;
+        for (position, e) in list.iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO watchlist (pattern, note, enabled, position) VALUES (?, ?, ?, ?)",
+            )
+            .bind(&e.pattern)
+            .bind(&e.note)
+            .bind(e.enabled)
+            .bind(position as i64)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        self.cache.lock().await.watchlist = Some(Arc::new(list.clone()));
+        Ok(list)
+    }
+
     /// The index of worked entities, rebuilt when the log, the table or the settings have
     /// changed.
     async fn index(&self, cache: &mut Cache) -> Result<Arc<WorkedIndex>, sqlx::Error> {
@@ -249,29 +362,13 @@ impl Dxcc {
         if let Some(index) = cache.index.as_ref().filter(|i| i.key == key) {
             return Ok(index.clone());
         }
-        let c = settings.confirm;
-        let mut confirmed = vec!["0".to_owned()];
-        if c.card {
-            confirmed.push("COALESCE(qsl_rcvd IN ('Y','V'), 0)".into());
-        }
-        if c.lotw {
-            confirmed.push("COALESCE(lotw_qsl_rcvd IN ('Y','V'), 0)".into());
-        }
-        if c.eqsl {
-            confirmed.push("COALESCE(eqsl_qsl_rcvd IN ('Y','V'), 0)".into());
-        }
-        if c.qrz {
-            confirmed.push(
-                "COALESCE(json_extract(extra_fields, '$.APP_QRZLOG_STATUS') = 'C', 0)".into(),
-            );
-        }
         let sql = format!(
-            "SELECT callsign, band, mode, grid, state, iota, sota_ref, pota_ref, \
+            "SELECT callsign, qso_date, time_on, band, mode, grid, state, iota, sota_ref, pota_ref, \
              json_extract(extra_fields, '$.CQZ') AS cqz, \
              json_extract(extra_fields, '$.ITUZ') AS ituz, \
              json_extract(extra_fields, '$.PFX') AS pfx, \
              ({}) AS confirmed FROM qsos",
-            confirmed.join(" OR ")
+            confirmed_sql(&settings.confirm)
         );
         let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
             .fetch_all(&self.db)
@@ -280,6 +377,7 @@ impl Dxcc {
         let mut slots: HashMap<String, Slot> = HashMap::new();
         let mut calls: HashMap<String, bool> = HashMap::new();
         let mut tally = Tally::default();
+        let mut marks: Vec<Mark> = Vec::with_capacity(rows.len());
         for row in &rows {
             let call: String = row.try_get("callsign")?;
             let band: Option<String> = row.try_get("band")?;
@@ -313,17 +411,41 @@ impl Dxcc {
                     .filter(|v| !v.is_empty())
             };
             let state: Option<String> = text("state");
+            let dxcc_entity = table.as_deref().and_then(|t| t.dxcc_lookup(&call));
+            let grid = text("grid");
+            let iota = text("iota");
+            marks.push(Mark {
+                call: call.clone(),
+                date: row
+                    .try_get::<Option<String>, _>("qso_date")?
+                    .unwrap_or_default(),
+                time: row
+                    .try_get::<Option<String>, _>("time_on")?
+                    .unwrap_or_default(),
+                band: band.as_ref().map(|b| b.to_ascii_lowercase()),
+                mode: mode.clone(),
+                confirmed,
+                entity: dxcc_entity.map(|e| e.prefix.clone()),
+                cq: zones.map(|z| z.0),
+                itu: zones.map(|z| z.1),
+                region: dxcc_entity
+                    .zip(state.as_deref())
+                    .and_then(|(e, s)| history::region_key(&e.prefix, s)),
+                grid: grid.as_deref().and_then(history::grid6),
+                iota: iota.clone(),
+                lat_lon: Position::best(grid.as_deref(), entity).map(|p| (p.lat, p.lon)),
+            });
             tally.add(Logged {
-                entity: entity.filter(|e| e.dxcc).map(|e| e.prefix.clone()),
+                entity: dxcc_entity.map(|e| e.prefix.clone()),
                 band,
                 mode,
                 confirmed,
                 zones,
                 state: awards::was_state(entity, state.as_deref()),
-                grid: text("grid").and_then(|g| awards::grid4(&g)),
+                grid: grid.as_deref().and_then(awards::grid4),
                 prefix: text("pfx").or_else(|| awards::wpx_prefix(&call)),
                 refs: Refs {
-                    iota: text("iota"),
+                    iota,
                     sota: text("sota_ref"),
                     pota: text("pota_ref"),
                 },
@@ -334,6 +456,7 @@ impl Dxcc {
             slots,
             calls,
             tally,
+            marks,
         });
         cache.index = Some(index.clone());
         Ok(index)
@@ -391,6 +514,7 @@ impl Dxcc {
         self.ensure_loaded(&mut cache).await?;
         let index = self.index(&mut cache).await?;
         let settings = self.settings_in(&mut cache).await?;
+        let watchlist = self.watchlist_in(&mut cache).await?;
         let table = cache.table.clone();
         drop(cache);
         let calls: Vec<String> = stations
@@ -398,24 +522,125 @@ impl Dxcc {
             .map(|s| s.call.trim().to_ascii_uppercase())
             .collect();
         let contexts = self.contexts(&calls).await?;
-        Ok(stations
+        let mut want = Vec::new();
+        let standings = stations
             .iter()
             .zip(&calls)
             .map(|(s, call)| {
                 let (status, country) =
                     classify_with(&index, table.as_deref(), call, s.band, s.mode);
                 let ctx = contexts.get(call).cloned().unwrap_or_default();
+                let known = ctx.callbook.is_some();
+                let home_grid = ctx
+                    .callbook
+                    .as_ref()
+                    .filter(|_| at_home(call))
+                    .and_then(|c| c.grid.clone())
+                    .filter(|g| Position::from_grid(g).is_some());
                 let candidate = candidate(table.as_deref(), call, s, ctx);
                 let needs = awards::needs(&candidate, &index.tally, &settings);
                 let tier = awards::tier(&needs, status);
+                if !known && worth_looking_up(call, &candidate, tier, &settings) {
+                    want.push(call.clone());
+                }
+                let watch = awards::watched(&watchlist, call)
+                    .map(|w| w.note.clone().unwrap_or_else(|| w.pattern.clone()));
                 Standing {
                     status,
                     country,
                     needs,
                     tier,
+                    watch,
+                    home_grid,
                 }
             })
-            .collect())
+            .collect();
+        if !want.is_empty()
+            && let Some(to) = self
+                .wanted
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_ref()
+        {
+            for call in want {
+                let _ = to.send(call);
+            }
+        }
+        Ok(standings)
+    }
+
+    /// What the log has worked and confirmed on a band and mode (or all), for the map.
+    pub async fn award_map(&self, filter: &MarkFilter) -> Result<AwardMap, sqlx::Error> {
+        let mut cache = self.cache.lock().await;
+        self.ensure_loaded(&mut cache).await?;
+        let index = self.index(&mut cache).await?;
+        drop(cache);
+        Ok(history::award_map(&index.marks, filter))
+    }
+
+    /// Where the log has reached at about this time of day and year (see
+    /// `shackcore::propagation::season_paths`).
+    pub async fn season(
+        &self,
+        now_date: &str,
+        now_time: &str,
+        minutes: i32,
+        days: i32,
+        bands: &[String],
+    ) -> Result<Vec<shackcore::propagation::SeasonPoint>, sqlx::Error> {
+        let mut cache = self.cache.lock().await;
+        self.ensure_loaded(&mut cache).await?;
+        let index = self.index(&mut cache).await?;
+        drop(cache);
+        Ok(shackcore::propagation::season_paths(
+            &index.marks,
+            now_date,
+            now_time,
+            minutes,
+            days,
+            bands,
+        ))
+    }
+
+    /// A callsign's standing on a band and mode, its entity's slots and its own QSOs.
+    pub async fn check(&self, station: Station<'_>) -> Result<StationCheck, sqlx::Error> {
+        let call = station.call.trim().to_ascii_uppercase();
+        let standing = self
+            .stand(Station {
+                call: &call,
+                ..station
+            })
+            .await?;
+        let mut cache = self.cache.lock().await;
+        self.ensure_loaded(&mut cache).await?;
+        let index = self.index(&mut cache).await?;
+        let table = cache.table.clone();
+        drop(cache);
+        let entity = table.as_deref().and_then(|t| t.dxcc_lookup(&call)).cloned();
+        let shown = table.as_deref().and_then(|t| t.lookup(&call)).cloned();
+        let zones = table.as_deref().and_then(|t| t.zones(&call));
+        let history = history::station_history(
+            &index.marks,
+            &call,
+            entity.as_ref().map(|e| e.prefix.as_str()),
+        );
+        Ok(StationCheck {
+            call,
+            entity: shown.map(|e| CheckedEntity {
+                name: e.name,
+                prefix: entity.as_ref().map_or(e.prefix, |d| d.prefix.clone()),
+                continent: e.continent,
+                cq_zone: zones.map_or(e.cq_zone, |z| z.0),
+                itu_zone: zones.map_or(e.itu_zone, |z| z.1),
+                lat: e.lat,
+                lon: e.lon,
+            }),
+            status: standing.status,
+            tier: standing.tier,
+            needs: standing.needs,
+            watch: standing.watch,
+            history,
+        })
     }
 
     /// How a station stands against the log.
@@ -443,19 +668,74 @@ impl Dxcc {
                 .collect();
             self.stand_all(&stations).await?
         };
+        let skimmed = self.heard_by_skimmers_only(spots).await?;
         for (spot, standing) in spots.iter_mut().zip(standings) {
-            spot.position =
-                Position::best(None, table.as_deref().and_then(|t| t.lookup(&spot.dx_call)));
+            // The station's home locator from its callbook entry, else the middle of its country.
+            spot.position = standing
+                .home_grid
+                .as_deref()
+                .and_then(Position::from_callbook)
+                .or_else(|| {
+                    Position::best(None, table.as_deref().and_then(|t| t.lookup(&spot.dx_call)))
+                });
             spot.status = standing.status;
             spot.country = standing.country;
             spot.needs = standing.needs;
             spot.tier = standing.tier;
+            spot.watch = standing.watch;
+            spot.suspect = if !spot::plausible_callsign(&spot.dx_call) {
+                Some("not_a_callsign".to_owned())
+            } else if spot.tier == Tier::Dxcc
+                && skimmed.contains(&spot.dx_call.to_ascii_uppercase())
+            {
+                Some("one_skimmer".to_owned())
+            } else {
+                None
+            };
+            // A likely misread is no reason to stop: it sorts and sounds as a new call.
+            if spot.suspect.is_some() && spot.tier < Tier::NewCall {
+                spot.tier = Tier::NewCall;
+            }
         }
         Ok(())
     }
 }
 
 impl Dxcc {
+    /// The callsigns among these spots that, in the last 15 minutes, only one reverse-beacon
+    /// skimmer (a spotter ending `-#`) has reported, and no one else.
+    async fn heard_by_skimmers_only(&self, spots: &[Spot]) -> Result<HashSet<String>, sqlx::Error> {
+        let mut calls: Vec<String> = spots
+            .iter()
+            .map(|s| s.dx_call.to_ascii_uppercase())
+            .collect();
+        calls.sort();
+        calls.dedup();
+        let mut spotters: HashMap<String, HashSet<String>> = HashMap::new();
+        for chunk in calls.chunks(400) {
+            let mut q = sqlx::QueryBuilder::new(
+                "SELECT dx_call, upper(coalesce(spotter, '')) FROM spots \
+                 WHERE received_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-15 minutes') \
+                 AND dx_call IN (",
+            );
+            let mut list = q.separated(", ");
+            for call in chunk {
+                list.push_bind(call.as_str());
+            }
+            q.push(")");
+            for row in q.build().fetch_all(&self.db).await? {
+                let call: String = row.try_get(0)?;
+                let spotter: String = row.try_get(1)?;
+                spotters.entry(call).or_default().insert(spotter);
+            }
+        }
+        Ok(spotters
+            .into_iter()
+            .filter(|(_, by)| by.len() == 1 && by.iter().all(|s| s.ends_with("-#")))
+            .map(|(call, _)| call)
+            .collect())
+    }
+
     /// Where a station is: its locator if given, otherwise the middle of its DXCC entity.
     pub async fn position(
         &self,
@@ -507,6 +787,50 @@ fn classify_with(
     (status, country)
 }
 
+/// A SQL expression over the `qsos` columns that is true when a QSO is confirmed by one of
+/// the sources that count. Built only from fixed text, never from user input.
+pub fn confirmed_sql(c: &awards::ConfirmSources) -> String {
+    let mut parts = vec!["0".to_owned()];
+    if c.card {
+        parts.push("COALESCE(qsl_rcvd IN ('Y','V'), 0)".into());
+    }
+    if c.lotw {
+        parts.push("COALESCE(lotw_qsl_rcvd IN ('Y','V'), 0)".into());
+    }
+    if c.eqsl {
+        parts.push("COALESCE(eqsl_qsl_rcvd IN ('Y','V'), 0)".into());
+    }
+    if c.qrz {
+        parts.push("COALESCE(json_extract(extra_fields, '$.APP_QRZLOG_STATUS') = 'C', 0)".into());
+    }
+    parts.join(" OR ")
+}
+
+/// Whether a callbook answer would tell more about a station: it is needed for one of the
+/// awards being followed, or WAS is followed and it is in the USA (its state is only known from
+/// a callbook). Awards that aren't followed are no reason to look anyone up. Only a station at
+/// home: a callbook describes where the callsign lives, not where a portable station is.
+fn worth_looking_up(call: &str, c: &Candidate<'_>, tier: Tier, settings: &AwardSettings) -> bool {
+    let in_was = settings.awards.contains(&Award::Was)
+        && c.entity
+            .is_some_and(|e| ["K", "KL", "KH6"].contains(&e.prefix.as_str()));
+    at_home(call)
+        && (matches!(
+            tier,
+            Tier::Dxcc | Tier::DxccUnconfirmed | Tier::Slot | Tier::Award
+        ) || in_was)
+}
+
+/// Whether a callsign is operating from its home: no `/`, or only `/P`, `/M`, `/QRP` or `/A`
+/// after it. Its callbook entry then says where it is.
+fn at_home(call: &str) -> bool {
+    !call.contains('/')
+        || call
+            .split('/')
+            .skip(1)
+            .all(|p| ["P", "M", "QRP", "A"].contains(&p))
+}
+
 /// What is known of a station, for working out its needs. A callbook answer is trusted for
 /// the station's home: not when it is signing portable somewhere (`VP8/G4ABC`, `K1ABC/7`).
 fn candidate<'a>(
@@ -515,12 +839,9 @@ fn candidate<'a>(
     s: &Station<'a>,
     ctx: Context,
 ) -> Candidate<'a> {
-    let entity = table.and_then(|t| t.lookup(call));
-    let home = !call.contains('/')
-        || call
-            .split('/')
-            .skip(1)
-            .all(|p| ["P", "M", "QRP", "A"].contains(&p));
+    // A WAE-only area counts for the DXCC entity it is part of.
+    let entity = table.and_then(|t| t.dxcc_lookup(call).or_else(|| t.lookup(call)));
+    let home = at_home(call);
     let callbook = ctx.callbook.filter(|_| home);
     let cb_zones = callbook.as_ref().and_then(|c| {
         let cq = u8::try_from(c.cq_zone?).ok()?;

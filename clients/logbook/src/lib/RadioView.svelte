@@ -6,10 +6,9 @@
   import { untrack } from "svelte";
   import {
     formatFreq,
-    meterFraction,
+    rigMeter,
     parseFreq,
     RIG_MODES,
-    sUnits,
     type RigModel,
     type RigSettings,
   } from "@shacksuite/ui";
@@ -126,26 +125,9 @@
     }
   });
 
-  const meter = $derived.by(() => {
-    if (!rig || !connected) return null;
-    if (rig.ptt) {
-      const parts = [
-        rig.power !== null && rig.power !== undefined ? `Power ${Math.round(rig.power * 100)}%` : null,
-        rig.swr !== null && rig.swr !== undefined ? `SWR ${rig.swr.toFixed(1)}` : null,
-      ].filter(Boolean);
-      return {
-        label: parts.join(" · ") || "Transmitting",
-        fraction: rig.power ?? 0,
-        title: "Output power, as a share of full power",
-      };
-    }
-    if (rig.strength_db === null || rig.strength_db === undefined) return null;
-    return {
-      label: sUnits(rig.strength_db),
-      fraction: meterFraction(rig.strength_db),
-      title: `Signal strength: ${rig.strength_db} dB from S9`,
-    };
-  });
+  // Always shown while connected, so the display keeps its size between receiving and
+  // transmitting (see rigMeter).
+  const meter = $derived(rig && connected ? rigMeter(rig, app.txSince ? (app.txNow - app.txSince) / 1000 : 0) : null);
 </script>
 
 <section class="panel radio-panel">
@@ -179,7 +161,7 @@
         <span class="txrx" class:on={rig.ptt}>{rig.ptt ? "TX" : "RX"}</span>
         {#if meter}
           <div class="meter" role="meter" aria-valuemin={0} aria-valuemax={1} aria-valuenow={meter.fraction} aria-label={meter.title} title={meter.title}>
-            <div class="meter-bar"><div class="meter-fill" class:tx={rig.ptt} style:width="{meter.fraction * 100}%"></div></div>
+            <div class="meter-bar"><div class="meter-fill" class:tx={meter.tx} style:width="{meter.fraction * 100}%"></div></div>
             <span class="mono meter-label">{meter.label}</span>
           </div>
         {/if}

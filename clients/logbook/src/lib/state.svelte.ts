@@ -9,7 +9,13 @@ import {
   type WsjtxLink,
   type Caller,
   type RigState,
+  type SolarIndices,
+  type Position,
+  type Placed,
+  placeStation,
+  wsjtDial,
 } from "@shacksuite/ui";
+import { layout } from "./layoutPrefs.svelte";
 
 export type TabId = "log" | "entry" | "cluster" | "map" | "wsjtx" | "radio" | "adif" | "settings" | "help";
 
@@ -53,8 +59,49 @@ class AppState {
   wsjtx = $state<WsjtxLink | null>(null);
   /** The radio, kept current from the event stream; null until first heard. */
   rig = $state<RigState | null>(null);
+  /** The callsign of the last QSO WSJT-X logged, and when, so a form filled from its DX call
+   *  can be cleared once it is logged there. */
+  wsLogged = $state<{ call: string; at: number } | null>(null);
+  /** When the radio started transmitting (milliseconds), while it is. */
+  txSince = $state<number | null>(null);
+  /** The time, every second while transmitting, for the meter's TX clock. */
+  txNow = $state(Date.now());
+  /** The sun and geomagnetic indices from NOAA, kept current from the event stream. */
+  solar = $state<SolarIndices | null>(null);
   /** Stations calling us in WSJT-X, newest first; forgotten two minutes after they stop. */
   callers = $state<Caller[]>([]);
+
+  /** Where WSJT-X's stations were placed by the server, by callsign (the latest few hundred),
+   *  so every screen puts a station in the same place. */
+  heardAt = $state.raw<Map<string, Position>>(new Map());
+
+  /** Notes where decoded stations were placed (a period's decodes at a time). */
+  noteHeard(list: { call: string; position?: Position | null }[]): void {
+    let next: Map<string, Position> | null = null;
+    for (const { call, position } of list) {
+      if (!position) continue;
+      const known = (next ?? this.heardAt).get(call);
+      if (known && known.lat === position.lat && known.lon === position.lon && known.source === position.source) continue;
+      next ??= new Map(this.heardAt);
+      next.delete(call);
+      next.set(call, position);
+    }
+    if (!next) return;
+    // Keep the newest 500.
+    while (next.size > 500) next.delete(next.keys().next().value!);
+    this.heardAt = next;
+  }
+
+  /** Where a station is, worked out the same way everywhere (see `placeStation`). */
+  place(call: string, grid?: string | null, entity?: { lat: number; lon: number } | null): Placed | null {
+    return placeStation({ heard: this.heardAt.get(call.toUpperCase()), grid, entity });
+  }
+
+  /** Where the station being worked is: from its decodes, else WSJT-X's DX Grid. */
+  get workingPlace(): Placed | null {
+    const call = this.working?.toUpperCase();
+    return call ? this.place(call, this.wsjtx?.status?.dx_grid) : null;
+  }
 
   /** The station WSJT-X is working (its DX call), if any. */
   get working(): string | null {
@@ -102,10 +149,11 @@ class AppState {
     }
   }
 
-  /** Opens the entry form ready to log the given station. */
+  /** Starts a QSO with the given station: in the operating panel when it is shown (so the
+   *  list stays in view), otherwise on the New QSO screen. */
   logSpot(prefill: EntryPrefill): void {
     this.prefill = prefill;
-    this.tab = "entry";
+    if (!layout.panel) this.tab = "entry";
   }
 
   /** Opens the entry form to change an existing QSO. */
@@ -152,6 +200,55 @@ class AppState {
     }
   }
 
+  /** Whether WSJT-X is transmitting, or about to (Enable Tx is on). */
+  get wsjtxTx(): boolean {
+    const s = this.wsjtx?.connected ? this.wsjtx.status : null;
+    return !!s && (s.transmitting || s.tx_enabled);
+  }
+
+  /** Sets WSJT-X up to work a spotted FT8 or FT4 station: the radio to the usual dial
+   *  frequency, WSJT-X to the mode, the station as its DX Call, and Rx on its signal. */
+  async workInWsjtx(spot: { dx_call: string; freq_khz: number; mode?: string | null }): Promise<void> {
+    const program = this.wsjtx?.program || "WSJT-X";
+    const mode = (spot.mode ?? "").toUpperCase();
+    const dial = wsjtDial(spot.freq_khz, mode);
+    try {
+      if (dial && this.rig?.link === "connected") {
+        await this.api.tuneRig({ freq_hz: dial.dialHz, mode });
+      }
+      await this.api.configureWsjtx({
+        mode,
+        dx_call: spot.dx_call,
+        dx_grid: "",
+        rx_df: dial?.rxDf ?? null,
+        generate_messages: true,
+      });
+      this.showNotice(
+        `Set ${program} up for ${spot.dx_call}: ${mode}${dial ? `, ${(dial.dialHz / 1e6).toFixed(3)} MHz, Rx ${dial.rxDf} Hz` : ""}. Enable Tx to call.`,
+        8,
+      );
+    } catch (e) {
+      const why = e instanceof ApiError || e instanceof Error ? e.message : String(e);
+      this.showNotice(`Couldn't set ${program} up: ${why}`, 10, true);
+    }
+  }
+
+  async stopWsjtx(afterThisOne = false): Promise<void> {
+    const program = this.wsjtx?.program || "WSJT-X";
+    try {
+      await this.api.haltWsjtx(afterThisOne);
+      this.showNotice(
+        afterThisOne
+          ? `Asked ${program} to stop after this transmission (Enable Tx off).`
+          : `Asked ${program} to stop transmitting (Halt Tx). If it carries on, tick Accept UDP requests in ${program}'s Settings, Reporting.`,
+        8,
+      );
+    } catch (e) {
+      const why = e instanceof ApiError || e instanceof Error ? e.message : String(e);
+      this.showNotice(`Couldn't stop ${program}: ${why}`, 10, true);
+    }
+  }
+
   bumpLog(): void {
     this.logVersion += 1;
   }
@@ -177,6 +274,18 @@ class AppState {
       if (!wasConnected) {
         this.station = await api.getStation();
         this.bumpLog();
+        api
+          .getWsjtxDecodes()
+          .then((list) => {
+            if (api === this.api) this.noteHeard(list.flatMap((d) => (d.heard ? [d.heard] : [])));
+          })
+          .catch(() => {});
+        api
+          .getSolar()
+          .then((s) => {
+            if (api === this.api) this.solar = s;
+          })
+          .catch(() => {});
       }
     } catch (e) {
       if (api !== this.api) return;

@@ -387,3 +387,86 @@ async fn retries_when_the_feed_cannot_be_reached() {
     let status = psk.status();
     assert!(status.message.is_some(), "says what went wrong");
 }
+
+#[tokio::test]
+async fn the_worldwide_feed_is_followed_for_chosen_bands() {
+    use shack_server::events::EventBus;
+    use shack_server::prop::Propagation;
+    use shackcore::propagation::{PathQuery, PathSource, PropSettings};
+
+    let mut broker = broker().await;
+    let pool = db::open_in_memory().await.unwrap();
+    db::migrate(&pool).await.unwrap();
+    let prop = Propagation::start_with(
+        pool.clone(),
+        EventBus::new(),
+        Dxcc::new(pool.clone()),
+        ("127.0.0.1".into(), broker.port),
+    );
+    // Off to start with: no connection.
+    assert!(
+        timeout(Duration::from_millis(400), broker.seen.recv())
+            .await
+            .is_err(),
+        "nothing connects until it is switched on"
+    );
+    assert_eq!(prop.feed_status().state, "off");
+
+    let saved = prop
+        .put_settings(PropSettings {
+            global: true,
+            global_bands: vec!["20M".into(), "11m".into(), "20m".into()],
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        saved.global_bands,
+        ["20m"],
+        "lower case, known bands, once each"
+    );
+    match broker.next().await {
+        Seen::Connected(id) => assert!(id.starts_with("ShackSuite-prop-"), "{id}"),
+        other => panic!("expected a connection, got {other:?}"),
+    }
+    assert_eq!(
+        broker.next().await,
+        Seen::Subscribed("pskr/filter/v2/20m/#".into())
+    );
+
+    broker
+        .publish
+        .send(report(1, "K1ABC", "FN42", -7, 30))
+        .unwrap();
+    let query = PathQuery {
+        bands: vec!["20m".into()],
+        minutes: 30,
+        sources: vec![PathSource::Pskreporter],
+        limit: 100,
+    };
+    let paths = timeout(Duration::from_secs(5), async {
+        loop {
+            let p = prop.paths(&query);
+            if !p.is_empty() {
+                return p;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("the report is recorded");
+    assert_eq!(paths[0].tx.call, "ZL2CH");
+    assert_eq!(paths[0].rx.call, "K1ABC");
+    assert_eq!(paths[0].snr, Some(-7));
+    assert!((25..=40).contains(&paths[0].age), "{}", paths[0].age);
+    assert_eq!(prop.feed_status().state, "connected");
+    assert_eq!(prop.feed_status().per_minute, 1);
+
+    // Switched off: the connection closes.
+    prop.put_settings(PropSettings {
+        global: false,
+        global_bands: vec!["20m".into()],
+    })
+    .await
+    .unwrap();
+    assert_eq!(broker.next().await, Seen::Closed);
+}

@@ -130,7 +130,12 @@ pub struct CallsignInfo {
     pub qth: Option<String>,
     /// State, province or county.
     pub state: Option<String>,
+    /// The DXCC country of the callsign.
     pub country: Option<String>,
+    /// The country of the station's QSL mailing address, which for a DXpedition or a station
+    /// with a QSL manager abroad is not the callsign's country.
+    #[serde(default)]
+    pub qsl_country: Option<String>,
     /// Maidenhead locator.
     pub grid: Option<String>,
     /// Latitude and longitude from the service (degrees north and east).
@@ -269,7 +274,11 @@ pub fn callsign_info(record: &BTreeMap<String, String>, fetched_at: &str) -> Cal
         first_name,
         qth: get("addr2"),
         state: get("state"),
-        country: get("country").or_else(|| get("land")),
+        // `land` is the DXCC country of the callsign; `country` is only where QSL cards are
+        // posted, which for a DXpedition or a station with a manager is somewhere else
+        // (5W1SA's cards go via Japan).
+        country: get("land").or_else(|| get("country")),
+        qsl_country: get("country"),
         grid,
         lat: number("lat"),
         lon: number("lon"),
@@ -310,6 +319,171 @@ pub fn parse_logbook_reply(body: &str) -> BTreeMap<String, String> {
         out.insert("REASON".into(), r.trim().to_owned());
     }
     out
+}
+
+/// QRZ's answer to a logbook `FETCH`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FetchReply {
+    /// `OK`, or `FAIL` for a bad request (and sometimes for no matches).
+    pub result: String,
+    /// How many records matched, even if fewer were sent.
+    pub count: u64,
+    pub reason: Option<String>,
+    /// The records, as ADIF text.
+    pub adif: Option<String>,
+}
+
+/// Reads QRZ's answer to a logbook `FETCH`. The ADIF comes HTML-escaped (`&lt;call:5&gt;`), so
+/// its `&`s don't separate fields: it runs from `ADIF=` to the next field QRZ adds, or the end.
+pub fn parse_fetch_reply(body: &str) -> FetchReply {
+    let (head, adif) = match body.find("ADIF=") {
+        Some(start) => {
+            let rest = &body[start + "ADIF=".len()..];
+            let end = ["&RESULT=", "&COUNT=", "&LOGIDS=", "&REASON="]
+                .iter()
+                .filter_map(|m| rest.find(m))
+                .min()
+                .unwrap_or(rest.len());
+            let head = format!("{}{}", &body[..start], &rest[end..]);
+            (head, Some(unescape_adif(&rest[..end])))
+        }
+        None => (body.to_owned(), None),
+    };
+    let fields = parse_logbook_reply(&head);
+    FetchReply {
+        result: fields.get("RESULT").cloned().unwrap_or_default(),
+        count: fields
+            .get("COUNT")
+            .and_then(|c| c.parse().ok())
+            .unwrap_or(0),
+        reason: fields.get("REASON").cloned().filter(|r| !r.is_empty()),
+        adif: adif.filter(|a| !a.trim().is_empty()),
+    }
+}
+
+/// Undoes the HTML escaping (and, should it be there, URL encoding) of fetched ADIF.
+fn unescape_adif(text: &str) -> String {
+    let text = if text.contains("%3C") || text.contains("%3c") {
+        percent_decode(text)
+    } else {
+        text.to_owned()
+    };
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
+}
+
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' if i + 2 < bytes.len() => {
+                match std::str::from_utf8(&bytes[i + 1..i + 3])
+                    .ok()
+                    .and_then(|h| u8::from_str_radix(h, 16).ok())
+                {
+                    Some(b) => {
+                        out.push(b);
+                        i += 3;
+                    }
+                    None => {
+                        out.push(b'%');
+                        i += 1;
+                    }
+                }
+            }
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Background QRZ work that can be switched on or off.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct QrzAutomation {
+    /// Look up stations heard or spotted that may be new for an award, or that are in the
+    /// USA, so their state, zones and grid are known. At most one lookup a second.
+    pub auto_lookup: bool,
+    /// Download confirmations from the QRZ logbook every few hours.
+    pub download_confirmations: bool,
+}
+
+/// One callsign whose country the fix changed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct CountryChange {
+    pub call: String,
+    pub from: String,
+    pub to: String,
+    /// How many QSOs with it were changed.
+    pub qsos: u64,
+}
+
+/// The fix for QSOs given the country of a station's QSL address instead of its callsign's.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct CountryFixStatus {
+    pub running: bool,
+    /// Callsigns to check, and how many have been.
+    pub total: u64,
+    pub done: u64,
+    /// Callsigns, and QSOs, whose country was changed.
+    pub changed_calls: u64,
+    pub changed_qsos: u64,
+    /// Callsigns QRZ doesn't know.
+    pub not_found: u64,
+    /// Callsigns that couldn't be looked up for another reason.
+    pub failed: u64,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+    /// Why it stopped early, or how it ended.
+    pub message: Option<String>,
+    /// The changes made, newest first (at most 500).
+    pub changes: Vec<CountryChange>,
+}
+
+/// Downloading confirmations from the QRZ logbook.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ConfirmationsStatus {
+    pub running: bool,
+    /// When the last download finished, ISO 8601 UTC.
+    pub last_run: Option<String>,
+    /// The next download asks only for records changed since this date.
+    pub since: Option<String>,
+    /// What the last download found, in words.
+    pub last_result: Option<String>,
+    /// Whether the last download failed.
+    pub last_failed: bool,
+}
+
+/// Automatic lookups of stations heard or spotted.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct AutoLookupStatus {
+    /// Callsigns waiting to be looked up.
+    pub queued: u64,
+    /// Lookups made since the server started.
+    pub done: u64,
+    /// The last callsign looked up.
+    pub last: Option<String>,
+}
+
+/// Everything the QRZ background work is doing.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct QrzJobsStatus {
+    pub automation: QrzAutomation,
+    pub country_fix: CountryFixStatus,
+    pub confirmations: ConfirmationsStatus,
+    pub auto_lookup: AutoLookupStatus,
 }
 
 /// What became of one QSO sent to the QRZ logbook.
@@ -431,6 +605,28 @@ mod tests {
 </QRZDatabase>"#;
 
     #[test]
+    fn fetch_replies_carry_escaped_adif() {
+        let body = "RESULT=OK&COUNT=2&ADIF=&lt;call:5&gt;5W1SA &lt;app_qrzlog_status:1&gt;C \
+                    &lt;comment:7&gt;A &amp; B&lt;eor&gt;\n&lt;call:4&gt;K1AB&lt;eor&gt;";
+        let r = parse_fetch_reply(body);
+        assert_eq!(r.result, "OK");
+        assert_eq!(r.count, 2);
+        let adif = r.adif.unwrap();
+        assert!(adif.starts_with("<call:5>5W1SA <app_qrzlog_status:1>C <comment:7>A & B<eor>"));
+        // ADIF first, fields after it.
+        let r = parse_fetch_reply("ADIF=&lt;call:4&gt;K1AB&lt;eor&gt;&RESULT=OK&COUNT=1");
+        assert_eq!((r.result.as_str(), r.count), ("OK", 1));
+        assert_eq!(r.adif.as_deref(), Some("<call:4>K1AB<eor>"));
+        // URL-encoded rather than escaped.
+        let r = parse_fetch_reply("RESULT=OK&COUNT=1&ADIF=%3Ccall%3A4%3EK1AB%3Ceor%3E");
+        assert_eq!(r.adif.as_deref(), Some("<call:4>K1AB<eor>"));
+        let r = parse_fetch_reply("RESULT=FAIL&REASON=invalid option&COUNT=0");
+        assert_eq!(r.result, "FAIL");
+        assert_eq!(r.reason.as_deref(), Some("invalid option&COUNT=0"));
+        assert!(r.adif.is_none());
+    }
+
+    #[test]
     fn a_lookup_reply_is_read() {
         let reply = parse_xml(FOUND).unwrap();
         assert_eq!(
@@ -492,6 +688,23 @@ mod tests {
         assert!(!r.session_expired() && !r.not_found());
 
         assert!(parse_xml("<a></b>").is_err());
+    }
+
+    #[test]
+    fn the_country_is_the_callsigns_not_the_mailing_address() {
+        let mut record = BTreeMap::new();
+        record.insert("call".to_owned(), "5W1SA".to_owned());
+        record.insert("land".to_owned(), "Samoa".to_owned());
+        record.insert("country".to_owned(), "Japan".to_owned());
+        assert_eq!(
+            callsign_info(&record, "t").country.as_deref(),
+            Some("Samoa")
+        );
+        record.remove("land");
+        assert_eq!(
+            callsign_info(&record, "t").country.as_deref(),
+            Some("Japan")
+        );
     }
 
     #[test]

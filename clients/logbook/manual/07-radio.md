@@ -92,14 +92,27 @@ rigctl* model (or *rigctld*) at the same address.
 | **Frequency** | As the radio shows it: `14.074.00` is 14 074.00 kHz |
 | **Band**, **mode**, **width**, **VFO** | The band, Hamlib's name for the mode (`USB`, `CW`, `PKTUSB` for data USB…), the receive bandwidth, and the VFO in use, where the radio reports them |
 | **RX / TX** | Whether the radio is transmitting, whoever keyed it (the Logbook, WS, or your microphone's PTT where the radio reports it) |
-| **Meter** | Receiving: signal strength in S units, `S7`, `S9+20`. Transmitting: output power as a percentage of full power, and SWR. Only what the radio reports is shown |
+| **Meter** | Receiving: signal strength in S units, `S7`, `S9+20`. Transmitting: the time this transmission has lasted, with power, SWR and ALC where the radio reports them. See [The meter](#the-meter) |
 
 The top bar shows the frequency and mode on every screen, with **TX** while transmitting.
 Click it to come to the Radio tab.
 
 Not every radio reports everything: the FT-857's CAT, for example, gives frequency, mode and
-transmit state but its meters only roughly. Whatever the radio can't report is simply left
-out.
+transmit state, its S-meter, and its power meter in watts, but no SWR or ALC. Whatever the radio
+can't report is simply left out.
+
+### The meter
+
+The meter is always there while the radio is connected, so the display and the operating panel
+keep their size:
+
+- **Receiving:** signal strength in S units (*S7*, *S9+20*). A radio that doesn't report it shows
+  an empty bar and *S —*.
+- **Transmitting** (in red): how long this transmission has lasted (*TX 0:12*), then whatever
+  the radio reports: output power (*PO 66%* as a share of full power, or *PO 40 W* for radios
+  that give watts, with the bar out of 100 W), *SWR 1.3* and *ALC 10%*. With no power reading,
+  the bar fills as the transmission runs towards the transmit time limit (see
+  [All the settings](#all-the-settings)).
 
 ## Tuning
 

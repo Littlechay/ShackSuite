@@ -62,10 +62,12 @@ Lookups happen in two places:
 Everything about lookups in New QSO is described in
 [Callsign lookups](03-new-qso.md#callsign-lookups). In short:
 
-- they fill in name, QTH, grid and country without overwriting anything you typed;
-- a card shows the station's details, zones, IOTA and how it QSLs;
-- answers are kept for 30 days, and **Refresh** on the card asks again;
-- if QRZ.com can't be reached, an earlier saved answer is used and the card says so.
+- they fill in name, QTH, grid and country without overwriting anything you typed. The
+  country is the DXCC country of the callsign (QRZ's `land`), not the country of the QSL
+  address, which for a DXpedition or a station with a QSL manager is somewhere else;
+- New QSO shows where the details came from, IOTA and how the station QSLs;
+- answers are kept for 30 days, and **Refresh** (beside grid and country on New QSO) asks again;
+- if QRZ.com can't be reached, an earlier saved answer is used and New QSO says so; with none, the details come from your log.
 
 ## Upload to your QRZ logbook
 
@@ -100,7 +102,64 @@ marked as uploaded and left alone.
 
 ### What upload doesn't do (yet)
 
-- **Confirmations are not brought back.** To bring QRZ.com confirmations into your log, download
-  your log from QRZ.com as ADIF and [import it](08-import-export.md) with *Update existing QSOs*.
+- **Confirmations come back separately**: see [Downloading confirmations](#downloading-confirmations).
 - **Deleting** a QSO here doesn't delete it on QRZ.com.
 - QSOs from before the start date are never sent, even if you change them.
+
+## Background work
+
+**Settings, QRZ.com: background work** has three jobs the server does by itself, with the
+Logbook open or not. Lookups are made at most one a second, and every answer is kept for 30
+days, so nothing is asked twice in that time.
+
+### Looking up stations on the air
+
+With **Look up stations heard in WSJT-X or spotted on the cluster** ticked, the server looks up
+stations that may be new for one of the awards you follow (any of the four needed
+[tiers](12-statuses-and-colours.md#station-tiers)), and, if you follow WAS, every station in
+the USA, Alaska and Hawaii. Awards you don't follow (see [Awards](09-settings.md#awards)) are no
+reason to look anyone up: with WAS off, a US station already worked and confirmed isn't looked
+up just for its state. A lookup is how a station's **state** becomes known for WAS, and its
+exact zones, grid square and position:
+decodes and spots don't carry them. The tags are right from the next decode or spot of the
+station. A station signing portable elsewhere (`/7`, `VP8/`) isn't looked up, since its callbook
+entry describes its home. Each station is tried at most once a day; at most 300 wait at a time,
+and the oldest are dropped first on a very busy band. Off to start with.
+
+### Downloading confirmations
+
+With **Download confirmations from my QRZ logbook every 6 hours** ticked (or **Download now**),
+the server fetches the QSOs your QRZ logbook marks as confirmed, 250 at a time, and marks the
+matching QSOs in this log as confirmed by QRZ. It matches them as an
+[import](08-import-export.md) does (callsign, band, mode and start time within 5 minutes).
+
+- QSOs on QRZ that aren't in this log are **not added**; the result says how many there were.
+- Nothing else in the QSO changes, so it isn't sent back to QRZ as changed.
+- The first download fetches every confirmation; after that only what changed since the day
+  before the last download.
+- It needs the **Logbook API key**. Whether QRZ confirmations count towards awards is set under
+  [Settings, Awards](09-settings.md#awards).
+
+The line beside **Download now** gives the time and result of the last download.
+
+### Fixing countries taken from QSL addresses
+
+QRZ.com gives two countries for a callsign: the callsign's own DXCC country, and the country of
+its QSL mailing address. Before 5 December 2026 lookups filled in the address's, which is wrong
+for a DXpedition or a station with a QSL manager abroad (5W1SA, Samoa, came out as Japan) and for
+Hawaii and Alaska (as *United States*).
+
+**Check the log** looks up every callsign in the log that has a country, and where a QSO's country
+is the QSL address's and that differs from the callsign's, changes it to the callsign's. A
+country you typed that is neither is left alone, and nothing else is changed.
+
+- It goes at most one lookup a second: a log with 4,000 different callsigns takes a little over
+  an hour the first time. The progress bar and the estimate show how far it has got.
+- **Stop** stops it after the lookup in progress; changes made stay. Run it again to carry on:
+  callsigns already looked up go quickly, from the saved answers.
+- It stops by itself if lookups aren't set up, or if QRZ fails five times in a row.
+- When it finishes, **… callsigns corrected** lists each change: the callsign, the old and new
+  country, and how many QSOs.
+
+Awards never used the country in the log (they work it out from the callsign), so this changes
+what the Log shows, not your award counts.

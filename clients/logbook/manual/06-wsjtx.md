@@ -25,8 +25,9 @@ In WSJT-X (or WS):
 
 1. Open **File → Settings** and the **Reporting** tab.
 2. Under **UDP Server**, set the address to `127.0.0.1` and the port to `2237`.
-3. Tick **Accept UDP requests**. This is only needed for calling stations from the Logbook, but
-   do it now.
+3. Tick **Accept UDP requests**. This is needed for everything the Logbook asks of WSJT-X:
+   calling a station, stopping a transmission, colouring stations and setting the
+   locator (see [Controlling WSJT-X from the Logbook](#controlling-wsjt-x-from-the-logbook)).
 4. Choose **OK**.
 
 The status beside the tab's title changes from *Waiting for WSJT-X…* to, for example,
@@ -44,6 +45,8 @@ frequency it reports is what is logged.
 | **Listen for WSJT-X** | Untick to stop listening altogether |
 | **Listen on address** | `127.0.0.1` accepts WSJT-X on this computer only. `0.0.0.0` accepts it from other computers on your network as well |
 | **UDP port** | Must match the port in WSJT-X's Reporting settings |
+| **Colour these stations in its Band Activity window** | New countries, countries not yet confirmed, countries new on the band or in the mode, things new for another award, and the watch list: each chosen kind is coloured in WSJT-X itself. See [Colours in WSJT-X](#colours-in-wsjt-xs-band-activity-window) |
+| **Keep its locator the same as the station's** | Sends WSJT-X the station's grid square when they differ, for portable and mobile operating. See [Your locator](#your-locator-portable-mobile-and-maritime-mobile) |
 
 Changes take effect as soon as you choose **Save**.
 
@@ -68,10 +71,24 @@ that program's own UDP forwarding to pass the messages on.
 | *Listener is off* | **Listen for WSJT-X** is unticked |
 | A message about the port | The server couldn't listen, usually because the port is in use |
 
-While connected, a strip below shows whether WSJT-X is **Transmitting**, **Decoding** or
-**Idle**, the dial frequency and mode, the station you are **Working** (with its grid if known),
-and the message being sent. **Log…** beside the station you're working opens New QSO filled in
-with it, for when you want to log a QSO by hand rather than through WSJT-X.
+While connected, a strip below shows whether WSJT-X is **Transmitting**, has **Tx enabled**
+(it will transmit next period), is **Decoding** or is **Idle**, the dial frequency and mode, the
+station you are **Working** (with its grid if known), and the message being sent. **Log…** beside
+the station you're working opens New QSO filled in with it, for when you want to log a QSO by
+hand rather than through WSJT-X.
+
+### Stopping a transmission
+
+While WSJT-X is transmitting, or has Tx enabled, a **Stop TX** button shows in the status strip,
+in the operating panel (or, with the panel hidden, the top bar) on every screen, and on the map
+beside *Working*:
+
+- **Stop TX** stops at once, as WSJT-X's **Halt Tx** button does, and turns **Enable Tx** off.
+- **After this one** (in the status strip) lets the current transmission finish, then sends no
+  more: it turns **Enable Tx** off.
+
+Like calling, this needs **Accept UDP requests** ticked in WSJT-X's Settings, Reporting; WSJT-X
+doesn't say whether it acted, so check its window if it carries on.
 
 ### Decodes
 
@@ -84,15 +101,26 @@ The newest decode is at the top; up to 300 are kept.
 | **DT** | Time offset in seconds |
 | **Hz** | Audio frequency offset |
 | **Message** | The message as decoded, such as `CQ VK2ABC QF56` or `ZL2XYZ VK2ABC -12` |
-| **Country** | The country of the station that **sent** the message |
+| **Country** | The country of the station that **sent** the message, with long official names shortened (point at one for the full name) |
 | **Status** | What the sending station would add to your log: its tier, and tags for each award it is new for. See [Station tiers](12-statuses-and-colours.md#station-tiers) |
 | *(Call)* | The **Call** button |
 
 Each row has a coloured bar at the left for the sending station's tier, and needed rows are
 tinted as well.
 
-**Show** chooses between *All decodes*, *CQ calls only*, and *Stations I need*: CQs from
-stations in one of the four needed [tiers](12-statuses-and-colours.md#station-tiers).
+Two filters above the list choose what is shown. They work the same way on the table and on
+the station cards below, so switching between the two shows the same stations:
+
+- **Show**, by what the sending station would add: *Everything*, *Needed* (one of the four
+  needed [tiers](12-statuses-and-colours.md#station-tiers)), *Country needs* (a new or
+  unconfirmed country, or one new on this band or mode), *New countries only*, or *Not yet
+  confirmed*. These are the same choices as on the DX Cluster tab.
+- **Doing**, by what the station is doing (see the table under
+  [Busy bands](#busy-bands-compact-rows-and-station-cards)): *Anything*, *Free to call*
+  (calling CQ, signing off or calling you), or *Calling CQ*.
+
+A decode whose sender can't be made out (free text, for instance) shows only when both are set
+to show everything. The station you are working is marked **Working**.
 
 Messages sent by your own station don't get a Call button.
 
@@ -123,13 +151,15 @@ right, above the list, help:
   | **Signing off** | Ends with `RR73`, `RRR` or `73` | Yes, once it finishes |
   | **In a QSO** (dashed edge, greyed) | Anything else: a reply or report to someone else | No |
 
-  A station drops off after eight periods (two minutes for FT8) without a decode, and its card
+  The table lists every decode, so it shows a station once for each message heard; the cards
+show each station once. A station drops off the cards after eight periods (two minutes for FT8) without a decode, and its card
   gets a dotted edge once it hasn't been heard for two periods.
 
 Cards can be sorted by **Most needed**, **Strongest signal**, **Furthest away**, **Audio
 frequency** (which puts them in the same order as the waterfall) or **Most recently heard**.
-Stations calling you always come first. Tick **Free to call only** to hide stations busy in a
-QSO.
+The station you are working (the DX Call in WSJT-X) always comes first, marked **Working** and
+outlined, whatever the filters say; stations calling you come next. Set **Doing** to *Free to
+call* to hide stations busy in a QSO.
 
 **Click a card** to call the station, as **Call** does. While the pointer is over the cards
 they **stay where they are**, so a card doesn't move as you reach for it at the end of a period;
@@ -137,6 +167,9 @@ new stations are added at the end, and the order catches up when the pointer lea
 
 The table suits a quiet band, when there's time to read; the cards suit a busy one. The choice
 of view, row size, sort and filter is remembered on this computer.
+
+Only the list or the cards scroll. **Key and notes**, below them, opens the colour key and a note
+on calling, and folds them away again.
 
 ## Calling a station
 
@@ -156,6 +189,69 @@ Nothing happens in WSJT-X? Check that **Accept UDP requests** is ticked (step 3 
 WSJT-X answers by matching the decode against the ones it still holds, so calling a decode from
 several periods ago, or after its Band Activity window has been cleared, may do nothing. Call
 promptly, as you would in WSJT-X itself.
+
+## Controlling WSJT-X from the Logbook
+
+Besides calling a station and stopping a transmission, the Logbook can do the following in
+WSJT-X (or WS). Each needs **Accept UDP requests** ticked in its Settings, Reporting. WSJT-X
+doesn't say whether it acted, so if nothing happens, check that box first.
+
+### Clearing the station being worked
+
+WSJT-X can't be told to forget its *DX Call*: the protocol has no way to empty it. So **Clear**
+in the Logbook, with the station being worked in the form, clears the form and leaves it clear:
+that station isn't put back until WSJT-X moves on to another. The same happens once WSJT-X logs
+the QSO. To empty WSJT-X's own box, right-click its **DX Call** button, or in WS tick **Clear DX
+Call after QSO**.
+
+### Calling CQ
+
+Call CQ from WSJT-X itself. Its network protocol can put a message in the free-text box but
+can't turn **Enable Tx** on, so a CQ button in the Logbook would only half work.
+
+### Colours in WSJT-X's Band Activity window
+
+With the kinds chosen under **Listener settings**, the server colours each station heard in
+WSJT-X's own Band Activity window, so needs are visible there as well:
+
+| Colour | Kind |
+|---|---|
+| Red, white text | A new country |
+| Orange, white text | A country worked but not yet confirmed |
+| Yellow | A country new on this band or in this mode |
+| Light blue | New for another award (a zone, state, square, prefix or reference) |
+| Purple, white text | On the watch list |
+
+A new country wins over the watch list, and the watch list over the other needs. A colour
+changes when what the station would add changes (once you work it, say), and comes off ten
+minutes after the station was last heard, or when you untick that kind. At most 90 stations are
+coloured at once. These colours replace WSJT-X's own for those callsigns; its own colouring
+carries on for everything else.
+
+### Your locator: portable, mobile and maritime mobile
+
+With **Keep its locator the same as the station's** ticked (the default), whenever WSJT-X
+reports a different locator from the station's grid square in
+[Settings, Station](09-settings.md#station), the server sends it the station's. WSJT-X uses it
+until it is restarted (it doesn't change WSJT-X's own settings), and the server sends it again
+after a restart. A less precise locator counts as the same (`RE78` against WSJT-X's `RE78ir`).
+
+So to operate portable, change the station's grid square, or have it follow this computer's
+position (see [Station](09-settings.md#station)): WSJT-X's CQs, reports and PSK Reporter spots
+then carry the right square, and so do the map, distances and the QSOs you log.
+
+### Setting WSJT-X up from a spot
+
+For an **FT8 or FT4** spot on the DX Cluster tab, while WSJT-X is connected, the row's
+button (named after the program, such as **WS**) sets everything up to work the station:
+
+- the radio goes to the usual FT8 or FT4 dial frequency for the band (if it is connected to the
+  Logbook);
+- WSJT-X changes to the mode, takes the station as its *DX Call* with its messages made up, and
+  puts its Rx frequency on the station's signal (the spot's frequency less the dial frequency).
+
+Then choose **Enable Tx** in WSJT-X to call. Clicking such a spot's card does the same. This
+works for spots up to 3 kHz above the usual dial frequency; others are tuned as usual.
 
 ## Stations calling you
 

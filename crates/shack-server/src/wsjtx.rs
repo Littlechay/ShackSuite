@@ -45,16 +45,24 @@ pub async fn get_settings(pool: &SqlitePool) -> Result<WsjtxSettings, sqlx::Erro
         enabled: row.try_get::<i64, _>("enabled")? != 0,
         bind_address: row.try_get("bind_address")?,
         port: u16::try_from(row.try_get::<i64, _>("port")?).unwrap_or(2237),
+        highlight: serde_json::from_str(&row.try_get::<String, _>("highlight")?)
+            .unwrap_or_default(),
+        send_locator: row.try_get::<i64, _>("send_locator")? != 0,
     })
 }
 
 async fn put_settings(pool: &SqlitePool, s: &WsjtxSettings) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE wsjtx_settings SET enabled = ?, bind_address = ?, port = ? WHERE id = 1")
-        .bind(i64::from(s.enabled))
-        .bind(&s.bind_address)
-        .bind(i64::from(s.port))
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "UPDATE wsjtx_settings SET enabled = ?, bind_address = ?, port = ?, highlight = ?, \
+         send_locator = ? WHERE id = 1",
+    )
+    .bind(i64::from(s.enabled))
+    .bind(&s.bind_address)
+    .bind(i64::from(s.port))
+    .bind(serde_json::to_string(&s.highlight).unwrap_or_else(|_| "[]".into()))
+    .bind(i64::from(s.send_locator))
+    .execute(pool)
+    .await?;
     Ok(())
 }
 
@@ -107,7 +115,32 @@ struct Inner {
     last_adif: Mutex<Option<Instant>>,
     /// Wakes the listener when the settings change.
     changed: Notify,
+    /// The settings in force.
+    settings: Mutex<WsjtxSettings>,
+    /// Callsigns coloured in WSJT-X's Band Activity window: the highlight's key, the
+    /// instance, and when the station was last heard.
+    highlighted: Mutex<HashMap<String, Highlighted>>,
+    /// The station's locator, read from the database at most every half minute.
+    station_grid: Mutex<Option<(Instant, String)>>,
+    /// The locator last sent to each WSJT-X instance, and when.
+    location_sent: Mutex<HashMap<String, (String, Instant)>>,
 }
+
+/// A highlight's background and text colours.
+type Colours = (wsjtx::Rgb, wsjtx::Rgb);
+
+struct Highlighted {
+    key: &'static str,
+    id: String,
+    heard: Instant,
+}
+
+/// A highlight is taken off a station not heard for this long.
+const HIGHLIGHT_FOR: Duration = Duration::from_secs(10 * 60);
+/// At most this many stations are highlighted at once (WSJT-X asks for about 100).
+const MAX_HIGHLIGHTS: usize = 90;
+/// A locator WSJT-X doesn't take up is sent again after this long.
+const LOCATION_AGAIN: Duration = Duration::from_secs(60);
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -122,6 +155,134 @@ impl Inner {
         };
         self.bus
             .publish(ServerEvent::WsjtxStatus(Box::new(snapshot)));
+    }
+
+    /// Sends one datagram to a WSJT-X instance, if it is known. Failures only matter to the
+    /// next try, so they are ignored.
+    async fn send_to(&self, id: &str, datagram: &[u8]) {
+        let socket = lock(&self.socket).clone();
+        let peer = lock(&self.peers).get(id).copied();
+        if let (Some(socket), Some(peer)) = (socket, peer) {
+            let _ = socket.send_to(datagram, peer).await;
+        }
+    }
+
+    /// Colours a heard station in WSJT-X's Band Activity window as the settings ask, changes
+    /// its colour when what it would add changes, or takes the colour off.
+    async fn highlight_station(&self, id: &str, heard: &wsjtx::Heard) {
+        let chosen = lock(&self.settings).highlight.clone();
+        let wanted = wsjtx::highlight_for(heard.tier, heard.watch.is_some(), &chosen);
+        let mut send: Vec<(String, String, Option<Colours>)> = Vec::new();
+        {
+            let mut map = lock(&self.highlighted);
+            let current = map.get_mut(&heard.call);
+            match (wanted, current) {
+                (Some((key, ..)), Some(h)) if h.key == key => {
+                    h.heard = Instant::now();
+                    h.id = id.to_owned();
+                }
+                (Some((key, bg, fg)), _) => {
+                    map.insert(
+                        heard.call.clone(),
+                        Highlighted {
+                            key,
+                            id: id.to_owned(),
+                            heard: Instant::now(),
+                        },
+                    );
+                    send.push((id.to_owned(), heard.call.clone(), Some((bg, fg))));
+                    // Too many: the station heard longest ago loses its colour.
+                    while map.len() > MAX_HIGHLIGHTS {
+                        let Some(oldest) = map
+                            .iter()
+                            .min_by_key(|(_, h)| h.heard)
+                            .map(|(c, _)| c.clone())
+                        else {
+                            break;
+                        };
+                        if let Some(h) = map.remove(&oldest) {
+                            send.push((h.id, oldest, None));
+                        }
+                    }
+                }
+                (None, Some(_)) => {
+                    if let Some(h) = map.remove(&heard.call) {
+                        send.push((h.id, heard.call.clone(), None));
+                    }
+                }
+                (None, None) => {}
+            }
+        }
+        for (id, call, colours) in send {
+            self.send_to(&id, &wsjtx::highlight(&id, &call, colours))
+                .await;
+        }
+    }
+
+    /// Takes the colour off the highlighted stations that match.
+    async fn clear_highlights(&self, which: impl Fn(&Highlighted) -> bool) {
+        let gone: Vec<(String, String)> = {
+            let mut map = lock(&self.highlighted);
+            let calls: Vec<String> = map
+                .iter()
+                .filter(|(_, h)| which(h))
+                .map(|(c, _)| c.clone())
+                .collect();
+            calls
+                .into_iter()
+                .filter_map(|c| map.remove(&c).map(|h| (h.id, c)))
+                .collect()
+        };
+        for (id, call) in gone {
+            self.send_to(&id, &wsjtx::highlight(&id, &call, None)).await;
+        }
+    }
+
+    /// Sends WSJT-X the station's locator when it is using another one, for portable and
+    /// mobile operating where the station's locator changes. A locator less precise than
+    /// WSJT-X's own (`RE78` against `RE78ux`) counts as the same.
+    async fn sync_location(&self, status: &WsjtxStatus) {
+        if !lock(&self.settings).send_locator {
+            return;
+        }
+        let cached = lock(&self.station_grid)
+            .as_ref()
+            .filter(|(at, _)| at.elapsed() < Duration::from_secs(30))
+            .map(|(_, g)| g.clone());
+        let grid = match cached {
+            Some(g) => g,
+            None => {
+                let g = crate::store::get_station(&self.db)
+                    .await
+                    .ok()
+                    .flatten()
+                    .and_then(|s| s.grid_square)
+                    .unwrap_or_default();
+                *lock(&self.station_grid) = Some((Instant::now(), g.clone()));
+                g
+            }
+        };
+        // WSJT-X takes four or six characters.
+        let Some(grid) = shackcore::history::grid6(&grid) else {
+            return;
+        };
+        let theirs = status.de_grid.trim().to_ascii_uppercase();
+        let ours = grid.to_ascii_uppercase();
+        if theirs.starts_with(&ours) {
+            return;
+        }
+        {
+            let mut sent = lock(&self.location_sent);
+            if let Some((g, at)) = sent.get(&status.id)
+                && g == &grid
+                && at.elapsed() < LOCATION_AGAIN
+            {
+                return;
+            }
+            sent.insert(status.id.clone(), (grid.clone(), Instant::now()));
+        }
+        self.send_to(&status.id, &wsjtx::location(&status.id, &grid))
+            .await;
     }
 
     fn set_listener(&self, state: ListenerState, message: Option<String>) {
@@ -154,6 +315,10 @@ impl WsjtxHandle {
             grids: Mutex::default(),
             last_adif: Mutex::default(),
             changed: Notify::new(),
+            settings: Mutex::default(),
+            highlighted: Mutex::default(),
+            station_grid: Mutex::default(),
+            location_sent: Mutex::default(),
         });
         tokio::spawn(run(inner.clone()));
         Self { inner }
@@ -210,9 +375,69 @@ impl WsjtxHandle {
         Ok(decode)
     }
 
-    /// Stores new settings and makes the listener use them.
+    /// Asks every WSJT-X instance heard from to stop transmitting: at once (`Halt Tx`), or
+    /// after the current transmission (`after_this_one`, which turns off *Enable Tx*).
+    pub async fn halt(&self, after_this_one: bool) -> Result<(), CallError> {
+        let socket = lock(&self.inner.socket)
+            .clone()
+            .ok_or(CallError::NotListening)?;
+        if !lock(&self.inner.link).connected() {
+            return Err(CallError::NotConnected);
+        }
+        let peers: Vec<(String, std::net::SocketAddr)> = lock(&self.inner.peers)
+            .iter()
+            .map(|(id, addr)| (id.clone(), *addr))
+            .collect();
+        if peers.is_empty() {
+            return Err(CallError::NotConnected);
+        }
+        for (id, peer) in peers {
+            socket
+                .send_to(&wsjtx::halt_tx(&id, after_this_one), peer)
+                .await
+                .map_err(|e| CallError::Send(e.to_string()))?;
+        }
+        Ok(())
+    }
+
+    /// Sets WSJT-X's mode and DX call and grid, and has it make up the messages.
+    pub async fn configure(&self, c: &wsjtx::WsjtxConfigureRequest) -> Result<(), CallError> {
+        self.send_all(|id| wsjtx::configure(id, c)).await
+    }
+
+    /// Sends a datagram, built for each instance, to every WSJT-X instance heard from.
+    async fn send_all(&self, build: impl Fn(&str) -> Vec<u8>) -> Result<(), CallError> {
+        let socket = lock(&self.inner.socket)
+            .clone()
+            .ok_or(CallError::NotListening)?;
+        if !lock(&self.inner.link).connected() {
+            return Err(CallError::NotConnected);
+        }
+        let peers: Vec<(String, SocketAddr)> = lock(&self.inner.peers)
+            .iter()
+            .map(|(id, addr)| (id.clone(), *addr))
+            .collect();
+        if peers.is_empty() {
+            return Err(CallError::NotConnected);
+        }
+        for (id, peer) in peers {
+            socket
+                .send_to(&build(&id), peer)
+                .await
+                .map_err(|e| CallError::Send(e.to_string()))?;
+        }
+        Ok(())
+    }
+
+    /// Stores new settings and makes the listener use them. Highlights no longer wanted are
+    /// taken off at once.
     pub async fn apply(&self, settings: &WsjtxSettings) -> Result<(), sqlx::Error> {
         put_settings(&self.inner.db, settings).await?;
+        *lock(&self.inner.settings) = settings.clone();
+        self.inner
+            .clear_highlights(|h| !settings.highlight.iter().any(|k| k == h.key))
+            .await;
+        lock(&self.inner.location_sent).clear();
         self.inner.changed.notify_one();
         Ok(())
     }
@@ -247,6 +472,7 @@ impl std::fmt::Display for CallError {
 async fn run(inner: Arc<Inner>) {
     loop {
         let settings = get_settings(&inner.db).await.unwrap_or_default();
+        *lock(&inner.settings) = settings.clone();
         if !settings.enabled {
             inner.set_listener(ListenerState::Disabled, None);
             inner.changed.notified().await;
@@ -290,6 +516,7 @@ async fn listen(inner: &Arc<Inner>, socket: &UdpSocket) {
                 if flipped {
                     inner.publish_link();
                 }
+                inner.clear_highlights(|h| h.heard.elapsed() > HIGHLIGHT_FOR).await;
             }
             received = socket.recv_from(&mut buf) => {
                 let Ok((len, from)) = received else { continue };
@@ -321,6 +548,7 @@ async fn handle(inner: &Arc<Inner>, message: Message) {
             inner.publish_link();
         }
         Message::Status(s) => {
+            inner.sync_location(&s).await;
             {
                 let mut link = lock(&inner.link);
                 link.program = Some(s.id.clone());
@@ -328,7 +556,12 @@ async fn handle(inner: &Arc<Inner>, message: Message) {
             }
             inner.publish_link();
         }
-        Message::Close { .. } => inner.publish_link(),
+        Message::Close { ref id } => {
+            // A restarted WSJT-X has forgotten the locator and the colours.
+            lock(&inner.location_sent).remove(id);
+            lock(&inner.highlighted).retain(|_, h| &h.id != id);
+            inner.publish_link();
+        }
         Message::Decode(mut d) => {
             let (band, mode, de_call) = {
                 let link = lock(&inner.link);
@@ -355,6 +588,7 @@ async fn handle(inner: &Arc<Inner>, message: Message) {
                         None => heard.grid = grids.get(&heard.call).cloned(),
                     }
                 }
+                let mut home_grid = None;
                 if let Ok(standing) = inner
                     .dxcc
                     .stand(Station {
@@ -370,13 +604,20 @@ async fn handle(inner: &Arc<Inner>, message: Message) {
                     heard.country = standing.country;
                     heard.needs = standing.needs;
                     heard.tier = Some(standing.tier);
+                    heard.watch = standing.watch;
+                    home_grid = standing.home_grid;
                 }
-                heard.position = inner
+                // Its locator if it sent one, else its callbook locator, else its country.
+                heard.position = match (&heard.grid, home_grid.as_deref()) {
+                    (None, Some(home)) => shackcore::geo::Position::from_callbook(home),
+                    _ => None,
+                }
+                .or(inner
                     .dxcc
                     .position(&heard.call, heard.grid.as_deref())
                     .await
                     .ok()
-                    .flatten();
+                    .flatten());
             }
             // A CQ's caller is the station heard, so its status is already known.
             if let Some(call) = d.cq_call.clone() {
@@ -401,6 +642,9 @@ async fn handle(inner: &Arc<Inner>, message: Message) {
                         }
                     }
                 }
+            }
+            if let Some(heard) = d.heard.as_ref().filter(|_| !d.off_air) {
+                inner.highlight_station(&d.id, heard).await;
             }
             {
                 let mut decodes = lock(&inner.decodes);

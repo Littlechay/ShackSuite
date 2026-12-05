@@ -40,6 +40,26 @@ export const NEEDED_TIERS: readonly Tier[] = ["dxcc", "dxcc_unconfirmed", "slot"
 /** Tiers that concern the DXCC entity: new, unconfirmed, or new on this band or mode. */
 export const COUNTRY_TIERS: readonly Tier[] = ["dxcc", "dxcc_unconfirmed", "slot"];
 
+/** Which stations to show, by what they would add. The same choices on every list. */
+export type NeedFilter = "all" | "needed" | "country" | "atno" | "unconfirmed";
+
+/** Whether a station passes a need filter. `status` is its plain status, used only for
+ *  "not yet confirmed". */
+export function needPasses(tier: Tier, status: SpotStatus | null | undefined, show: NeedFilter): boolean {
+  switch (show) {
+    case "atno":
+      return tier === "dxcc";
+    case "country":
+      return COUNTRY_TIERS.includes(tier);
+    case "needed":
+      return NEEDED_TIERS.includes(tier);
+    case "unconfirmed":
+      return status !== "confirmed" && tier !== "confirmed";
+    default:
+      return true;
+  }
+}
+
 /** Position of a tier in [`TIERS`]: lower is more wanted. */
 export function tierRank(tier: Tier): number {
   return TIERS.indexOf(tier);
@@ -146,6 +166,21 @@ export const ACTIVITY_LABEL: Record<Activity, string> = {
 /** Whether a station doing this can be called now (it is free, or about to be). */
 export function isCallable(a: Activity): boolean {
   return a !== "busy";
+}
+
+/** Which stations to show, by what they are doing. */
+export type ActivityFilter = "any" | "free" | "cq";
+
+/** Whether a station doing `a` passes an activity filter. */
+export function activityPasses(a: Activity, show: ActivityFilter): boolean {
+  if (show === "cq") return a === "cq";
+  if (show === "free") return isCallable(a);
+  return true;
+}
+
+/** What the station sending a decode is doing, judged from the message. */
+export function decodeActivity(d: WsjtxDecode): Activity {
+  return activityOf(d, d.heard?.call ?? "");
 }
 
 function activityOf(d: WsjtxDecode, call: string): Activity {

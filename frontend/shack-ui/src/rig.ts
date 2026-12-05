@@ -83,3 +83,94 @@ export function meterFraction(db: number): number {
   const f = db <= 0 ? 0.6 * Math.max(0, (db + 54) / 54) : 0.6 + 0.4 * Math.min(1, db / 60);
   return Math.round(f * 1000) / 1000;
 }
+
+/** What the meter shows: signal strength when receiving; when transmitting, power, SWR and
+ *  ALC where the radio reports them, and always how long this transmission has lasted. */
+export interface RigMeter {
+  tx: boolean;
+  /** How full the bar is, 0 to 1. */
+  fraction: number;
+  label: string;
+  title: string;
+  /** The bar has a reading (otherwise it is an empty place holder). */
+  reading: boolean;
+}
+
+/** `0:12`, `1:05` */
+export function minutesSeconds(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** The meter for a radio's state. `txSeconds` is how long the radio has been transmitting.
+ *  When transmitting and the radio reports no power, the bar shows the transmission against
+ *  the server's time limit instead. */
+export function rigMeter(
+  rig: {
+    ptt: boolean;
+    strength_db?: number | null;
+    power?: number | null;
+    power_w?: number | null;
+    swr?: number | null;
+    alc?: number | null;
+    tx_timeout_s: number;
+  },
+  txSeconds = 0,
+): RigMeter {
+  if (rig.ptt) {
+    const parts = [`TX ${minutesSeconds(txSeconds)}`];
+    let fraction: number | null = null;
+    let title = "Transmitting";
+    if (rig.power != null) {
+      parts.push(`PO ${Math.round(rig.power * 100)}%`);
+      fraction = rig.power;
+      title = "Output power, as a share of full power";
+    } else if (rig.power_w != null) {
+      parts.push(`PO ${Math.round(rig.power_w)} W`);
+      fraction = Math.min(1, rig.power_w / 100);
+      title = "Output power in watts (the bar is out of 100 W)";
+    }
+    if (rig.swr != null) parts.push(`SWR ${rig.swr.toFixed(1)}`);
+    if (rig.alc != null) parts.push(`ALC ${Math.round(rig.alc * 100)}%`);
+    if (fraction === null) {
+      fraction = Math.min(1, txSeconds / Math.max(1, rig.tx_timeout_s));
+      title = `Transmitting: the bar is this transmission against the ${minutesSeconds(rig.tx_timeout_s)} limit (the radio reports no power reading)`;
+    }
+    return { tx: true, fraction, label: parts.join(" · "), title, reading: true };
+  }
+  if (rig.strength_db == null) {
+    return { tx: false, fraction: 0, label: "S —", title: "The radio doesn't report signal strength", reading: false };
+  }
+  return {
+    tx: false,
+    fraction: meterFraction(rig.strength_db),
+    label: sUnits(rig.strength_db),
+    title: `Signal strength: ${rig.strength_db} dB from S9`,
+    reading: true,
+  };
+}
+
+/** The usual dial frequencies (kHz) for FT8 and FT4, by band. */
+const WSJT_DIALS: Record<string, Record<string, number>> = {
+  FT8: {
+    "160m": 1840, "80m": 3573, "60m": 5357, "40m": 7074, "30m": 10136, "20m": 14074, "17m": 18100,
+    "15m": 21074, "12m": 24915, "10m": 28074, "6m": 50313, "2m": 144174,
+  },
+  FT4: {
+    "80m": 3575.5, "40m": 7047.5, "30m": 10140, "20m": 14080, "17m": 18104, "15m": 21140, "12m": 24919,
+    "10m": 28180, "6m": 50318, "2m": 144170,
+  },
+};
+
+/** Where to put the radio and WSJT-X to work a station spotted at `freqKhz` in FT8 or FT4: the
+ *  usual dial frequency (Hz) and the station's audio offset (Hz) above it. `null` when the
+ *  spot isn't within an ordinary passband (0.1 to 3 kHz) above the usual dial frequency. */
+export function wsjtDial(freqKhz: number, mode: string): { dialHz: number; rxDf: number } | null {
+  const dials = WSJT_DIALS[mode.trim().toUpperCase()];
+  if (!dials) return null;
+  for (const dial of Object.values(dials)) {
+    const offset = Math.round((freqKhz - dial) * 1000);
+    if (offset >= 100 && offset <= 3000) return { dialHz: Math.round(dial * 1000), rxDf: offset };
+  }
+  return null;
+}

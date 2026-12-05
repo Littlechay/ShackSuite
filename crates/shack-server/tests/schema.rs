@@ -47,10 +47,10 @@ async fn migration_creates_the_expected_tables() {
 #[tokio::test]
 async fn migrating_twice_is_harmless() {
     let pool = migrated_pool().await;
-    assert_eq!(db::schema_version(&pool).await.unwrap(), 9);
+    assert_eq!(db::schema_version(&pool).await.unwrap(), 14);
 
     db::migrate(&pool).await.unwrap();
-    assert_eq!(db::schema_version(&pool).await.unwrap(), 9);
+    assert_eq!(db::schema_version(&pool).await.unwrap(), 14);
 }
 
 #[tokio::test]
@@ -236,7 +236,7 @@ async fn data_and_schema_version_survive_reopening_the_file() {
     // A second start must accept the already-applied migration (its checksum is verified).
     let pool = db::open(&database.0).await.unwrap();
     db::migrate(&pool).await.unwrap();
-    assert_eq!(db::schema_version(&pool).await.unwrap(), 9);
+    assert_eq!(db::schema_version(&pool).await.unwrap(), 14);
     assert_eq!(count_qsos(&pool).await, 1);
     pool.close().await;
 }

@@ -712,7 +712,9 @@ async fn read(
             return Ok(None);
         }
         let reply = rig.ask(command).await?;
-        if is_unsupported(reply.code) {
+        // Drivers answer a level they don't have with "invalid parameter" (the FT-857 does
+        // for RFPOWER_METER, SWR and ALC), which for a fixed level name means the same.
+        if is_unsupported(reply.code) || (command.starts_with("get_level") && reply.code == -1) {
             unsupported.insert(command);
         }
         Ok(reply.ok().then_some(reply))
@@ -723,15 +725,26 @@ async fn read(
         .unwrap_or(keyed.since.is_some());
     let vfo = optional(rig, unsupported, "get_vfo").await?;
     let level = |r: Option<Reply>| r.and_then(|r| r.value().and_then(|v| v.parse::<f32>().ok()));
-    let (strength, power, swr) = if ptt {
+    let (strength, power, power_w, swr, alc) = if ptt {
+        let power = level(optional(rig, unsupported, "get_level RFPOWER_METER").await?);
+        // Radios without a power fraction may still give watts (the FT-857 does).
+        let power_w = if power.is_none() {
+            level(optional(rig, unsupported, "get_level RFPOWER_METER_WATTS").await?)
+        } else {
+            None
+        };
         (
             None,
-            level(optional(rig, unsupported, "get_level RFPOWER_METER").await?),
+            power,
+            power_w,
             level(optional(rig, unsupported, "get_level SWR").await?),
+            level(optional(rig, unsupported, "get_level ALC").await?),
         )
     } else {
         (
             level(optional(rig, unsupported, "get_level STRENGTH").await?),
+            None,
+            None,
             None,
             None,
         )
@@ -763,7 +776,9 @@ async fn read(
         s.strength_db = strength.map(|v| v.round() as i32);
         // Hamlib gives power as 0 to 1, but some drivers give watts: only fractions are kept.
         s.power = power.filter(|p| (0.0..=1.0).contains(p));
+        s.power_w = power_w.filter(|&w| w > 0.0 && w < 5000.0);
         s.swr = swr.filter(|&s| s >= 1.0);
+        s.alc = alc.filter(|a| (0.0..=1.0).contains(a));
     });
     Ok(())
 }

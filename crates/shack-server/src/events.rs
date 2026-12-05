@@ -39,6 +39,11 @@ pub enum ServerEvent {
     PskReport(Box<PskReport>),
     /// The radio's frequency, mode, PTT or link changed.
     RigState(Box<RigState>),
+    /// New sun and geomagnetic indices from NOAA.
+    Solar(Box<shackcore::solar::SolarIndices>),
+    /// The server changed many QSOs at once (confirmations downloaded, countries fixed), so
+    /// clients showing the log should reload it.
+    LogChanged,
 }
 
 impl ServerEvent {
@@ -50,12 +55,14 @@ impl ServerEvent {
             Self::ClusterLine(l) => ("cluster_line", serde_json::to_string(l)),
             Self::WsjtxStatus(s) => ("wsjtx_status", serde_json::to_string(s)),
             Self::WsjtxDecode(d) => ("wsjtx_decode", serde_json::to_string(d)),
+            Self::Solar(s) => ("solar", serde_json::to_string(s)),
             Self::WsjtxClear => ("wsjtx_clear", Ok("{}".to_owned())),
             Self::QsoLogged(q) => ("qso_logged", serde_json::to_string(q)),
             Self::QsoUpdated(id) => ("qso_updated", Ok(format!("{{\"id\":{id}}}"))),
             Self::PskStatus(s) => ("psk_status", serde_json::to_string(s)),
             Self::PskReport(r) => ("psk_report", serde_json::to_string(r)),
             Self::RigState(r) => ("rig_state", serde_json::to_string(r)),
+            Self::LogChanged => ("log_changed", Ok("{}".to_owned())),
         };
         Event::default()
             .event(name)

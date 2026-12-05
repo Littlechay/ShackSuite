@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { expireCallers, noteCaller, subscribeEvents, utcDate, utcTime } from "@shacksuite/ui";
-  import { alertPrefs, playCallAlert } from "./lib/alerts.svelte";
+  import { onMount, untrack } from "svelte";
+  import { bandForFreq, expireCallers, noteCaller, subscribeEvents, utcDate, utcTime, type Position } from "@shacksuite/ui";
+  import { alertForStation, playCallAlert } from "./lib/alerts.svelte";
   import { ptt } from "./lib/ptt.svelte";
   import RadioView from "./lib/RadioView.svelte";
   import { formatFreq } from "@shacksuite/ui";
@@ -12,9 +12,30 @@
   import SettingsView from "./lib/SettingsView.svelte";
   import ClusterView from "./lib/ClusterView.svelte";
   import WsjtxView from "./lib/WsjtxView.svelte";
+  import StopTx from "./lib/StopTx.svelte";
   import MapView from "./lib/MapView.svelte";
   import HelpView from "./lib/HelpView.svelte";
   import { chapterForTab } from "./lib/help/chapters";
+  import type { TabId } from "./lib/state.svelte";
+  import OpsPanel from "./lib/OpsPanel.svelte";
+  import { layout, wideEnough } from "./lib/layoutPrefs.svelte";
+  import { position } from "./lib/position.svelte";
+  import { batched } from "./lib/batch";
+  // The QSO being entered lives for the whole session, so spots can be sent to it from any
+  // screen.
+  import "./lib/qsoDraft.svelte";
+
+  let windowWidth = $state(window.innerWidth);
+  let windowHeight = $state(window.innerHeight);
+  /** Where the operating panel goes now: its setting, with `auto` decided by the window. */
+  const panelPlace = $derived(
+    layout.place === "auto" ? (wideEnough(windowWidth, windowHeight) ? "right" : "bottom") : layout.place,
+  );
+  const panelAcross = $derived(panelPlace === "top" || panelPlace === "bottom");
+  const panelFirst = $derived(panelPlace === "left" || panelPlace === "top");
+
+  /** Screens that fill the window, with their own list or map scrolling inside. */
+  const FILL_TABS: TabId[] = ["log", "cluster", "wsjtx", "map", "help"];
 
   const tabs = [
     { id: "log", label: "Log" },
@@ -36,6 +57,12 @@
   /** F1: the manual's chapter for this screen, or back from the manual to the screen. */
   function keydown(event: KeyboardEvent) {
     ptt.keydown(event);
+    if (event.key === "F2") {
+      // Shows or hides the operating panel.
+      event.preventDefault();
+      layout.panel = !layout.panel;
+      return;
+    }
     if (event.key !== "F1") return;
     event.preventDefault();
     if (app.tab === "help") app.closeHelp();
@@ -44,18 +71,42 @@
 
   let now = $state(new Date());
 
+  // Following this computer's position for the station's locator, when chosen.
+  $effect(() => {
+    void [app.connected, position.following];
+    untrack(() => position.sync());
+  });
+
+  // The meter's TX clock ticks every second while transmitting.
+  $effect(() => {
+    if (app.txSince === null) return;
+    const id = setInterval(() => (app.txNow = Date.now()), 1000);
+    return () => clearInterval(id);
+  });
+
+  // Where heard stations are, noted a period's decodes at a time.
+  const heardBatch = batched<{ call: string; position?: Position | null }>((list) => app.noteHeard(list));
+
   // Contacts logged by another program (WSJT-X) change the log while we are looking at it.
   $effect(() =>
     subscribeEvents(app.serverUrl, {
       onQsoLogged: (q) => {
         app.bumpLog();
+        if (q.callsign) app.wsLogged = { call: q.callsign.toUpperCase(), at: Date.now() };
         const what = [q.band, q.mode].filter(Boolean).join(" ");
         app.showNotice(`${q.added ? "Logged" : "Updated"} ${q.callsign ?? "a QSO"}${what ? ` (${what})` : ""} from WSJT-X`);
       },
       // Details filled in from QRZ.com after WSJT-X logged a QSO.
       onQsoUpdated: () => app.bumpLog(),
+      onLogChanged: () => app.bumpLog(),
+      onSolar: (indices) => {
+        app.solar = indices;
+      },
       onRigState: (state) => {
         app.rig = state;
+        const keyed = state.link === "connected" && state.ptt;
+        if (keyed && app.txSince === null) app.txSince = app.txNow = Date.now();
+        if (!keyed) app.txSince = null;
         if (state.link !== "connected") ptt.release();
       },
       onWsjtxStatus: (link) => {
@@ -65,9 +116,27 @@
       },
       onWsjtxDecode: (decode) => {
         const r = noteCaller(app.callers, decode, app.working);
-        if (r.callers.length === 0 && app.callers.length === 0) return;
-        app.callers = r.callers;
-        if (r.isNew && alertPrefs.sound) playCallAlert();
+        if (r.callers.length > 0 || app.callers.length > 0) {
+          app.callers = r.callers;
+          if (r.isNew) playCallAlert();
+        }
+        // A new country, another country need or a watched station, heard: not one calling
+        // us (that has its own sound), the one being worked, or ourselves.
+        const heard = decode.heard;
+        if (heard) heardBatch.push(heard);
+        const own = (app.wsjtx?.status?.de_call || app.station?.callsign || "").toUpperCase();
+        if (heard && !decode.to_me && !decode.off_air && heard.call !== app.working && heard.call !== own) {
+          const dial = app.wsjtx?.status?.dial_freq_hz;
+          alertForStation({
+            call: heard.call,
+            band: dial ? bandForFreq(dial / 1e6) : null,
+            tier: heard.tier,
+            watch: heard.watch,
+          });
+        }
+      },
+      onSpot: (spot) => {
+        alertForStation({ call: spot.dx_call, band: spot.band, tier: spot.tier, watch: spot.watch });
       },
     }),
   );
@@ -117,7 +186,13 @@
   });
 </script>
 
-<svelte:window onkeydown={keydown} onkeyup={ptt.keyup} onblur={ptt.blur} />
+<svelte:window
+  onkeydown={keydown}
+  onkeyup={ptt.keyup}
+  onblur={ptt.blur}
+  bind:innerWidth={windowWidth}
+  bind:innerHeight={windowHeight}
+/>
 
 <header class="topbar">
   <div class="brand">
@@ -138,7 +213,9 @@
   </div>
 
   <div class="status">
-    {#if app.rig && app.rig.link !== "off"}
+    <!-- With the operating panel shown, the radio, Stop TX and the clock are there instead. -->
+    {#if !layout.panel}<StopTx compact />{/if}
+    {#if !layout.panel && app.rig && app.rig.link !== "off"}
       <button
         class="rig-readout"
         class:tx={app.rig.ptt}
@@ -158,7 +235,16 @@
     {#if app.station}
       <span class="callsign">{app.station.callsign}</span>
     {/if}
-    <span class="clock" title="Current UTC time, {utcDate(now)}"><span class="clock-date">{utcDate(now)}</span>{utcTime(now)} UTC</span>
+    {#if !layout.panel}
+      <span class="clock" title="Current UTC time, {utcDate(now)}"><span class="clock-date">{utcDate(now)}</span>{utcTime(now)} UTC</span>
+    {/if}
+    <button
+      class="panel-toggle"
+      aria-pressed={layout.panel}
+      onclick={() => (layout.panel = !layout.panel)}
+      title={layout.panel ? "Hide the operating panel (F2)" : "Show the operating panel: log form, radio and clock (F2)"}
+      >Panel</button
+    >
     <span
       class="conn"
       class:ok={app.connection.state === "ok"}
@@ -179,7 +265,9 @@
   </div>
 </header>
 
-<main class:full={app.tab === "map" || app.tab === "help"}>
+<div class="workspace" class:across={panelAcross}>
+{#if layout.panel && panelFirst}<OpsPanel shape={panelAcross ? "across" : "side"} />{/if}
+<main class:fill={FILL_TABS.includes(app.tab)}>
   {#if app.connection.state === "down"}
     <div class="banner error" role="alert">
       {app.connection.message}
@@ -236,3 +324,5 @@
     <SettingsView />
   {/if}
 </main>
+{#if layout.panel && !panelFirst}<OpsPanel shape={panelAcross ? "across" : "side"} />{/if}
+</div>

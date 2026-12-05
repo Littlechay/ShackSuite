@@ -1,5 +1,5 @@
 import type { Spot } from "./api";
-import { COUNTRY_TIERS, NEEDED_TIERS, tierFromStatus } from "./needs";
+import { NEEDED_TIERS, needPasses, tierFromStatus, type NeedFilter } from "./needs";
 
 /** Which spots to show. Empty lists and blank text mean "no restriction". */
 export interface SpotFilter {
@@ -53,7 +53,7 @@ export const STATUS_LABEL: Record<Spot["status"], string> = {
 };
 
 /** Which spots to show, by what they would add. */
-export type StatusFilter = "all" | "needed" | "country" | "atno" | "unconfirmed";
+export type StatusFilter = NeedFilter;
 
 /** The spot's tier (worked out from its status if the server sent none). */
 export function spotTier(spot: Spot) {
@@ -67,11 +67,19 @@ export function isNeeded(spot: Spot): boolean {
 
 /** Whether to show a spot given the status filter. */
 export function statusPasses(spot: Spot, show: StatusFilter): boolean {
-  if (show === "atno") return spotTier(spot) === "dxcc";
-  if (show === "country") return COUNTRY_TIERS.includes(spotTier(spot));
-  if (show === "needed") return isNeeded(spot);
-  if (show === "unconfirmed") return spot.status !== "confirmed";
-  return true;
+  return needPasses(spotTier(spot), spot.status, show);
+}
+
+/** Why a spot's callsign may be a misreading, in words (see the server's `Spot.suspect`). */
+export function suspectText(reason: string): string {
+  switch (reason) {
+    case "not_a_callsign":
+      return "not a possible callsign";
+    case "one_skimmer":
+      return "only one skimmer has heard it";
+    default:
+      return reason;
+  }
 }
 
 /** `HH:MM` (UTC) from a spot's ISO timestamp. */

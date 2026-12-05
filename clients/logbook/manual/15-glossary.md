@@ -3,6 +3,12 @@
 
 Terms used in the Logbook and in this manual.
 
+### A index
+
+A day's measure of disturbance in the Earth's magnetic field, from 0 upwards, worked out from
+the K index. Under about 10 is quiet; 30 or more is a disturbed day, hard on high-latitude paths.
+See [Sun and band conditions](03-new-qso.md#sun-and-band-conditions).
+
 ### ADIF
 
 *Amateur Data Interchange Format.* The standard file format for exchanging logs between
@@ -82,6 +88,11 @@ well.
 
 *Islands On The Air.* An award for island groups, each with a reference such as `OC-036`.
 
+### K index
+
+How disturbed the Earth's magnetic field has been over the last three hours, from 0 (quiet) to 9.
+5 or more is a geomagnetic storm.
+
 ### LoTW
 
 *Logbook of The World*, the ARRL's confirmation service, accepted for DXCC.
@@ -116,6 +127,12 @@ country new on this band or mode, or something new for another award. See
 ### Node
 
 One server in the DX cluster network.
+
+### Operating panel
+
+The optional strip with the time, the radio, a compact log form and the station checked against
+your log, which stays in view whichever screen is open. See
+[The operating panel](03-new-qso.md#the-operating-panel).
 
 ### POTA
 
@@ -158,13 +175,32 @@ QRZ.com. See [How the pieces fit together](01-getting-started.md#how-the-pieces-
 *Summits On The Air.* Operating from or working summits, each with a reference such as
 `W6/CT-001`.
 
+### SFI (solar flux)
+
+The sun's radio output at 10.7 cm (2,800 MHz), in solar flux units. It tracks how much the sun
+ionises the upper atmosphere: higher SFI opens the higher HF bands. Around 65 at the bottom of a
+solar cycle, 150 to 250 near its top.
+
 ### SNR
 
 Signal-to-noise ratio, in dB.
 
 ### Slot
 
-A DXCC entity on one band, or in one mode group. *New band or mode* is a new slot.
+A DXCC entity on one band, or in one mode group. *New band or mode* is a new slot. The station
+check shows an entity's slots as a grid of bands and mode groups.
+
+### Skimmer (RBN)
+
+A receiver that decodes CW and RTTY by itself and spots every station it hears to the
+Reverse Beacon Network, and so to many DX clusters. Its spots have `-#` after the spotter's
+callsign. Skimmers sometimes mishear callsigns; see
+[Possibly misread callsigns](04-dx-cluster.md#possibly-misread-callsigns).
+
+### SSN (sunspot number)
+
+How many sunspots there are, counted in a standard way. It rises and falls over the roughly
+11-year solar cycle, with SFI.
 
 ### Spot
 
@@ -201,11 +237,16 @@ summer.
 ### WAE
 
 *Worked All Europe*, an award with a few areas of its own (such as Sicily) that aren't DXCC
-entities.
+entities. A QSO with one counts for the DXCC entity it is part of (Sicily for Italy).
 
 ### WAS
 
 *Worked All States.* An award for working all 50 US states.
+
+### Watch list
+
+Stations you want to hear about: their spots and decodes are tagged ★ and can sound an alert.
+See [Watch list](09-settings.md#watch-list).
 
 ### WAZ
 

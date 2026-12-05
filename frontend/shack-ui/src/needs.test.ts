@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   compareStations,
   holdOrder,
+  qsoFilterActive,
+  qsoQuery,
+  shortCountry,
   decodeAge,
   needTag,
   needText,
@@ -143,5 +146,25 @@ describe("holdOrder", () => {
   it("keeps the old order and adds newcomers at the end", () => {
     const items = ["D", "A", "C", "E"].map((call) => ({ call }));
     expect(holdOrder(items, ["A", "B", "C", "D"], (i) => i.call).map((i) => i.call)).toEqual(["A", "C", "D", "E"]);
+  });
+});
+
+describe("shortCountry", () => {
+  it("shortens long official names and leaves the rest", () => {
+    expect(shortCountry("Fed. Rep. of Germany")).toBe("Germany");
+    expect(shortCountry("United States")).toBe("USA");
+    expect(shortCountry("Japan")).toBe("Japan");
+    expect(shortCountry(null)).toBe("");
+  });
+});
+
+describe("qsoQuery", () => {
+  it("builds the log filter query", () => {
+    expect(qsoQuery({}, 50, 0)).toBe("?limit=50&offset=0");
+    expect(qsoFilterActive({ call: " ", bands: [] })).toBe(false);
+    expect(qsoQuery({ call: "vk*", bands: ["40m", "20m"], modes: ["FT8"], confirmed: false, text: " perth " }, 50, 100)).toBe(
+      "?limit=50&offset=100&call=VK*&band=40m%2C20m&mode=FT8&confirmed=false&q=perth",
+    );
+    expect(qsoFilterActive({ confirmed: true })).toBe(true);
   });
 });

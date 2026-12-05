@@ -3,6 +3,8 @@
 // These are display choices for this computer, so like the server address they are kept in
 // the webview's local storage rather than on the server.
 
+import type { PathSource } from "@shacksuite/ui";
+
 const KEY = "shacksuite.map";
 
 /** Where the map is centred when it opens. */
@@ -45,19 +47,67 @@ export interface PskView {
 
 export const PSK_MINUTES = [15, 30, 60, 120] as const;
 
+/** What the map is shaded by: worked and confirmed DXCC entities, zones, states and
+ *  provinces, grid squares, or islands. */
+export type ShadeKind = "none" | "dxcc" | "cq" | "itu" | "regions" | "squares" | "islands";
+export const SHADE_KINDS: ShadeKind[] = ["none", "dxcc", "cq", "itu", "regions", "squares", "islands"];
+
+/** The shading, and which QSOs it counts: one band or all (empty), and a mode group
+ *  (`cw`, `phone`, `digital`), a mode as logged (`FT8`) or all (empty). */
+export interface ShadeView {
+  kind: ShadeKind;
+  band: string;
+  mode: string;
+}
+
+/** The propagation layer: off, what stations are hearing now, or what the log worked at
+ *  this hour and season in past years. */
+export type PropMode = "off" | "live" | "log";
+
+/** What the propagation layer shows: which bands (none for all), how far back reports
+ *  count (minutes) and which sources (none for all). */
+export interface PropView {
+  mode: PropMode;
+  bands: string[];
+  minutes: number;
+  sources: PathSource[];
+}
+
+export const PROP_MINUTES = [15, 30, 60, 120, 180] as const;
+
+/** Where the map's controls go: above it, or down the left side, which leaves a wide
+ *  screen more height for the map. */
+export type ControlsPlace = "top" | "side";
+
 interface Stored {
+  controls: ControlsPlace;
   centre: DefaultCentre;
   layers: MapLayers;
   sources: MapSources;
   psk: PskView;
+  shade: ShadeView;
+  prop: PropView;
 }
 
 const DEFAULTS: Stored = {
+  controls: "top",
   centre: { kind: "station" },
   layers: { greyline: true, grid: false, rings: false, paths: true },
   sources: { cluster: true, wsjtx: false, log: false, pskreporter: false },
   psk: { band: "", minutes: 30 },
+  shade: { kind: "none", band: "", mode: "" },
+  prop: { mode: "off", bands: [], minutes: 30, sources: [] },
 };
+
+const SOURCES: PathSource[] = ["cluster", "wsjtx", "pskreporter"];
+
+function loadProp(raw: Partial<PropView> | undefined): PropView {
+  const mode: PropMode = raw?.mode === "live" || raw?.mode === "log" ? raw.mode : "off";
+  const bands = Array.isArray(raw?.bands) ? raw.bands.filter((b): b is string => typeof b === "string") : [];
+  const minutes = (PROP_MINUTES as readonly number[]).includes(raw?.minutes ?? 0) ? raw!.minutes! : 30;
+  const sources = Array.isArray(raw?.sources) ? raw.sources.filter((s) => SOURCES.includes(s)) : [];
+  return { mode, bands, minutes, sources };
+}
 
 function load(): Stored {
   try {
@@ -77,7 +127,13 @@ function load(): Stored {
         ? parsed.psk!.minutes
         : DEFAULTS.psk.minutes,
     };
-    return { centre, layers: { ...DEFAULTS.layers, ...layers }, sources, psk };
+    const controls: ControlsPlace = parsed.controls === "side" ? "side" : "top";
+    const shade: ShadeView = {
+      kind: SHADE_KINDS.includes(parsed.shade?.kind as ShadeKind) ? (parsed.shade!.kind as ShadeKind) : "none",
+      band: typeof parsed.shade?.band === "string" ? parsed.shade.band : "",
+      mode: typeof parsed.shade?.mode === "string" ? parsed.shade.mode : "",
+    };
+    return { controls, centre, layers: { ...DEFAULTS.layers, ...layers }, sources, psk, shade, prop: loadProp(parsed.prop) };
   } catch {
     return structuredClone(DEFAULTS);
   }
@@ -85,18 +141,34 @@ function load(): Stored {
 
 class MapPrefs {
   #initial = load();
+  controls = $state<ControlsPlace>(this.#initial.controls);
   centre = $state<DefaultCentre>(this.#initial.centre);
   layers = $state<MapLayers>(this.#initial.layers);
   sources = $state<MapSources>(this.#initial.sources);
   psk = $state<PskView>(this.#initial.psk);
+  shade = $state<ShadeView>(this.#initial.shade);
+  prop = $state<PropView>(this.#initial.prop);
 
   save(): void {
     try {
-      const stored: Stored = { centre: this.centre, layers: this.layers, sources: this.sources, psk: this.psk };
+      const stored: Stored = {
+        controls: this.controls,
+        centre: this.centre,
+        layers: this.layers,
+        sources: this.sources,
+        psk: this.psk,
+        shade: this.shade,
+        prop: this.prop,
+      };
       localStorage.setItem(KEY, JSON.stringify(stored));
     } catch {
       // Storage unavailable: the choice lasts until the app closes.
     }
+  }
+
+  setControls(place: ControlsPlace): void {
+    this.controls = place;
+    this.save();
   }
 
   setCentre(centre: DefaultCentre): void {
@@ -111,6 +183,16 @@ class MapPrefs {
 
   setPsk(view: Partial<PskView>): void {
     this.psk = { ...this.psk, ...view };
+    this.save();
+  }
+
+  setShade(view: Partial<ShadeView>): void {
+    this.shade = { ...this.shade, ...view };
+    this.save();
+  }
+
+  setProp(view: Partial<PropView>): void {
+    this.prop = { ...this.prop, ...view };
     this.save();
   }
 

@@ -731,3 +731,61 @@ async fn a_qso_can_be_deleted() {
     assert_eq!(list["total"], 1);
     assert_eq!(list["items"][0]["id"], b["id"]);
 }
+
+#[tokio::test]
+async fn the_log_can_be_filtered() {
+    let app = new_app().await;
+    for q in [
+        json!({"callsign": "VP2MAA", "band": "40m", "mode": "FT8", "qso_date": "2026-12-04",
+               "time_on": "10:51", "country": "Montserrat", "name": "Franco G.", "lotw_qsl_rcvd": "Y"}),
+        json!({"callsign": "VK6WTF", "band": "40m", "mode": "FT8", "qso_date": "2026-12-04",
+               "time_on": "10:30", "country": "Australia", "qth": "Perth"}),
+        json!({"callsign": "VK5COL", "band": "15m", "mode": "MFSK", "submode": "FT4",
+               "qso_date": "2026-12-04", "time_on": "01:41", "country": "Australia",
+               "eqsl_qsl_rcvd": "Y"}),
+        json!({"callsign": "JA1KDU", "band": "40m", "mode": "CW", "qso_date": "2026-11-21",
+               "time_on": "09:01", "country": "Japan", "pota_ref": "JA-0001", "qsl_rcvd": "Y"}),
+    ] {
+        let (status, _) = send_json(&app, "POST", "/api/v1/qsos", q).await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+    let calls = |body: &Value| -> Vec<String> {
+        body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|q| q["callsign"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let check = |query: &'static str, want: &'static [&'static str]| {
+        let app = app.clone();
+        async move {
+            let (status, body) = get_json(&app, &format!("/api/v1/qsos?{query}")).await;
+            assert_eq!(status, StatusCode::OK, "{query}: {body}");
+            assert_eq!(calls(&body), want, "{query}");
+            assert_eq!(body["total"], want.len(), "{query}");
+            assert_eq!(body["log_total"], 4, "{query}");
+        }
+    };
+    check("", &["VP2MAA", "VK6WTF", "VK5COL", "JA1KDU"]).await;
+    check("call=vk", &["VK6WTF", "VK5COL"]).await;
+    check("call=*W*", &["VK6WTF"]).await;
+    check("band=40m", &["VP2MAA", "VK6WTF", "JA1KDU"]).await;
+    check("band=15m,40M&mode=ft4", &["VK5COL"]).await;
+    check("mode=FT8,CW", &["VP2MAA", "VK6WTF", "JA1KDU"]).await;
+    check(
+        "from=2026-12-01&to=2026-12-04",
+        &["VP2MAA", "VK6WTF", "VK5COL"],
+    )
+    .await;
+    check("country=austral", &["VK6WTF", "VK5COL"]).await;
+    // eQSL doesn't count by default.
+    check("confirmed=true", &["VP2MAA", "JA1KDU"]).await;
+    check("confirmed=false", &["VK6WTF", "VK5COL"]).await;
+    check("q=perth", &["VK6WTF"]).await;
+    check("q=JA-0001", &["JA1KDU"]).await;
+    check("q=100%25", &[]).await;
+    let (status, body) = get_json(&app, "/api/v1/qsos?from=4/12/2026").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["error"].as_str().unwrap().contains("from"), "{body}");
+}

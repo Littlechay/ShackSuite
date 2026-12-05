@@ -1,11 +1,11 @@
 <!-- help-for: settings -->
 # Settings
 
-The **Settings** tab has eight sections: Server, Station, QRZ.com, PSK Reporter, Awards,
-Alerts, Appearance and Map.
+The **Settings** tab has ten sections: Server, Station, QRZ.com, QRZ.com background work, PSK
+Reporter, Awards, Alerts, Watch list, Appearance and Map.
 
-Station, QRZ.com, PSK Reporter and Awards settings are kept by the Shack Server, so every program in the suite shares
-them. Server, Alerts, Appearance and Map are choices for this computer and are kept by the
+Station, QRZ.com (and its background work), PSK Reporter, Awards and the watch list are kept by
+the Shack Server, so every program in the suite shares them. Server, Alerts, Appearance and Map are choices for this computer and are kept by the
 Logbook itself.
 
 The radio's settings are on the **Radio** tab, under **Radio settings** (see
@@ -38,6 +38,21 @@ Your own station. Only the callsign is required, but the grid square matters a g
 | **Station name** | A friendly name for the station, such as *Home* or *Club shack* |
 
 Choose **Save station settings**. Until a callsign is saved, a yellow band asks for one.
+
+**Portable, mobile and maritime mobile.** Under the grid square:
+
+- **Use this computer's position** fills in the grid square (six characters) from the computer's
+  position; choose **Save** to keep it.
+- **Keep it up to date** follows the position: whenever you move into another six-character
+  square, the station's grid square is changed and saved by itself, so the map, distances and
+  new QSOs follow you, and the server passes it on to WSJT-X (see
+  [Your locator](06-wsjtx.md#your-locator-portable-mobile-and-maritime-mobile)). The grid box is
+  greyed out while following. The choice is remembered on this computer.
+
+The position comes from the computer's location service (Windows: *Settings, Privacy and
+security, Location*, which uses a GPS if the computer has one, otherwise Wi-Fi). A GPS that only
+talks NMEA over a serial port isn't read yet. A GPS can take a minute or two to find its
+position outdoors.
 
 Changing these doesn't change QSOs already in the log.
 
@@ -78,12 +93,41 @@ saved as soon as you tick or untick a box, and spots and decodes use them from t
 
 See [Station tiers](12-statuses-and-colours.md#station-tiers) for what the tiers and tags mean.
 
+## QRZ.com background work
+
+Automatic lookups of stations on the air, downloading confirmations, and the fix for countries
+taken from QSL addresses. See [Background work](10-qrz.md#background-work).
+
 ## Alerts
 
-**Play a sound when a station calls me** plays two short rising tones when a station calls you
-in WSJT-X or WS, once per caller. **Play it now** lets you hear it, and set your computer's
-volume. With it off, the alert band and the ring on the map still appear. See
-[Stations calling you](06-wsjtx.md#stations-calling-you).
+Four sounds, each with its own **On** box, **Volume** slider and **Test** button:
+
+| Sound | When | Starts |
+|---|---|---|
+| Two rising tones | A station calls you in WSJT-X or WS (once per caller) | On |
+| Four rising tones | A **new country** is heard in WSJT-X or spotted on the cluster | On |
+| Two tones, a fifth apart | **Another country need**: an unconfirmed country, or a country new on the band or mode | Off |
+| Two-tone warble | A station on your **watch list** is heard or spotted | On |
+
+A station that is both on the watch list and a new country plays the watch-list sound. Each
+station sounds at most once per band in 15 minutes, however often it is decoded or spotted, and
+never for the station you are working or for yourself. The sounds are only for spots and decodes
+arriving while the Logbook is open. With a sound off, everything on screen still shows: the
+calling band, the ring on the map, the tier colours and tags. These choices are kept on this
+computer. Sound may not play until you have clicked somewhere in the Logbook once.
+
+## Watch list
+
+Stations to look out for, kept by the server. Each entry is:
+
+- a **callsign or prefix**, matching every callsign that starts with it (`VP8` matches `VP8LP`
+  and `VP8/G4ABC`), or a **pattern** with `*` (any run of characters) and `?` (any one character)
+  that must match the whole callsign (`*/MM` for maritime mobile, `3Y0?`);
+- an optional **note**, shown with the station (`Bouvet DXpedition`);
+- **On**, to pause an entry without deleting it.
+
+Spots and decodes from a station on the list get a **★** tag with the note, and can sound the
+watch-list alert.
 
 ## Appearance
 
@@ -96,6 +140,14 @@ volume. With it off, the alert band and the ring on the map still appear. See
 Both themes use the same checked colours, so statuses and map marks are as easy to tell apart in
 either. See [Colours and accessibility](12-statuses-and-colours.md#colours-and-accessibility).
 
+**Operating panel** shows or hides the panel with the log form, the radio and the clock (also
+<kbd>F2</kbd>, or **Panel** in the top bar), and chooses where it goes: **Automatic** (beside the
+screens on a wide window, below them on a squarer one), **Right**, **Left**, **Above** or
+**Below**. See [The operating panel](03-new-qso.md#the-operating-panel).
+
+Below the lists on the DX Cluster and WSJT-X screens, **Key and notes** folds the colour key and
+the notes away to one line, giving the list the height; whether each is open is remembered.
+
 ## Map
 
 **Centre the world map on** sets where the map opens:
@@ -106,7 +158,8 @@ either. See [Colours and accessibility](12-statuses-and-colours.md#colours-and-a
   example `-75` for North America, `150` for the Pacific. The longitude is shown in words
   beside the box once it is valid.
 
-The map's own **Make default** button sets a fixed longitude to wherever the map is at the time.
+The map's own **Set default** button (the pin) sets a fixed longitude to wherever the map is at the time.
 See [Choosing where the map opens](05-map.md#choosing-where-the-map-opens).
 
-The map's sources and layers are chosen on the map itself and remembered there.
+The map's sources, layers and shading, and where its key is, are chosen on the map itself and
+remembered there.

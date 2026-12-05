@@ -46,6 +46,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/awards/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the log has worked and confirmed (entities, zones, states, squares, islands) on a
+         *     band and mode, or on all of them, for shading the map.
+         */
+        get: operations["get_award_map"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/awards/settings": {
         parameters: {
             query?: never;
@@ -287,6 +307,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/prop/paths": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Paths heard recently: who heard whom, on which band, the best signal and how long ago,
+         *     from cluster spots, WSJT-X decodes and PSK Reporter. Grouped by band, source and the
+         *     four-character squares at each end.
+         */
+        get: operations["get_prop_paths"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/prop/season": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where the log has reached at about this time of day and year, in any year: one point per
+         *     band and four-character square, with the number of QSOs, the latest date and how many
+         *     years.
+         */
+        get: operations["get_prop_season"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/prop/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether PSK Reporter's worldwide feed is followed, and for which bands. */
+        get: operations["get_prop_settings"];
+        /** Changes the worldwide feed: on or off, and its bands (unknown bands are dropped). */
+        put: operations["put_prop_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/prop/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How the worldwide feed is doing: off, connecting, connected or retrying, and reports a
+         *     minute.
+         */
+        get: operations["get_prop_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pskreporter/reports": {
         parameters: {
             query?: never;
@@ -334,6 +434,105 @@ export interface paths {
         };
         /** The link to PSK Reporter's live feed, how many reports are held, and the credit to show. */
         get: operations["get_pskreporter_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qrz/automation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Switches automatic lookups of stations heard or spotted, and the regular download of
+         *     confirmations from the QRZ logbook, on or off.
+         */
+        put: operations["put_qrz_automation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qrz/confirmations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Downloads confirmations from the QRZ logbook now, marking matching QSOs confirmed by QRZ.
+         *     QSOs not in this log are not added. Returns at once; follow it with `GET /qrz/jobs`.
+         */
+        post: operations["download_qrz_confirmations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qrz/country-fix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts correcting QSOs given the country of a station's QSL address instead of its
+         *     callsign's: every callsign in the log with a country is looked up (at most one a second),
+         *     and its QSOs whose country is QRZ's mailing country, where that differs from the
+         *     callsign's, are changed to the callsign's. Returns at once; follow it with `GET /qrz/jobs`.
+         */
+        post: operations["start_country_fix"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qrz/country-fix/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stops the country fix after the lookup in progress. Changes already made stay. */
+        post: operations["cancel_country_fix"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qrz/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the background QRZ.com work is doing: automatic lookups, the country fix, and
+         *     confirmation downloads.
+         */
+        get: operations["get_qrz_jobs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -428,7 +627,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lists QSOs, newest first. */
+        /** Lists QSOs, newest first, optionally filtered. */
         get: operations["list_qsos"];
         put?: never;
         /** Adds a QSO to the log. */
@@ -571,6 +770,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/solar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The latest sun and geomagnetic indices from NOAA SWPC. The first request starts the
+         *     server fetching them (every 15 minutes); until the first fetch they are all empty.
+         */
+        get: operations["get_solar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/spots": {
         parameters: {
             query?: never;
@@ -609,6 +828,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stations/{call}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A callsign against the log: what it would add on this band and mode, its entity's band and
+         *     mode slots, and earlier QSOs with it.
+         */
+        get: operations["check_station"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/watchlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The watch list: callsigns and patterns whose spots and decodes are marked. */
+        get: operations["get_watchlist"];
+        /**
+         * Replaces the watch list. Patterns are upper-cased; empty or unusable ones (anything but
+         *     letters, digits, `/`, `*` and `?`) are dropped, and a pattern given twice is kept once.
+         */
+        put: operations["put_watchlist"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/wsjtx/call": {
         parameters: {
             query?: never;
@@ -631,6 +891,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/wsjtx/configure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sets WSJT-X up to work a station: its mode, *DX Call* and *DX Grid*, with the messages
+         *     made up (empty fields are left as they are). Needs *Accept UDP requests* in WSJT-X.
+         */
+        post: operations["configure_wsjtx"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/wsjtx/decodes": {
         parameters: {
             query?: never;
@@ -645,6 +925,27 @@ export interface paths {
         get: operations["get_wsjtx_decodes"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wsjtx/halt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks WSJT-X to stop transmitting: at once, as its *Halt Tx* button does (the default), or
+         *     after the current transmission. Like a call, it needs *Accept UDP requests* ticked in
+         *     WSJT-X, which doesn't say whether it acted.
+         */
+        post: operations["halt_wsjtx"];
         delete?: never;
         options?: never;
         head?: never;
@@ -693,16 +994,54 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Automatic lookups of stations heard or spotted. */
+        AutoLookupStatus: {
+            /**
+             * Format: int64
+             * @description Lookups made since the server started.
+             */
+            done: number;
+            /** @description The last callsign looked up. */
+            last?: string | null;
+            /**
+             * Format: int64
+             * @description Callsigns waiting to be looked up.
+             */
+            queued: number;
+        };
         /**
          * @description An award a station can count towards.
          * @enum {string}
          */
         Award: "dxcc" | "waz" | "itu" | "was" | "grid" | "wpx" | "iota" | "sota" | "pota";
+        /** @description Everything worked and confirmed on one band and mode (or all), for shading the map. */
+        AwardMap: {
+            cq_zones: components["schemas"]["WorkedSet"];
+            /** @description DXCC entities, by primary prefix. */
+            entities: components["schemas"]["WorkedSet"];
+            islands: components["schemas"]["IslandMark"][];
+            itu_zones: components["schemas"]["WorkedSet"];
+            /** @description QSOs counted. */
+            qsos: number;
+            /** @description States, provinces and prefectures, as ISO 3166-2 (`US-NV`). */
+            regions: components["schemas"]["WorkedSet"];
+            /** @description Four-character squares (`RF80`), counting six-character locators by their square. */
+            squares: components["schemas"]["WorkedSet"];
+            /** @description Six-character subsquares (`RF80lm`), only from QSOs logged with one. */
+            subsquares: components["schemas"]["WorkedSet"];
+        };
         /** @description Which awards to look for, and which confirmations count. */
         AwardSettings: {
             /** @description The awards to show needs for. Empty shows none (only new call, worked, confirmed). */
             awards: components["schemas"]["Award"][];
             confirm: components["schemas"]["ConfirmSources"];
+        };
+        /** @description One band's row of an entity's slots. */
+        BandSlots: {
+            band: string;
+            cw: components["schemas"]["SlotState"];
+            digital: components["schemas"]["SlotState"];
+            phone: components["schemas"]["SlotState"];
         };
         /** @description What a lookup service knows about a callsign. Fields the service doesn't give are absent. */
         CallsignInfo: {
@@ -711,6 +1050,7 @@ export interface components {
              *     without a `/P`).
              */
             callsign: string;
+            /** @description The DXCC country of the callsign. */
             country?: string | null;
             /** Format: int64 */
             cq_zone?: number | null;
@@ -743,6 +1083,11 @@ export interface components {
             /** @description Full name: first name and surname. */
             name?: string | null;
             paper_qsl?: boolean | null;
+            /**
+             * @description The country of the station's QSL mailing address, which for a DXpedition or a station
+             *     with a QSL manager abroad is not the callsign's country.
+             */
+            qsl_country?: string | null;
             /** @description QSL manager or routing ("via ..."). */
             qsl_via?: string | null;
             /** @description Town or city. */
@@ -753,6 +1098,23 @@ export interface components {
             stale?: boolean;
             /** @description State, province or county. */
             state?: string | null;
+        };
+        CheckedEntity: {
+            continent: string;
+            /** Format: int32 */
+            cq_zone: number;
+            /** Format: int32 */
+            itu_zone: number;
+            /** Format: double */
+            lat: number;
+            /**
+             * Format: double
+             * @description Degrees east.
+             */
+            lon: number;
+            name: string;
+            /** @description The DXCC entity's primary prefix. */
+            prefix: string;
         };
         /** @description Body of a request to send a command to the node. */
         ClusterCommand: {
@@ -813,6 +1175,63 @@ export interface components {
             eqsl: boolean;
             lotw: boolean;
             qrz: boolean;
+        };
+        /** @description Downloading confirmations from the QRZ logbook. */
+        ConfirmationsStatus: {
+            /** @description Whether the last download failed. */
+            last_failed: boolean;
+            /** @description What the last download found, in words. */
+            last_result?: string | null;
+            /** @description When the last download finished, ISO 8601 UTC. */
+            last_run?: string | null;
+            running: boolean;
+            /** @description The next download asks only for records changed since this date. */
+            since?: string | null;
+        };
+        /** @description One callsign whose country the fix changed. */
+        CountryChange: {
+            call: string;
+            from: string;
+            /**
+             * Format: int64
+             * @description How many QSOs with it were changed.
+             */
+            qsos: number;
+            to: string;
+        };
+        /** @description The fix for QSOs given the country of a station's QSL address instead of its callsign's. */
+        CountryFixStatus: {
+            /**
+             * Format: int64
+             * @description Callsigns, and QSOs, whose country was changed.
+             */
+            changed_calls: number;
+            /** Format: int64 */
+            changed_qsos: number;
+            /** @description The changes made, newest first (at most 500). */
+            changes: components["schemas"]["CountryChange"][];
+            /** Format: int64 */
+            done: number;
+            /**
+             * Format: int64
+             * @description Callsigns that couldn't be looked up for another reason.
+             */
+            failed: number;
+            finished_at?: string | null;
+            /** @description Why it stopped early, or how it ended. */
+            message?: string | null;
+            /**
+             * Format: int64
+             * @description Callsigns QRZ doesn't know.
+             */
+            not_found: number;
+            running: boolean;
+            started_at?: string | null;
+            /**
+             * Format: int64
+             * @description Callsigns to check, and how many have been.
+             */
+            total: number;
         };
         /** @description One decoded message. */
         Decode: {
@@ -888,6 +1307,17 @@ export interface components {
             /** @description Human-readable description of what went wrong. */
             error: string;
         };
+        /** @description How the worldwide feed is doing. */
+        GlobalFeedStatus: {
+            message?: string | null;
+            /**
+             * Format: int32
+             * @description Reports received in the last minute.
+             */
+            per_minute: number;
+            /** @description `off`, `connecting`, `connected` or `retrying`. */
+            state: string;
+        };
         /** @description Response body of the server health endpoint. */
         HealthResponse: {
             /** @description API version the server speaks. */
@@ -912,6 +1342,8 @@ export interface components {
             position?: components["schemas"]["Position"] | null;
             status?: components["schemas"]["SpotStatus"] | null;
             tier?: components["schemas"]["Tier"] | null;
+            /** @description When the station is on the watch list: the entry's note, or its pattern. */
+            watch?: string | null;
         };
         /**
          * @description What to do when an imported QSO matches one already in the log.
@@ -970,6 +1402,15 @@ export interface components {
              */
             updated: number;
         };
+        /** @description An island group worked, placed where the first QSO with it was. */
+        IslandMark: {
+            confirmed: boolean;
+            /** Format: double */
+            lat: number;
+            /** Format: double */
+            lon: number;
+            reference: string;
+        };
         /**
          * @description What the WSJT-X listener is doing.
          * @enum {string}
@@ -1025,6 +1466,30 @@ export interface components {
          * @enum {string}
          */
         NeedKind: "new" | "new_band" | "new_mode" | "unconfirmed";
+        /** @description A QSO with the station itself. */
+        PastQso: {
+            band?: string | null;
+            confirmed: boolean;
+            date: string;
+            mode: string;
+            time: string;
+        };
+        /** @description One end of a path. */
+        PathEnd: {
+            call: string;
+            /** Format: double */
+            lat: number;
+            /**
+             * Format: double
+             * @description Degrees east.
+             */
+            lon: number;
+        };
+        /**
+         * @description Where a report came from.
+         * @enum {string}
+         */
+        PathSource: "cluster" | "wsjtx" | "pskreporter";
         /** @description Where a station is. */
         Position: {
             /**
@@ -1043,7 +1508,41 @@ export interface components {
          * @description How a position was found, which says how far it can be trusted.
          * @enum {string}
          */
-        PositionSource: "grid" | "dxcc";
+        PositionSource: "grid" | "dxcc" | "callbook";
+        /** @description A path as the map draws it: the best signal and newest report in the window asked for. */
+        PropPath: {
+            /**
+             * Format: int64
+             * @description Seconds since the newest report.
+             */
+            age: number;
+            band: string;
+            /**
+             * Format: int32
+             * @description Reports in the window.
+             */
+            count: number;
+            mode?: string | null;
+            /** @description The two stations were in QSO with each other. */
+            qso: boolean;
+            rx: components["schemas"]["PathEnd"];
+            /**
+             * Format: int32
+             * @description The best signal report in the window, dB (none from most cluster spots).
+             */
+            snr?: number | null;
+            source: components["schemas"]["PathSource"];
+            tx: components["schemas"]["PathEnd"];
+        };
+        /**
+         * @description The server-side choices for the propagation layer: whether to follow PSK Reporter's
+         *     worldwide feed, and for which bands. Everything else is chosen on the map.
+         */
+        PropSettings: {
+            global: boolean;
+            /** @description Lower-case bands (`20m`). At most [`PropSettings::MAX_BANDS`]. */
+            global_bands: string[];
+        };
         /**
          * @description The state of the server's link to the feed.
          * @enum {string}
@@ -1116,6 +1615,23 @@ export interface components {
         /** @description Keying the radio. */
         PttRequest: {
             on: boolean;
+        };
+        /** @description Background QRZ work that can be switched on or off. */
+        QrzAutomation: {
+            /**
+             * @description Look up stations heard or spotted that may be new for an award, or that are in the
+             *     USA, so their state, zones and grid are known. At most one lookup a second.
+             */
+            auto_lookup: boolean;
+            /** @description Download confirmations from the QRZ logbook every few hours. */
+            download_confirmations: boolean;
+        };
+        /** @description Everything the QRZ background work is doing. */
+        QrzJobsStatus: {
+            auto_lookup: components["schemas"]["AutoLookupStatus"];
+            automation: components["schemas"]["QrzAutomation"];
+            confirmations: components["schemas"]["ConfirmationsStatus"];
+            country_fix: components["schemas"]["CountryFixStatus"];
         };
         /** @description QRZ settings as the API shows them. Secrets are never sent back, only whether they are set. */
         QrzSettings: {
@@ -1526,12 +2042,17 @@ export interface components {
             limit: number;
             /**
              * Format: int64
+             * @description How many QSOs the log holds in all.
+             */
+            log_total?: number;
+            /**
+             * Format: int64
              * @description Number of QSOs skipped.
              */
             offset: number;
             /**
              * Format: int64
-             * @description Total number of QSOs in the log.
+             * @description How many QSOs match the filter (the whole log when there is no filter).
              */
             total: number;
         };
@@ -1619,6 +2140,11 @@ export interface components {
         };
         /** @description What the radio is doing, as last read. */
         RigState: {
+            /**
+             * Format: float
+             * @description The ALC meter (0 to 1), when transmitting, for radios that report it.
+             */
+            alc?: number | null;
             /** @description The band of the frequency, such as `20m`. */
             band?: string | null;
             /** Format: int64 */
@@ -1639,6 +2165,12 @@ export interface components {
              * @description Output power as a fraction of full power (0 to 1), when transmitting.
              */
             power?: number | null;
+            /**
+             * Format: float
+             * @description Output power in watts, when transmitting, for radios that report watts rather than a
+             *     share of full power (the FT-857, for one).
+             */
+            power_w?: number | null;
             /** @description Transmitting. */
             ptt: boolean;
             /** @description Hamlib's name for the mode: `USB`, `CW`, `PKTUSB`… */
@@ -1662,11 +2194,69 @@ export interface components {
             updated?: string | null;
             vfo?: string | null;
         };
+        /**
+         * @description Where the log has reached at about this time of day and year: one point per band and
+         *     square, with how many QSOs and the latest date.
+         */
+        SeasonPoint: {
+            band: string;
+            /** @description The most recent QSO counted (`YYYY-MM-DD`). */
+            last: string;
+            /** Format: double */
+            lat: number;
+            /** Format: double */
+            lon: number;
+            /** Format: int32 */
+            qsos: number;
+            /**
+             * Format: int32
+             * @description Distinct years with a QSO here.
+             */
+            years: number;
+        };
         /** @description One part of [`QrzTestResult`]. */
         ServiceCheck: {
             /** @description What was found, or what went wrong, in words. */
             message: string;
             ok: boolean;
+        };
+        /**
+         * @description Worked, and whether confirmed, for one band and mode group of an entity.
+         * @enum {string}
+         */
+        SlotState: "none" | "worked" | "confirmed";
+        /** @description The indices as last fetched. Each is `None` until its file has been read. */
+        SolarIndices: {
+            /**
+             * Format: int32
+             * @description Planetary A index: the mean of the last eight 3-hourly ap values (24 hours).
+             */
+            a?: number | null;
+            error?: string | null;
+            /** @description When the server last fetched them (UTC), and why the last fetch failed, if it did. */
+            fetched_at?: string | null;
+            /**
+             * Format: double
+             * @description Planetary K index of the latest 3-hour period (0 to 9).
+             */
+            k?: number | null;
+            k_time?: string | null;
+            /**
+             * Format: double
+             * @description Solar flux index, 10.7 cm (2800 MHz), in solar flux units.
+             */
+            sfi?: number | null;
+            /** @description When the flux was measured (UTC, ISO 8601). */
+            sfi_time?: string | null;
+            /**
+             * Format: int32
+             * @description Sunspot number for the latest day reported.
+             */
+            ssn?: number | null;
+            ssn_date?: string | null;
+            /** @description The latest X-ray flux as a flare class (`B5.5`, `C1.2`, `M2.0`). */
+            xray?: string | null;
+            xray_time?: string | null;
         };
         /** @description A stored spot. */
         Spot: {
@@ -1698,8 +2288,17 @@ export interface components {
             spotter_grid?: string | null;
             /** @description Where the station stands against the log. Computed, not stored. */
             status: components["schemas"]["SpotStatus"];
+            /**
+             * @description Why the callsign may be a misread rather than a real station: `not_a_callsign` (it
+             *     can't be one), or `one_skimmer` (only one skimmer has heard it, and it would be a new
+             *     country). A suspect spot's tier is lowered to *new call*, so it neither sounds nor sorts
+             *     as needed; its needs are still listed. Computed, not stored.
+             */
+            suspect?: string | null;
             /** @description The station summed up for colouring and sorting. Computed, not stored. */
             tier?: components["schemas"]["Tier"];
+            /** @description When the station is on the watch list: the entry's note, or its pattern. */
+            watch?: string | null;
             /** @description Computed from the log when the spot is read; not stored. */
             worked: components["schemas"]["Worked"];
         };
@@ -1713,6 +2312,30 @@ export interface components {
          * @enum {string}
          */
         SpotStatus: "atno" | "new_band" | "new_mode" | "new_call" | "worked" | "confirmed";
+        /** @description A callsign checked against the log, for the operating panel. */
+        StationCheck: {
+            call: string;
+            entity?: components["schemas"]["CheckedEntity"] | null;
+            history: components["schemas"]["StationHistory"];
+            needs: components["schemas"]["Need"][];
+            status: components["schemas"]["SpotStatus"];
+            tier: components["schemas"]["Tier"];
+            watch?: string | null;
+        };
+        /** @description What the log holds for a callsign and its entity. */
+        StationHistory: {
+            /** @description How many QSOs there are with the callsign, of which `qsos` shows the newest. */
+            call_qsos: number;
+            /** @description QSOs with the entity, all bands and modes. */
+            entity_qsos: number;
+            /**
+             * @description QSOs with the callsign itself (any suffix like `/P` counts as another station), newest
+             *     first, at most ten.
+             */
+            qsos: components["schemas"]["PastQso"][];
+            /** @description The entity's slots, on the usual HF bands and 6 m, and any other band worked. */
+            slots: components["schemas"]["BandSlots"][];
+        };
         /** @description The stored station settings. */
         StationSettings: {
             /** @description The station's callsign. */
@@ -1786,6 +2409,18 @@ export interface components {
              */
             mode?: string | null;
         };
+        /** @description One entry of the watch list. */
+        WatchEntry: {
+            enabled?: boolean;
+            /** @description Why it is watched, shown with the station. */
+            note?: string | null;
+            /**
+             * @description A callsign or prefix (`VP8` matches every callsign starting with it), or a pattern
+             *     with `*` (any run of characters) and `?` (any one) that must match the whole
+             *     callsign (`*\/MM`, `3Y0?`).
+             */
+            pattern: string;
+        };
         /** @description Whether the QSO log already holds the spotted station. */
         Worked: {
             /** @description Worked on any band or mode. */
@@ -1794,6 +2429,12 @@ export interface components {
             on_band: boolean;
             /** @description Worked on this band and mode. */
             on_band_mode: boolean;
+        };
+        /** @description What has been worked of one kind, and which of those are confirmed. Sorted. */
+        WorkedSet: {
+            /** @description A subset of `worked`. */
+            confirmed: string[];
+            worked: string[];
         };
         /** @description Asks WSJT-X to call a station. */
         WsjtxCallRequest: {
@@ -1811,6 +2452,31 @@ export interface components {
             message: string;
             /** @description The program asked, as it names itself (`WSJT-X`, or WS's or JTDX's own name). */
             program?: string | null;
+        };
+        /** @description What a Configure datagram changes; empty text leaves that setting as it is. */
+        WsjtxConfigureRequest: {
+            /** @description The station to work: WSJT-X's *DX Call*. */
+            dx_call?: string;
+            /** @description Its locator: WSJT-X's *DX Grid*. */
+            dx_grid?: string;
+            /** @description Make up the messages for the DX call, as WSJT-X's *Generate Std Msgs* does. */
+            generate_messages?: boolean;
+            /** @description The mode, as WSJT-X names it: `FT8`, `FT4`, `JT65`… */
+            mode?: string;
+            /**
+             * Format: int32
+             * @description Where to listen in the passband, in hertz (WSJT-X's *Rx* frequency): the audio
+             *     offset of the station's signal. None leaves it as it is.
+             */
+            rx_df?: number | null;
+        };
+        /** @description Asks WSJT-X to stop transmitting. */
+        WsjtxHaltRequest: {
+            /**
+             * @description Let the current transmission finish and send no more (turn off *Enable Tx*), rather
+             *     than stopping at once (*Halt Tx*, the default).
+             */
+            after_this_one?: boolean;
         };
         /** @description The state of the link to WSJT-X. */
         WsjtxLink: {
@@ -1836,10 +2502,20 @@ export interface components {
             /** @description Listen at all. */
             enabled: boolean;
             /**
+             * @description Which stations to colour in WSJT-X's Band Activity window: any of
+             *     [`HIGHLIGHT_KINDS`]. Empty for none.
+             */
+            highlight?: string[];
+            /**
              * Format: int32
              * @description The UDP port, which must match WSJT-X's "UDP Server port number" (default 2237).
              */
             port: number;
+            /**
+             * @description Keep WSJT-X's locator the station's: when they differ, send the station's (for
+             *     portable and mobile operating, where it changes).
+             */
+            send_locator?: boolean;
         };
         /** @description What WSJT-X is doing right now. */
         WsjtxStatus: {
@@ -1939,6 +2615,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_award_map: {
+        parameters: {
+            query?: {
+                /** @description One band (`20m`), or every band when absent. */
+                band?: string;
+                /**
+                 * @description `cw`, `phone` or `digital` for a mode group, or a mode as logged (`FT8`); every mode
+                 *     when absent.
+                 */
+                mode?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Worked and confirmed, award by award */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AwardMap"];
                 };
             };
         };
@@ -2373,6 +3077,128 @@ export interface operations {
             };
         };
     };
+    get_prop_paths: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated bands (`20m,40m`); all when absent. */
+                bands?: string;
+                /** @description How far back, in minutes (1 to 180, default 30). */
+                minutes?: number;
+                /** @description Comma-separated sources (`cluster`, `wsjtx`, `pskreporter`); all when absent. */
+                sources?: string;
+                /** @description The most paths to give, newest first (default 8000, at most 20000). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paths, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropPath"][];
+                };
+            };
+        };
+    };
+    get_prop_season: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated bands; all when absent. */
+                bands?: string;
+                /** @description Minutes either side of the current UTC time of day (default 60, at most 180). */
+                minutes?: number;
+                /** @description Days either side of today's date, in any year (default 30, at most 90). */
+                days?: number;
+                /** @description The moment to compare with (`YYYY-MM-DDTHH:MM`, UTC); now when absent. */
+                at?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Points, most QSOs first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeasonPoint"][];
+                };
+            };
+        };
+    };
+    get_prop_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropSettings"];
+                };
+            };
+        };
+    };
+    put_prop_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PropSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings as saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropSettings"];
+                };
+            };
+        };
+    };
+    get_prop_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The feed's state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlobalFeedStatus"];
+                };
+            };
+        };
+    };
     list_psk_reports: {
         parameters: {
             query?: {
@@ -2456,6 +3282,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PskReporterStatus"];
+                };
+            };
+        };
+    };
+    put_qrz_automation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QrzAutomation"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrzAutomation"];
+                };
+            };
+        };
+    };
+    download_qrz_confirmations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Started (or already running) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmationsStatus"];
+                };
+            };
+        };
+    };
+    start_country_fix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Started (or already running) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CountryFixStatus"];
+                };
+            };
+        };
+    };
+    cancel_country_fix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stopping */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CountryFixStatus"];
+                };
+            };
+        };
+    };
+    get_qrz_jobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Background QRZ work */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrzJobsStatus"];
                 };
             };
         };
@@ -2600,6 +3530,25 @@ export interface operations {
                 limit?: number;
                 /** @description Number of QSOs to skip (default 0). */
                 offset?: number;
+                /** @description A callsign, or a pattern with `*` and `?`; without wildcards it matches the start. */
+                call?: string;
+                /** @description Comma-separated bands, such as `20m,40m`. */
+                band?: string;
+                /** @description Comma-separated modes, matched against the mode or the submode. */
+                mode?: string;
+                /** @description Only QSOs on or after this date, `YYYY-MM-DD`. */
+                from?: string;
+                /** @description Only QSOs on or before this date, `YYYY-MM-DD`. */
+                to?: string;
+                /** @description Text the country contains. */
+                country?: string;
+                /**
+                 * @description `true` for confirmed QSOs only, `false` for unconfirmed ones only. "Confirmed" uses the
+                 *     sources chosen in the award settings.
+                 */
+                confirmed?: boolean;
+                /** @description Text to find in the callsign, name, QTH, grid, state, comment, notes or a reference. */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -2614,6 +3563,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QsoList"];
+                };
+            };
+            /** @description A bad date */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -2969,6 +3927,26 @@ export interface operations {
             };
         };
     };
+    get_solar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest indices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolarIndices"];
+                };
+            };
+        };
+    };
     list_spots: {
         parameters: {
             query?: {
@@ -3071,6 +4049,78 @@ export interface operations {
             };
         };
     };
+    check_station: {
+        parameters: {
+            query?: {
+                band?: string;
+                mode?: string;
+                /** @description The locator the station gave, if any. */
+                grid?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The callsign */
+                call: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The station's standing and history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StationCheck"];
+                };
+            };
+        };
+    };
+    get_watchlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The watch list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchEntry"][];
+                };
+            };
+        };
+    };
+    put_watchlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchEntry"][];
+            };
+        };
+        responses: {
+            /** @description The watch list as saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchEntry"][];
+                };
+            };
+        };
+    };
     call_in_wsjtx: {
         parameters: {
             query?: never;
@@ -3122,6 +4172,46 @@ export interface operations {
             };
         };
     };
+    configure_wsjtx: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WsjtxConfigureRequest"];
+            };
+        };
+        responses: {
+            /** @description Sent to WSJT-X */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description WSJT-X is not connected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_wsjtx_decodes: {
         parameters: {
             query?: never;
@@ -3138,6 +4228,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Decode"][];
+                };
+            };
+        };
+    };
+    halt_wsjtx: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WsjtxHaltRequest"];
+            };
+        };
+        responses: {
+            /** @description Sent to WSJT-X */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description WSJT-X is not connected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

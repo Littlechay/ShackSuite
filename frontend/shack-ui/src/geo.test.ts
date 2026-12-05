@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   antipode,
+  placeStation,
+  lonOverlap,
+  boundsMeet,
   bearingDeg,
   destination,
   distanceKm,
@@ -160,5 +163,47 @@ describe("the sun", () => {
     // Nelson in December: local noon is about 00:30 UTC.
     expect(sunElevation(nelson, new Date("2025-12-21T00:30:00Z"))).toBeGreaterThan(65);
     expect(sunElevation(nelson, new Date("2025-12-21T12:30:00Z"))).toBeLessThan(-20);
+  });
+});
+
+describe("boundsMeet", () => {
+  it("tests a box against the view, across the antimeridian too", () => {
+    const japan: [number, number, number, number] = [122, 24, 154, 46];
+    expect(boundsMeet(japan, 100, 0, 160, 60)).toBe(true);
+    expect(boundsMeet(japan, -20, 30, 40, 70)).toBe(false);
+    // A view centred on the Pacific, unwrapped east of 180°
+    expect(boundsMeet(japan, 150, -50, 250, 50)).toBe(true);
+    // A box that itself crosses 180° (Fiji, say), seen from either side
+    const fiji: [number, number, number, number] = [177, -21, -178, -12];
+    expect(boundsMeet(fiji, 170, -30, 190, 0)).toBe(true);
+    expect(boundsMeet(fiji, -190, -30, -170, 0)).toBe(true);
+    expect(boundsMeet(fiji, 0, -30, 100, 0)).toBe(false);
+    // Out by latitude
+    expect(boundsMeet(fiji, 170, 10, 190, 40)).toBe(false);
+    // The whole world in view
+    expect(boundsMeet(japan, -400, -80, 400, 80)).toBe(true);
+  });
+});
+
+describe("placeStation", () => {
+  it("prefers what the station sent, then a locator, then its country", () => {
+    const heard = { lat: 1, lon: 2, source: "grid" as const };
+    expect(placeStation({ heard, grid: "RE78", entity: { lat: 9, lon: 9 } })).toEqual({ lat: 1, lon: 2, by: "grid" });
+    const country = { lat: 5, lon: 6, source: "dxcc" as const };
+    expect(placeStation({ heard: country, grid: "RE78" })?.by).toBe("grid");
+    expect(placeStation({ heard: country, grid: "" })).toEqual({ lat: 5, lon: 6, by: "dxcc" });
+    expect(placeStation({ grid: "nonsense", entity: { lat: 9, lon: 8 } })).toEqual({ lat: 9, lon: 8, by: "dxcc" });
+    expect(placeStation({})).toBeNull();
+  });
+});
+
+describe("lonOverlap", () => {
+  it("handles spans across the date line", () => {
+    expect(lonOverlap(170, 175, 172, 180)).toBe(true);
+    expect(lonOverlap(170, 175, 176, 180)).toBe(false);
+    expect(lonOverlap(178, -178, 179, 185)).toBe(true); // a piece across the line, a view past 180
+    expect(lonOverlap(-10, 10, 170, 190)).toBe(false);
+    expect(lonOverlap(-179, -170, 170, 190)).toBe(true);
+    expect(lonOverlap(0, 5, -180, 180)).toBe(true);
   });
 });

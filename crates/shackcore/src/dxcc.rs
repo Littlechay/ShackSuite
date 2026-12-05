@@ -33,6 +33,8 @@ pub struct Entity {
 #[derive(Debug, Clone, Default)]
 pub struct DxccTable {
     entities: Vec<Entity>,
+    /// For each WAE-only area, the index of the DXCC entity it belongs to.
+    parents: Vec<Option<usize>>,
     prefixes: HashMap<String, Hit>,
     exact: HashMap<String, Hit>,
 }
@@ -45,6 +47,17 @@ struct Hit {
     cq: Option<u8>,
     itu: Option<u8>,
 }
+
+/// The DXCC entity of each WAE-only area in Big CTY, by primary prefix, for `cty.dat`
+/// (which, unlike `cty.csv`, has no entity numbers to match them by).
+const WAE_PARENTS: &[(&str, &str)] = &[
+    ("4U1V", "OE"),
+    ("GM/s", "GM"),
+    ("IG9", "I"),
+    ("IT9", "I"),
+    ("JW/b", "JW"),
+    ("TA1", "TA"),
+];
 
 /// Parts of a portable callsign that don't say where the station is.
 const SUFFIXES: &[&str] = &["P", "M", "MM", "AM", "QRP", "A", "B", "T", "LH", "R"];
@@ -63,7 +76,57 @@ impl DxccTable {
         if table.entities.is_empty() {
             return Err("no entities found: is this a cty.dat or cty.csv file?".into());
         }
+        let mut table = table;
+        table.link_parents();
         Ok(table)
+    }
+
+    /// Finds the DXCC entity each WAE-only area belongs to: by ADIF number when the file
+    /// carries one (`cty.csv`), otherwise from [`WAE_PARENTS`].
+    fn link_parents(&mut self) {
+        self.parents = self
+            .entities
+            .iter()
+            .map(|e| {
+                if e.dxcc {
+                    return None;
+                }
+                let by_number = e.adif.and_then(|n| {
+                    self.entities
+                        .iter()
+                        .position(|p| p.dxcc && p.adif == Some(n))
+                });
+                by_number.or_else(|| {
+                    let parent = WAE_PARENTS
+                        .iter()
+                        .find(|(wae, _)| wae.eq_ignore_ascii_case(&e.prefix))?
+                        .1;
+                    self.entities
+                        .iter()
+                        .position(|p| p.dxcc && p.prefix.eq_ignore_ascii_case(parent))
+                })
+            })
+            .collect();
+    }
+
+    /// The DXCC entity a callsign counts for. The same as [`DxccTable::lookup`], except that a
+    /// WAE-only area (Sicily, Shetland, Bear Island…) gives the entity it is part of.
+    pub fn dxcc_lookup(&self, call: &str) -> Option<&Entity> {
+        let hit = self.hit(call)?;
+        let entity = &self.entities[hit.index];
+        if entity.dxcc {
+            return Some(entity);
+        }
+        self.parents
+            .get(hit.index)
+            .copied()
+            .flatten()
+            .map(|i| &self.entities[i])
+    }
+
+    /// Every entity, in file order.
+    pub fn entities(&self) -> &[Entity] {
+        &self.entities
     }
 
     fn add_entity(&mut self, entity: Entity, prefixes: impl Iterator<Item = String>) {
@@ -290,6 +353,24 @@ Sicily:                   15:  28:  EU:   37.50:   -14.00:    -1.0:  *IT9:\r
         assert_eq!(e.prefix, "IT9");
         assert!(!e.dxcc);
         assert!(t.lookup("ZL1OSC").unwrap().dxcc);
+    }
+
+    #[test]
+    fn wae_only_areas_count_for_their_dxcc_entity() {
+        let dat = format!(
+            "{CTY}Italy:                    15:  28:  EU:   42.82:   -12.58:    -1.0:  I:\r\n    I;\r\n"
+        );
+        let t = DxccTable::parse(&dat).unwrap();
+        assert_eq!(t.dxcc_lookup("IT9X").unwrap().prefix, "I");
+        assert_eq!(t.dxcc_lookup("I1ABC").unwrap().prefix, "I");
+        assert_eq!(t.dxcc_lookup("ZL1OSC").unwrap().prefix, "ZL");
+        // Without its parent in the file, a WAE area counts for nothing.
+        assert!(table().dxcc_lookup("IT9X").is_none());
+        // cty.csv: matched by entity number.
+        let csv = "I,Italy,248,EU,15,28,42.82,-12.58,-1.0,I;\n\
+                   *IT9,Sicily,248,EU,15,28,37.50,-14.00,-1.0,IT9;\n";
+        let t = DxccTable::parse(csv).unwrap();
+        assert_eq!(t.dxcc_lookup("IT9ABC").unwrap().name, "Italy");
     }
 
     #[test]

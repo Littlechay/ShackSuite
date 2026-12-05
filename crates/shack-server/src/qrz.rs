@@ -78,11 +78,11 @@ impl Default for QrzUrls {
 
 /// The secrets, sealed together as one JSON object.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-struct Secrets {
+pub(crate) struct Secrets {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    password: Option<String>,
+    pub(crate) password: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    api_key: Option<String>,
+    pub(crate) api_key: Option<String>,
 }
 
 /// Why a lookup gave no answer.
@@ -251,7 +251,7 @@ impl Qrz {
             .unwrap_or_default()
     }
 
-    async fn credentials(&self) -> Result<(QrzSettings, Secrets), sqlx::Error> {
+    pub(crate) async fn credentials(&self) -> Result<(QrzSettings, Secrets), sqlx::Error> {
         let Some(row) = self.row().await? else {
             return Ok((
                 QrzSettings {
@@ -358,7 +358,10 @@ impl Qrz {
         }
     }
 
-    async fn cached(&self, call: &str) -> Result<Option<(CallsignInfo, bool)>, sqlx::Error> {
+    pub(crate) async fn cached(
+        &self,
+        call: &str,
+    ) -> Result<Option<(CallsignInfo, bool)>, sqlx::Error> {
         let row = sqlx::query(
             "SELECT data, fetched_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?) AS fresh \
              FROM callsign_lookups WHERE callsign = ? AND source = ?",
@@ -534,10 +537,19 @@ impl Qrz {
         key: &str,
         fields: &[(&str, &str)],
     ) -> Result<std::collections::BTreeMap<String, String>, String> {
+        let body = self.logbook_text(key, fields).await?;
+        Ok(qrz::parse_logbook_reply(&body))
+    }
+
+    /// Sends a request to the QRZ Logbook API and returns its answer as text.
+    pub(crate) async fn logbook_text(
+        &self,
+        key: &str,
+        fields: &[(&str, &str)],
+    ) -> Result<String, String> {
         let mut form = vec![("KEY", key)];
         form.extend_from_slice(fields);
-        let body = self
-            .inner
+        self.inner
             .http
             .post(&self.inner.urls.logbook)
             .form(&form)
@@ -547,8 +559,7 @@ impl Qrz {
             .map_err(|e| e.without_url().to_string())?
             .text()
             .await
-            .map_err(|e| e.to_string())?;
-        Ok(qrz::parse_logbook_reply(&body))
+            .map_err(|e| e.to_string())
     }
 
     // -----------------------------------------------------------------------------------------
