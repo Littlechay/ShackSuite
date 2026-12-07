@@ -13,6 +13,7 @@ pub mod events;
 pub mod feed;
 pub mod forecast;
 pub mod ionosondes;
+pub mod lotw;
 pub mod prop;
 pub mod pskreporter;
 pub mod qrz;
@@ -29,6 +30,7 @@ pub use api::{ApiDoc, app};
 use cluster::ClusterHandle;
 use dxcc::Dxcc;
 use events::EventBus;
+use lotw::{Lotw, LotwUrls};
 use pskreporter::PskReporter;
 use qrz::{Qrz, QrzUrls};
 use qrz_jobs::QrzJobs;
@@ -54,6 +56,8 @@ pub struct AppState {
     pub qrz: Qrz,
     /// Background QRZ.com work: automatic lookups, the country fix, confirmations.
     pub qrz_jobs: QrzJobs,
+    /// ARRL Logbook of the World: confirmation downloads and TQSL uploads.
+    pub lotw: Lotw,
     /// The live feed of PSK Reporter reports of this station.
     pub pskreporter: PskReporter,
     /// The radio, through Hamlib's rigctld.
@@ -82,6 +86,16 @@ impl AppState {
     /// Builds the state and starts the server's background tasks. Needs a running Tokio
     /// runtime.
     pub fn with(db: SqlitePool, key: MachineKey, qrz_urls: QrzUrls) -> Self {
+        Self::with_urls(db, key, qrz_urls, LotwUrls::default())
+    }
+
+    /// [`AppState::with`], with LoTW's address too (tests point it at a stand-in).
+    pub fn with_urls(
+        db: SqlitePool,
+        key: MachineKey,
+        qrz_urls: QrzUrls,
+        lotw_urls: LotwUrls,
+    ) -> Self {
         let events = EventBus::new();
         let dxcc = Dxcc::new(db.clone());
         // Listening before anything else starts, so no early event is missed.
@@ -98,6 +112,7 @@ impl AppState {
         );
         let wsjtx = WsjtxHandle::start(db.clone(), events.clone(), dxcc.clone());
         let cluster = ClusterHandle::start(db.clone(), events.clone(), dxcc.clone());
+        let lotw = Lotw::start(db.clone(), key.clone(), lotw_urls, events.clone());
         let qrz = Qrz::start(db.clone(), key, qrz_urls, events.clone());
         let (wanted, wanted_rx) = tokio::sync::mpsc::unbounded_channel();
         dxcc.want_lookups(wanted);
@@ -112,6 +127,7 @@ impl AppState {
             wsjtx,
             qrz,
             qrz_jobs,
+            lotw,
             pskreporter,
             rig,
             prop,

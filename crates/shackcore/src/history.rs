@@ -34,6 +34,14 @@ pub struct Mark {
     pub iota: Option<String>,
     /// Where the station was: the locator's centre, else its entity's middle.
     pub lat_lon: Option<(f64, f64)>,
+    /// Continent code (`OC`), as logged or from the entity.
+    pub continent: Option<String>,
+    /// The WPX prefix (`ZL3`).
+    pub prefix: Option<String>,
+    /// POTA references; one QSO can count for several parks.
+    pub pota: Vec<String>,
+    /// SOTA reference.
+    pub sota: Option<String>,
 }
 
 impl Mark {
@@ -85,7 +93,7 @@ pub struct MarkFilter {
 }
 
 impl MarkFilter {
-    fn keeps(&self, m: &Mark) -> bool {
+    pub(crate) fn keeps(&self, m: &Mark) -> bool {
         if let Some(band) = self.band.as_deref().filter(|b| !b.is_empty())
             && !m
                 .band
@@ -370,6 +378,7 @@ mod tests {
             grid: grid6("dm09AB"),
             iota: None,
             lat_lon: Some((39.0, -119.0)),
+            ..Mark::default()
         }
     }
 

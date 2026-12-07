@@ -364,6 +364,7 @@ impl Dxcc {
         }
         let sql = format!(
             "SELECT callsign, qso_date, time_on, band, mode, grid, state, iota, sota_ref, pota_ref, \
+             continent, \
              json_extract(extra_fields, '$.CQZ') AS cqz, \
              json_extract(extra_fields, '$.ITUZ') AS ituz, \
              json_extract(extra_fields, '$.PFX') AS pfx, \
@@ -434,6 +435,18 @@ impl Dxcc {
                 grid: grid.as_deref().and_then(history::grid6),
                 iota: iota.clone(),
                 lat_lon: Position::best(grid.as_deref(), entity).map(|p| (p.lat, p.lon)),
+                continent: text("continent").or_else(|| entity.map(|e| e.continent.clone())),
+                prefix: text("pfx").or_else(|| awards::wpx_prefix(&call)),
+                pota: text("pota_ref")
+                    .map(|p| {
+                        p.split([',', ' '])
+                            .map(str::trim)
+                            .filter(|r| !r.is_empty())
+                            .map(str::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                sota: text("sota_ref"),
             });
             tally.add(Logged {
                 entity: dxcc_entity.map(|e| e.prefix.clone()),
@@ -576,6 +589,38 @@ impl Dxcc {
         let index = self.index(&mut cache).await?;
         drop(cache);
         Ok(history::award_map(&index.marks, filter))
+    }
+
+    /// Progress towards awards from the QSOs the filter keeps: all of them summarised, or
+    /// one with every target listed.
+    pub async fn progress(
+        &self,
+        awards: &[shackcore::progress::ProgressAward],
+        filter: &MarkFilter,
+        detail: bool,
+    ) -> Result<Vec<shackcore::progress::AwardProgress>, sqlx::Error> {
+        let mut cache = self.cache.lock().await;
+        self.ensure_loaded(&mut cache).await?;
+        let index = self.index(&mut cache).await?;
+        let table = cache.table.clone();
+        drop(cache);
+        let names: Vec<shackcore::progress::EntityName> = table
+            .as_deref()
+            .map(|t| {
+                t.entities()
+                    .iter()
+                    .filter(|e| e.dxcc)
+                    .map(|e| shackcore::progress::EntityName {
+                        prefix: e.prefix.clone(),
+                        name: e.name.clone(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Ok(awards
+            .iter()
+            .map(|a| shackcore::progress::progress(&index.marks, *a, filter, &names, detail))
+            .collect())
     }
 
     /// Where the log has reached at about this time of day and year (see

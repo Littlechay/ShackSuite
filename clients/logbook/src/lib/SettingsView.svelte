@@ -8,6 +8,7 @@
   import { theme, type ThemeChoice } from "./theme.svelte";
   import QrzSettingsPanel from "./QrzSettingsPanel.svelte";
   import QrzJobsPanel from "./QrzJobsPanel.svelte";
+  import LotwPanel from "./LotwPanel.svelte";
   import PskReporterPanel from "./PskReporterPanel.svelte";
   import AwardsPanel from "./AwardsPanel.svelte";
   import { SOUNDS, alertPrefs, playSound } from "./alerts.svelte";
@@ -228,6 +229,8 @@
 <QrzSettingsPanel />
 
 <QrzJobsPanel />
+
+<LotwPanel />
 
 <PskReporterPanel />
 

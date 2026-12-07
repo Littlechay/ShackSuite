@@ -23,7 +23,10 @@ use shackcore::qrz::{
     QrzAutomation, QrzJobsStatus, QrzSettings, QrzSettingsInput, QrzSyncReport, QrzSyncStatus,
     QrzTestResult, ServiceCheck, SyncFailure,
 };
-use shackcore::qso::{LoggedStation, LoggedStationList, Qso, QsoData, QsoList};
+use shackcore::qso::{
+    Count, LogSummary, LoggedStation, LoggedStationList, Qso, QsoBatch, QsoBatchResult, QsoChange,
+    QsoData, QsoList,
+};
 use shackcore::spot::{Spot, SpotList, SpotStatus, Worked};
 use shackcore::wsjtx::{
     Decode, Heard, ListenerState, QsoLoggedEvent, WsjtxCallRequest, WsjtxCallResult,
@@ -65,6 +68,8 @@ const MAX_PAGE_SIZE: i64 = 1000;
         put_station,
         create_qso,
         list_qsos,
+        summarise_qsos,
+        batch_update_qsos,
         get_qso,
         update_qso,
         delete_qso,
@@ -82,6 +87,8 @@ const MAX_PAGE_SIZE: i64 = 1000;
         put_dxcc_cty,
         lookup_dxcc,
         get_award_map,
+        get_award_progress,
+        get_award_detail,
         get_solar,
         get_aurora,
         get_drap,
@@ -122,6 +129,12 @@ const MAX_PAGE_SIZE: i64 = 1000;
         put_rig_settings,
         get_award_settings,
         put_award_settings,
+        get_lotw_settings,
+        put_lotw_settings,
+        get_lotw_status,
+        test_lotw,
+        download_lotw,
+        upload_lotw,
         get_watchlist,
         put_watchlist,
         get_rig_state,
@@ -134,6 +147,11 @@ const MAX_PAGE_SIZE: i64 = 1000;
     components(schemas(
         AwardSettings,
         shackcore::history::AwardMap,
+        shackcore::progress::AwardProgress,
+        shackcore::progress::ProgressAward,
+        shackcore::progress::ProgressItem,
+        shackcore::progress::SlotCount,
+        shackcore::progress::NewOne,
         shackcore::solar::SolarIndices,
         shackcore::aurora::AuroraMap,
         shackcore::drap::DrapMap,
@@ -169,6 +187,13 @@ const MAX_PAGE_SIZE: i64 = 1000;
         Need,
         Tier,
         WatchEntry,
+        shackcore::lotw::LotwSettings,
+        shackcore::lotw::LotwSettingsInput,
+        shackcore::lotw::LotwStatus,
+        shackcore::lotw::LotwTestResult,
+        shackcore::lotw::LotwDownloadReport,
+        shackcore::lotw::LotwUploadReport,
+        shackcore::lotw::NewConfirmation,
         HealthResponse,
         ErrorResponse,
         StationSettings,
@@ -176,6 +201,11 @@ const MAX_PAGE_SIZE: i64 = 1000;
         QsoData,
         Qso,
         QsoList,
+        Count,
+        LogSummary,
+        QsoChange,
+        QsoBatch,
+        QsoBatchResult,
         LoggedStation,
         LoggedStationList,
         Position,
@@ -359,6 +389,7 @@ async fn create_qso(
         .await?
         .ok_or(ApiError::Internal)?;
     state.qrz.nudge();
+    state.lotw.nudge();
     Ok((StatusCode::CREATED, Json(qso)))
 }
 
@@ -387,6 +418,66 @@ struct ListParams {
     confirmed: Option<bool>,
     /// Text to find in the callsign, name, QTH, grid, state, comment, notes or a reference.
     q: Option<String>,
+    /// Comma-separated confirmation conditions, all of which must hold, each
+    /// `service:state`: services `card`, `lotw`, `eqsl`, `qrz`; states `not_sent`, `sent`,
+    /// `to_send` (requested or queued), `rcvd`, `not_rcvd`, `requested` (asked for, not come).
+    qsl: Option<String>,
+    /// Comma-separated sources that count as a confirmation for `confirmed` (`lotw`, `card`,
+    /// `eqsl`, `qrz`). Default: those chosen in the award settings.
+    confirm_by: Option<String>,
+    /// Order: `date` (default), `call`, `band`, `mode`, `country`, `freq`, `name` or `grid`.
+    sort: Option<String>,
+    /// `desc` (default) or `asc`.
+    dir: Option<String>,
+}
+
+/// Reads the filter part of the list parameters, and the SQL for "confirmed" it implies.
+async fn qso_filter(
+    state: &AppState,
+    params: &ListParams,
+) -> Result<(store::QsoFilter, String), ApiError> {
+    let qsl = list_param(&params.qsl)
+        .iter()
+        .map(|c| store::QslCondition::parse(c))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(ApiError::BadRequest)?;
+    let filter = store::QsoFilter {
+        call: text_param(&params.call),
+        bands: list_param(&params.band),
+        modes: list_param(&params.mode),
+        from: date_param(&params.from, "from")?,
+        to: date_param(&params.to, "to")?,
+        country: text_param(&params.country),
+        confirmed: params.confirmed,
+        text: text_param(&params.q),
+        qsl,
+    };
+    let sources = match &params.confirm_by {
+        None => state.dxcc.settings().await?.confirm,
+        Some(_) => {
+            let mut c = shackcore::awards::ConfirmSources {
+                lotw: false,
+                card: false,
+                eqsl: false,
+                qrz: false,
+            };
+            for s in list_param(&params.confirm_by) {
+                match s.to_ascii_lowercase().as_str() {
+                    "lotw" => c.lotw = true,
+                    "card" | "qsl" => c.card = true,
+                    "eqsl" => c.eqsl = true,
+                    "qrz" => c.qrz = true,
+                    other => {
+                        return Err(ApiError::BadRequest(format!(
+                            "unknown confirmation source {other:?}"
+                        )));
+                    }
+                }
+            }
+            c
+        }
+    };
+    Ok((filter, crate::dxcc::confirmed_sql(&sources)))
 }
 
 /// A non-empty, trimmed text parameter.
@@ -451,19 +542,17 @@ async fn list_qsos(
         .unwrap_or(DEFAULT_PAGE_SIZE)
         .clamp(1, MAX_PAGE_SIZE);
     let offset = params.offset.unwrap_or(0).max(0);
-    let filter = store::QsoFilter {
-        call: text_param(&params.call),
-        bands: list_param(&params.band),
-        modes: list_param(&params.mode),
-        from: date_param(&params.from, "from")?,
-        to: date_param(&params.to, "to")?,
-        country: text_param(&params.country),
-        confirmed: params.confirmed,
-        text: text_param(&params.q),
-    };
-    let confirmed = crate::dxcc::confirmed_sql(&state.dxcc.settings().await?.confirm);
-    let (total, log_total, items) =
-        store::list_qsos(&state.db, &filter, &confirmed, limit, offset).await?;
+    let (filter, confirmed) = qso_filter(&state, &params).await?;
+    let sort = store::QsoSort::parse(params.sort.as_deref().unwrap_or(""))
+        .map_err(ApiError::BadRequest)?;
+    let descending = !params
+        .dir
+        .as_deref()
+        .is_some_and(|d| d.eq_ignore_ascii_case("asc"));
+    let (total, log_total, items) = store::list_qsos_sorted(
+        &state.db, &filter, &confirmed, sort, descending, limit, offset,
+    )
+    .await?;
     Ok(Json(QsoList {
         total,
         log_total,
@@ -471,6 +560,60 @@ async fn list_qsos(
         offset,
         items,
     }))
+}
+
+/// Totals for the QSOs the filter selects (the same filter parameters as listing QSOs; paging
+/// and order are ignored): QSOs, callsigns, countries, confirmations, days, and counts per
+/// band, mode and day.
+#[utoipa::path(
+    get,
+    path = "/api/v1/qsos/summary",
+    params(ListParams),
+    responses(
+        (status = 200, description = "Totals", body = LogSummary),
+        (status = 400, description = "A bad filter", body = ErrorResponse)
+    )
+)]
+async fn summarise_qsos(
+    State(state): State<AppState>,
+    Query(params): Query<ListParams>,
+) -> Result<Json<LogSummary>, ApiError> {
+    let (filter, confirmed) = qso_filter(&state, &params).await?;
+    Ok(Json(
+        store::summarise_qsos(&state.db, &filter, &confirmed).await?,
+    ))
+}
+
+/// Changes confirmation fields of many QSOs at once (marking cards sent, LoTW confirmations
+/// received and so on). All the changes are made or none. The reply gives the changed fields
+/// as they were, so sending `previous` back as a batch undoes it.
+#[utoipa::path(
+    post,
+    path = "/api/v1/qsos/batch",
+    request_body = QsoBatch,
+    responses(
+        (status = 200, description = "What changed, and how to undo it", body = QsoBatchResult),
+        (status = 400, description = "A change that isn't allowed or valid", body = ErrorResponse)
+    )
+)]
+async fn batch_update_qsos(
+    State(state): State<AppState>,
+    Json(batch): Json<QsoBatch>,
+) -> Result<Json<QsoBatchResult>, ApiError> {
+    if batch.items.len() > 20_000 {
+        return Err(ApiError::BadRequest("at most 20000 QSOs at once".into()));
+    }
+    let (updated, previous) =
+        store::apply_batch(&state.db, &batch.items)
+            .await
+            .map_err(|e| match e {
+                store::BatchError::Invalid(m) => ApiError::BadRequest(m),
+                store::BatchError::Db(e) => e.into(),
+            })?;
+    if updated > 0 {
+        state.events.publish(ServerEvent::LogChanged);
+    }
+    Ok(Json(QsoBatchResult { updated, previous }))
 }
 
 /// Returns one QSO.
@@ -1338,6 +1481,58 @@ async fn get_award_map(
     Ok(Json(state.dxcc.award_map(&filter).await?))
 }
 
+/// Progress towards each award: targets worked and confirmed (by the sources the award
+/// settings count), per band and mode group, the next milestone, and the latest new ones.
+/// `band` and `mode` narrow it to one band or mode, as for the map.
+#[utoipa::path(
+    get,
+    path = "/api/v1/awards/progress",
+    params(AwardMapParams),
+    responses((status = 200, description = "One summary per award", body = Vec<shackcore::progress::AwardProgress>))
+)]
+async fn get_award_progress(
+    State(state): State<AppState>,
+    Query(params): Query<AwardMapParams>,
+) -> Result<Json<Vec<shackcore::progress::AwardProgress>>, ApiError> {
+    let filter = shackcore::history::MarkFilter {
+        band: params.band,
+        mode: params.mode,
+    };
+    Ok(Json(
+        state
+            .dxcc
+            .progress(&shackcore::progress::ProgressAward::ALL, &filter, false)
+            .await?,
+    ))
+}
+
+/// One award's progress with every target listed, worked or not, and the bands and mode
+/// groups each has been worked and confirmed on.
+#[utoipa::path(
+    get,
+    path = "/api/v1/awards/progress/{award}",
+    params(("award" = shackcore::progress::ProgressAward, Path, description = "The award"), AwardMapParams),
+    responses(
+        (status = 200, description = "The award's progress in full", body = shackcore::progress::AwardProgress),
+        (status = 400, description = "No such award", body = ErrorResponse)
+    )
+)]
+async fn get_award_detail(
+    State(state): State<AppState>,
+    Path(award): Path<String>,
+    Query(params): Query<AwardMapParams>,
+) -> Result<Json<shackcore::progress::AwardProgress>, ApiError> {
+    let award: shackcore::progress::ProgressAward =
+        serde_json::from_value(serde_json::Value::String(award.clone()))
+            .map_err(|_| ApiError::BadRequest(format!("no award called {award:?}")))?;
+    let filter = shackcore::history::MarkFilter {
+        band: params.band,
+        mode: params.mode,
+    };
+    let mut list = state.dxcc.progress(&[award], &filter, true).await?;
+    list.pop().map(Json).ok_or(ApiError::Internal)
+}
+
 /// The band and mode a station is being checked for.
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -1842,6 +2037,117 @@ async fn put_award_settings(
     Ok(Json(state.dxcc.put_settings(settings).await?))
 }
 
+fn lotw_error(e: crate::lotw::LotwError) -> ApiError {
+    match e {
+        crate::lotw::LotwError::Problem(p) => ApiError::Conflict(p),
+        crate::lotw::LotwError::Database(e) => e.into(),
+    }
+}
+
+/// LoTW settings. The passwords are never returned, only whether they are stored.
+#[utoipa::path(
+    get,
+    path = "/api/v1/lotw/settings",
+    responses((status = 200, description = "LoTW settings", body = shackcore::lotw::LotwSettings))
+)]
+async fn get_lotw_settings(
+    State(state): State<AppState>,
+) -> Result<Json<shackcore::lotw::LotwSettings>, ApiError> {
+    Ok(Json(state.lotw.settings().await?))
+}
+
+/// Saves the LoTW settings. Passwords left out are kept; empty ones are removed. Switching
+/// upload on for the first time sets the upload start date to today, unless one is given.
+#[utoipa::path(
+    put,
+    path = "/api/v1/lotw/settings",
+    request_body = shackcore::lotw::LotwSettingsInput,
+    responses(
+        (status = 200, description = "Saved", body = shackcore::lotw::LotwSettings),
+        (status = 409, description = "Not usable as given", body = ErrorResponse)
+    )
+)]
+async fn put_lotw_settings(
+    State(state): State<AppState>,
+    Json(input): Json<shackcore::lotw::LotwSettingsInput>,
+) -> Result<Json<shackcore::lotw::LotwSettings>, ApiError> {
+    state
+        .lotw
+        .put_settings(input)
+        .await
+        .map(Json)
+        .map_err(lotw_error)
+}
+
+/// How LoTW sync stands: settings, TQSL, what is waiting, and the last runs.
+#[utoipa::path(
+    get,
+    path = "/api/v1/lotw/status",
+    responses((status = 200, description = "LoTW status", body = shackcore::lotw::LotwStatus))
+)]
+async fn get_lotw_status(
+    State(state): State<AppState>,
+) -> Result<Json<shackcore::lotw::LotwStatus>, ApiError> {
+    Ok(Json(state.lotw.status().await?))
+}
+
+/// Checks the LoTW login and that TQSL can be run.
+#[utoipa::path(
+    post,
+    path = "/api/v1/lotw/test",
+    responses((status = 200, description = "What was found", body = shackcore::lotw::LotwTestResult))
+)]
+async fn test_lotw(
+    State(state): State<AppState>,
+) -> Result<Json<shackcore::lotw::LotwTestResult>, ApiError> {
+    Ok(Json(state.lotw.test().await?))
+}
+
+/// Whether to download every confirmation again.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct LotwDownloadParams {
+    /// `true` to ask for every confirmation, not just those since the last download.
+    full: Option<bool>,
+}
+
+/// Downloads confirmations from LoTW now and marks the matching QSOs.
+#[utoipa::path(
+    post,
+    path = "/api/v1/lotw/download",
+    params(LotwDownloadParams),
+    responses(
+        (status = 200, description = "What the download did", body = shackcore::lotw::LotwDownloadReport),
+        (status = 409, description = "Not set up, or LoTW refused", body = ErrorResponse)
+    )
+)]
+async fn download_lotw(
+    State(state): State<AppState>,
+    Query(params): Query<LotwDownloadParams>,
+) -> Result<Json<shackcore::lotw::LotwDownloadReport>, ApiError> {
+    state
+        .lotw
+        .download(params.full.unwrap_or(false))
+        .await
+        .map(Json)
+        .map_err(lotw_error)
+}
+
+/// Signs the waiting QSOs with TQSL and uploads them to LoTW now.
+#[utoipa::path(
+    post,
+    path = "/api/v1/lotw/upload",
+    responses(
+        (status = 200, description = "What the upload did", body = shackcore::lotw::LotwUploadReport),
+        (status = 409, description = "Not set up, or TQSL couldn't run", body = ErrorResponse)
+    )
+)]
+async fn upload_lotw(
+    State(state): State<AppState>,
+) -> Result<Json<shackcore::lotw::LotwUploadReport>, ApiError> {
+    state.lotw.upload().await.map(Json).map_err(lotw_error)
+}
+
 /// The watch list: callsigns and patterns whose spots and decodes are marked.
 #[utoipa::path(
     get,
@@ -2056,6 +2362,8 @@ pub fn app(state: AppState) -> Router {
         .route("/openapi.json", get(openapi))
         .route("/station", get(get_station).put(put_station))
         .route("/qsos", get(list_qsos).post(create_qso))
+        .route("/qsos/summary", get(summarise_qsos))
+        .route("/qsos/batch", axum::routing::post(batch_update_qsos))
         .route(
             "/qsos/{id}",
             get(get_qso).patch(update_qso).delete(delete_qso),
@@ -2085,6 +2393,8 @@ pub fn app(state: AppState) -> Router {
         )
         .route("/dxcc/lookup", get(lookup_dxcc))
         .route("/awards/map", get(get_award_map))
+        .route("/awards/progress", get(get_award_progress))
+        .route("/awards/progress/{award}", get(get_award_detail))
         .route("/solar", get(get_solar))
         .route("/aurora", get(get_aurora))
         .route("/drap", get(get_drap))
@@ -2136,6 +2446,14 @@ pub fn app(state: AppState) -> Router {
             "/awards/settings",
             get(get_award_settings).put(put_award_settings),
         )
+        .route(
+            "/lotw/settings",
+            get(get_lotw_settings).put(put_lotw_settings),
+        )
+        .route("/lotw/status", get(get_lotw_status))
+        .route("/lotw/test", axum::routing::post(test_lotw))
+        .route("/lotw/download", axum::routing::post(download_lotw))
+        .route("/lotw/upload", axum::routing::post(upload_lotw))
         .route("/watchlist", get(get_watchlist).put(put_watchlist))
         .route("/rig/state", get(get_rig_state))
         .route("/rig/models", get(list_rig_models))

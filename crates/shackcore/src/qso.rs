@@ -98,6 +98,13 @@ pub struct QsoData {
     pub qsl_sent_date: Option<String>,
     /// Paper QSL received date.
     pub qsl_rcvd_date: Option<String>,
+    /// How the paper QSL was (or is to be) sent: `B` bureau, `D` direct, `E` electronic,
+    /// `M` via the manager.
+    pub qsl_sent_via: Option<String>,
+    /// How the paper QSL arrived: `B`, `D`, `E` or `M`.
+    pub qsl_rcvd_via: Option<String>,
+    /// The QSL route or manager, such as `M0OXO` or `direct only`.
+    pub qsl_via: Option<String>,
     /// LoTW sent status.
     pub lotw_qsl_sent: Option<String>,
     /// LoTW received status.
@@ -243,6 +250,10 @@ impl QsoData {
             c.opt_str(name, value, validate::date);
         }
 
+        c.opt_str("qsl_sent_via", &mut self.qsl_sent_via, validate::qsl_route);
+        c.opt_str("qsl_rcvd_via", &mut self.qsl_rcvd_via, validate::qsl_route);
+        c.opt_str("qsl_via", &mut self.qsl_via, validate::text);
+
         c.opt_str("comment", &mut self.comment, validate::long_text);
         c.opt_str("notes", &mut self.notes, validate::long_text);
         c.opt_str("qso_date_off", &mut self.qso_date_off, validate::date);
@@ -308,6 +319,79 @@ pub struct QsoList {
     /// The QSOs in this page.
     pub items: Vec<Qso>,
 }
+
+/// A value and how many QSOs have it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Count {
+    pub key: String,
+    pub count: i64,
+}
+
+/// Totals for the QSOs a filter selects: how a day's run, a contest or the whole log adds up.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema)]
+pub struct LogSummary {
+    pub qsos: i64,
+    /// Different callsigns.
+    pub callsigns: i64,
+    /// Different countries, as logged.
+    pub countries: i64,
+    /// QSOs confirmed by a source that counts.
+    pub confirmed: i64,
+    /// Days with at least one QSO.
+    pub days: i64,
+    /// The first and last QSO dates, `YYYY-MM-DD`.
+    pub first_date: Option<String>,
+    pub last_date: Option<String>,
+    /// QSOs per band, most first.
+    pub bands: Vec<Count>,
+    /// QSOs per mode (the submode when there is one), most first.
+    pub modes: Vec<Count>,
+    /// QSOs per day, newest first, for the 60 most recent days with QSOs.
+    pub by_day: Vec<Count>,
+}
+
+/// Fields of one QSO to change in a batch, or (in a reply) what they were before.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct QsoChange {
+    pub id: i64,
+    /// Field name to new value; `null` clears the field. Only confirmation fields
+    /// (see [`BATCH_FIELDS`]) can be changed this way.
+    #[schema(value_type = Object)]
+    pub changes: serde_json::Map<String, serde_json::Value>,
+}
+
+/// A batch of changes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct QsoBatch {
+    pub items: Vec<QsoChange>,
+}
+
+/// What a batch did. `previous` holds the changed fields as they were, so sending it back as
+/// a batch undoes it.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct QsoBatchResult {
+    pub updated: i64,
+    pub previous: Vec<QsoChange>,
+}
+
+/// The fields a batch may change: confirmations and how they travel.
+pub const BATCH_FIELDS: &[&str] = &[
+    "qsl_sent",
+    "qsl_rcvd",
+    "qsl_sent_date",
+    "qsl_rcvd_date",
+    "qsl_sent_via",
+    "qsl_rcvd_via",
+    "qsl_via",
+    "lotw_qsl_sent",
+    "lotw_qsl_rcvd",
+    "lotw_sent_date",
+    "lotw_rcvd_date",
+    "eqsl_qsl_sent",
+    "eqsl_qsl_rcvd",
+    "eqsl_sent_date",
+    "eqsl_rcvd_date",
+];
 
 /// A station in the log: every QSO with one callsign, summarised, with where the station is.
 /// Used to plot the log on a map.
@@ -426,8 +510,8 @@ mod tests {
     }
 
     #[test]
-    fn there_are_57_fields() {
-        assert_eq!(QsoData::field_names().len(), 57);
+    fn there_are_60_fields() {
+        assert_eq!(QsoData::field_names().len(), 60);
     }
 
     #[test]

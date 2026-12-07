@@ -14,6 +14,7 @@
   import WsjtxView from "./lib/WsjtxView.svelte";
   import TxBar from "./lib/TxBar.svelte";
   import MapView from "./lib/MapView.svelte";
+  import AwardsView from "./lib/AwardsView.svelte";
   import HelpView from "./lib/HelpView.svelte";
   import { chapterForTab } from "./lib/help/chapters";
   import type { TabId } from "./lib/state.svelte";
@@ -39,11 +40,25 @@
   /** Screens that fill the window, with their own list or map scrolling inside. */
   const FILL_TABS: TabId[] = ["log", "cluster", "wsjtx", "map", "help"];
 
+  /** The operating panel shows on every screen but the Log, which is for working on the log
+   *  and gets the whole window, unless it is asked for there too. */
+  const panelShown = $derived(app.tab === "log" ? layout.panel && layout.panelOnLog : layout.panel);
+  function togglePanel() {
+    if (app.tab === "log") {
+      if (panelShown) layout.panelOnLog = false;
+      else {
+        layout.panel = true;
+        layout.panelOnLog = true;
+      }
+    } else layout.panel = !layout.panel;
+  }
+
   const tabs = [
     { id: "log", label: "Log" },
     { id: "entry", label: "New QSO" },
     { id: "cluster", label: "DX Cluster" },
     { id: "map", label: "Map" },
+    { id: "awards", label: "Awards" },
     { id: "wsjtx", label: "WSJT-X" },
     { id: "radio", label: "Radio" },
     { id: "adif", label: "Import / Export" },
@@ -62,7 +77,7 @@
     if (event.key === "F2") {
       // Shows or hides the operating panel.
       event.preventDefault();
-      layout.panel = !layout.panel;
+      togglePanel();
       return;
     }
     if (event.key !== "F1") return;
@@ -226,7 +241,7 @@
   <div class="status">
     <!-- With the operating panel shown, the radio and the clock are there instead. Stop TX is in
          the transmit strip below, on every screen. -->
-    {#if !layout.panel && app.rig && app.rig.link !== "off"}
+    {#if !panelShown && app.rig && app.rig.link !== "off"}
       <button
         class="rig-readout"
         class:tx={app.rig.ptt}
@@ -246,14 +261,18 @@
     {#if app.station}
       <span class="callsign">{app.station.callsign}</span>
     {/if}
-    {#if !layout.panel}
+    {#if !panelShown}
       <span class="clock" title="Current UTC time, {utcDate(now)}"><span class="clock-date">{utcDate(now)}</span>{utcTime(now)} UTC</span>
     {/if}
     <button
       class="panel-toggle"
-      aria-pressed={layout.panel}
-      onclick={() => (layout.panel = !layout.panel)}
-      title={layout.panel ? "Hide the operating panel (F2)" : "Show the operating panel: log form, radio and clock (F2)"}
+      aria-pressed={panelShown}
+      onclick={togglePanel}
+      title={panelShown
+        ? "Hide the operating panel (F2)"
+        : app.tab === "log"
+          ? "Show the operating panel on the Log too (F2). It's hidden here to give the log the room"
+          : "Show the operating panel: log form, radio and clock (F2)"}
       >Panel</button
     >
     <span
@@ -314,12 +333,12 @@
 </div>
 
 <div class="workspace" class:across={panelAcross}>
-{#if layout.panel && panelFirst}<OpsPanel shape={panelAcross ? "across" : "side"} />{/if}
+{#if panelShown && panelFirst}<OpsPanel shape={panelAcross ? "across" : "side"} />{/if}
 <main class:fill={FILL_TABS.includes(app.tab)}>
   {#if app.connection.state === "down"}
     <div class="banner error" role="alert">
       {app.connection.message}
-      <span class="hint">Start it with <code>cargo run -p shack-server</code>, or change the address in Settings.</span>
+      <span class="hint">With Shack Suite installed, close the Logbook and open it again to restart the server. Otherwise start the server yourself, or change the address in Settings.</span>
     </div>
   {/if}
 
@@ -331,6 +350,8 @@
     <ClusterView />
   {:else if app.tab === "map"}
     <MapView />
+  {:else if app.tab === "awards"}
+    <AwardsView />
   {:else if app.tab === "wsjtx"}
     <WsjtxView />
   {:else if app.tab === "radio"}
@@ -343,7 +364,7 @@
     <SettingsView />
   {/if}
 </main>
-{#if layout.panel && !panelFirst}<OpsPanel shape={panelAcross ? "across" : "side"} />{/if}
+{#if panelShown && !panelFirst}<OpsPanel shape={panelAcross ? "across" : "side"} />{/if}
 </div>
 
 <!-- Over every screen: the menu a right-click on a station opens, and the card it leads to. -->

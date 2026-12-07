@@ -9,7 +9,7 @@ use futures_util::TryStreamExt;
 use serde_json::{Map, Value};
 use shackcore::adif::{self, ImportReport};
 use shackcore::merge::{ImportMode, merge};
-use shackcore::qso::{LoggedStation, Qso, QsoData};
+use shackcore::qso::{Count, LogSummary, LoggedStation, Qso, QsoChange, QsoData};
 use shackcore::station::{StationSettings, StationSettingsInput};
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection, SqlitePool, TypeInfo, ValueRef};
@@ -215,6 +215,163 @@ pub struct QsoFilter {
     pub confirmed: Option<bool>,
     /// Text found in the callsign, name, QTH, grid, state, comment, notes or a reference.
     pub text: Option<String>,
+    /// Confirmation conditions, all of which must hold.
+    pub qsl: Vec<QslCondition>,
+}
+
+/// A confirmation service, as the log filter names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QslService {
+    Card,
+    Lotw,
+    Eqsl,
+    Qrz,
+}
+
+/// Where a QSO stands with one service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QslState {
+    /// Nothing sent or uploaded.
+    NotSent,
+    /// Sent or uploaded.
+    Sent,
+    /// A card to send: requested by the other station (`R`) or queued (`Q`).
+    ToSend,
+    /// Confirmed (`Y` or `V`).
+    Rcvd,
+    /// Not confirmed.
+    NotRcvd,
+    /// A confirmation was asked for and hasn't come (`QSL_RCVD` `R`).
+    Requested,
+}
+
+/// One confirmation condition: `card:to_send`, `lotw:not_rcvd` and so on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QslCondition {
+    pub service: QslService,
+    pub state: QslState,
+}
+
+impl QslCondition {
+    /// Reads `service:state`.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let (service, state) = text
+            .trim()
+            .split_once(':')
+            .ok_or_else(|| format!("{text:?} should be service:state, such as lotw:rcvd"))?;
+        let service = match service.trim().to_ascii_lowercase().as_str() {
+            "card" | "qsl" => QslService::Card,
+            "lotw" => QslService::Lotw,
+            "eqsl" => QslService::Eqsl,
+            "qrz" => QslService::Qrz,
+            other => return Err(format!("unknown QSL service {other:?}")),
+        };
+        let state = match state.trim().to_ascii_lowercase().as_str() {
+            "not_sent" => QslState::NotSent,
+            "sent" => QslState::Sent,
+            "to_send" => QslState::ToSend,
+            "rcvd" => QslState::Rcvd,
+            "not_rcvd" => QslState::NotRcvd,
+            "requested" => QslState::Requested,
+            other => return Err(format!("unknown QSL state {other:?}")),
+        };
+        if service == QslService::Qrz && matches!(state, QslState::ToSend | QslState::Requested) {
+            return Err("QRZ has no requests or queue".into());
+        }
+        Ok(Self { service, state })
+    }
+
+    /// The condition as SQL over the `qsos` columns. Fixed text only.
+    fn sql(&self) -> &'static str {
+        use QslService::*;
+        use QslState::*;
+        match (self.service, self.state) {
+            (Card, NotSent) => "COALESCE(qsl_sent, '') IN ('', 'N')",
+            (Card, Sent) => "qsl_sent = 'Y'",
+            (Card, ToSend) => "qsl_sent IN ('R', 'Q')",
+            (Card, Rcvd) => "qsl_rcvd IN ('Y', 'V')",
+            (Card, NotRcvd) => "COALESCE(qsl_rcvd, '') NOT IN ('Y', 'V')",
+            (Card, Requested) => "qsl_rcvd = 'R'",
+            (Lotw, NotSent) => "COALESCE(lotw_qsl_sent, '') IN ('', 'N', 'R', 'Q')",
+            (Lotw, Sent) => "lotw_qsl_sent = 'Y'",
+            (Lotw, ToSend) => "lotw_qsl_sent IN ('R', 'Q')",
+            (Lotw, Rcvd) => "lotw_qsl_rcvd IN ('Y', 'V')",
+            (Lotw, NotRcvd) => "COALESCE(lotw_qsl_rcvd, '') NOT IN ('Y', 'V')",
+            (Lotw, Requested) => "lotw_qsl_rcvd = 'R'",
+            (Eqsl, NotSent) => "COALESCE(eqsl_qsl_sent, '') IN ('', 'N', 'R', 'Q')",
+            (Eqsl, Sent) => "eqsl_qsl_sent = 'Y'",
+            (Eqsl, ToSend) => "eqsl_qsl_sent IN ('R', 'Q')",
+            (Eqsl, Rcvd) => "eqsl_qsl_rcvd IN ('Y', 'V')",
+            (Eqsl, NotRcvd) => "COALESCE(eqsl_qsl_rcvd, '') NOT IN ('Y', 'V')",
+            (Eqsl, Requested) => "eqsl_qsl_rcvd = 'R'",
+            (Qrz, NotSent) => "COALESCE(qrz_upload_status, '') NOT IN ('Y', 'M')",
+            (Qrz, Sent) => "qrz_upload_status IN ('Y', 'M')",
+            (Qrz, Rcvd) => "COALESCE(json_extract(extra_fields, '$.APP_QRZLOG_STATUS') = 'C', 0)",
+            (Qrz, NotRcvd) => {
+                "NOT COALESCE(json_extract(extra_fields, '$.APP_QRZLOG_STATUS') = 'C', 0)"
+            }
+            (Qrz, ToSend | Requested) => "1",
+        }
+    }
+}
+
+/// How to order a list of QSOs. The QSO's id breaks ties, so paging is stable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum QsoSort {
+    /// Newest first (the default), or oldest first.
+    #[default]
+    Date,
+    Callsign,
+    Band,
+    Mode,
+    Country,
+    Freq,
+    Name,
+    Grid,
+}
+
+impl QsoSort {
+    pub fn parse(text: &str) -> Result<Self, String> {
+        Ok(match text.trim().to_ascii_lowercase().as_str() {
+            "" | "date" | "qso_date" => Self::Date,
+            "call" | "callsign" => Self::Callsign,
+            "band" => Self::Band,
+            "mode" => Self::Mode,
+            "country" => Self::Country,
+            "freq" => Self::Freq,
+            "name" => Self::Name,
+            "grid" => Self::Grid,
+            other => return Err(format!("can't sort by {other:?}")),
+        })
+    }
+
+    fn order_by(self, descending: bool) -> String {
+        let dir = if descending { "DESC" } else { "ASC" };
+        let date = format!("qso_date {dir}, time_on {dir}, id {dir}");
+        match self {
+            Self::Date => date,
+            // Bands sort by frequency, not alphabetically.
+            Self::Band => format!(
+                "CASE WHEN freq IS NULL THEN 1 ELSE 0 END, freq {dir}, band {dir}, qso_date DESC, \
+                 time_on DESC, id DESC"
+            ),
+            other => {
+                let column = match other {
+                    Self::Callsign => "callsign",
+                    Self::Mode => "COALESCE(submode, mode)",
+                    Self::Country => "country",
+                    Self::Freq => "freq",
+                    Self::Name => "name",
+                    _ => "grid",
+                };
+                // Blanks last whichever way.
+                format!(
+                    "CASE WHEN {column} IS NULL OR {column} = '' THEN 1 ELSE 0 END, \
+                     {column} {dir}, qso_date DESC, time_on DESC, id DESC"
+                )
+            }
+        }
+    }
 }
 
 impl QsoFilter {
@@ -227,6 +384,7 @@ impl QsoFilter {
             && self.country.is_none()
             && self.confirmed.is_none()
             && self.text.is_none()
+            && self.qsl.is_empty()
     }
 
     /// Adds the filter's conditions to a query that already has a `WHERE`. `confirmed` is
@@ -289,6 +447,9 @@ impl QsoFilter {
             }
             q.push(")");
         }
+        for c in &self.qsl {
+            q.push(" AND (").push(c.sql()).push(")");
+        }
     }
 }
 
@@ -313,6 +474,19 @@ pub async fn list_qsos(
     limit: i64,
     offset: i64,
 ) -> Result<(i64, i64, Vec<Qso>), sqlx::Error> {
+    list_qsos_sorted(pool, filter, confirmed, QsoSort::Date, true, limit, offset).await
+}
+
+/// [`list_qsos`] in a chosen order.
+pub async fn list_qsos_sorted(
+    pool: &SqlitePool,
+    filter: &QsoFilter,
+    confirmed: &str,
+    sort: QsoSort,
+    descending: bool,
+    limit: i64,
+    offset: i64,
+) -> Result<(i64, i64, Vec<Qso>), sqlx::Error> {
     let all: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM qsos")
         .fetch_one(pool)
         .await?;
@@ -325,7 +499,9 @@ pub async fn list_qsos(
     };
     let mut q = sqlx::QueryBuilder::new("SELECT * FROM qsos WHERE 1 = 1");
     filter.push(&mut q, confirmed);
-    q.push(" ORDER BY qso_date DESC, time_on DESC, id DESC LIMIT ")
+    q.push(" ORDER BY ")
+        .push(sort.order_by(descending))
+        .push(" LIMIT ")
         .push_bind(limit)
         .push(" OFFSET ")
         .push_bind(offset);
@@ -718,4 +894,158 @@ pub async fn export_adif(pool: &SqlitePool) -> Result<String, sqlx::Error> {
         out.push_str(&adif::write_record(&row_to_qso(&row)?));
     }
     Ok(out)
+}
+
+/// Totals for the QSOs a filter selects.
+pub async fn summarise_qsos(
+    pool: &SqlitePool,
+    filter: &QsoFilter,
+    confirmed: &str,
+) -> Result<LogSummary, sqlx::Error> {
+    let mut q = sqlx::QueryBuilder::new(format!(
+        "SELECT COUNT(*) AS qsos, COUNT(DISTINCT callsign) AS calls, \
+         COUNT(DISTINCT UPPER(country)) AS countries, \
+         COALESCE(SUM(CASE WHEN ({confirmed}) THEN 1 ELSE 0 END), 0) AS confirmed, \
+         COUNT(DISTINCT qso_date) AS days, MIN(qso_date) AS first, MAX(qso_date) AS last \
+         FROM qsos WHERE 1 = 1"
+    ));
+    filter.push(&mut q, confirmed);
+    let row = q.build().fetch_one(pool).await?;
+    let counts = |sql: &str, limit: i64| {
+        let mut q = sqlx::QueryBuilder::new(sql.to_owned());
+        filter.push(&mut q, confirmed);
+        q.push(" GROUP BY k ORDER BY ")
+            .push(if sql.contains("qso_date AS k") {
+                "k DESC"
+            } else {
+                "n DESC, k"
+            })
+            .push(" LIMIT ")
+            .push_bind(limit);
+        q
+    };
+    let read = |rows: Vec<SqliteRow>| -> Result<Vec<Count>, sqlx::Error> {
+        rows.iter()
+            .map(|r| {
+                Ok(Count {
+                    key: r.try_get::<Option<String>, _>("k")?.unwrap_or_default(),
+                    count: r.try_get("n")?,
+                })
+            })
+            .collect()
+    };
+    let bands = read(
+        counts(
+            "SELECT LOWER(COALESCE(band, '')) AS k, COUNT(*) AS n FROM qsos WHERE 1 = 1",
+            40,
+        )
+        .build()
+        .fetch_all(pool)
+        .await?,
+    )?;
+    let modes = read(
+        counts(
+            "SELECT UPPER(COALESCE(submode, mode)) AS k, COUNT(*) AS n FROM qsos WHERE 1 = 1",
+            40,
+        )
+        .build()
+        .fetch_all(pool)
+        .await?,
+    )?;
+    let by_day = read(
+        counts(
+            "SELECT qso_date AS k, COUNT(*) AS n FROM qsos WHERE 1 = 1",
+            60,
+        )
+        .build()
+        .fetch_all(pool)
+        .await?,
+    )?;
+    Ok(LogSummary {
+        qsos: row.try_get("qsos")?,
+        callsigns: row.try_get("calls")?,
+        countries: row.try_get("countries")?,
+        confirmed: row.try_get("confirmed")?,
+        days: row.try_get("days")?,
+        first_date: row.try_get("first")?,
+        last_date: row.try_get("last")?,
+        bands: bands.into_iter().filter(|c| !c.key.is_empty()).collect(),
+        modes,
+        by_day,
+    })
+}
+
+/// Why a batch of changes was refused. Nothing was changed.
+#[derive(Debug)]
+pub enum BatchError {
+    /// A change that isn't allowed or isn't valid, with why.
+    Invalid(String),
+    Db(sqlx::Error),
+}
+
+impl From<sqlx::Error> for BatchError {
+    fn from(e: sqlx::Error) -> Self {
+        Self::Db(e)
+    }
+}
+
+/// Applies confirmation changes to many QSOs in one transaction: all or nothing. Returns how
+/// many QSOs were changed and, for each, the changed fields as they were before, so the batch
+/// can be undone. QSOs that no longer exist are skipped.
+pub async fn apply_batch(
+    pool: &SqlitePool,
+    items: &[QsoChange],
+) -> Result<(i64, Vec<QsoChange>), BatchError> {
+    use shackcore::qso::BATCH_FIELDS;
+    use shackcore::validate::Strictness;
+    for item in items {
+        if let Some(bad) = item
+            .changes
+            .keys()
+            .find(|k| !BATCH_FIELDS.contains(&k.as_str()))
+        {
+            return Err(BatchError::Invalid(format!(
+                "{bad} can't be changed in a batch; only confirmation fields can"
+            )));
+        }
+    }
+    let mut tx = pool.begin().await?;
+    let mut previous = Vec::new();
+    for item in items {
+        if item.changes.is_empty() {
+            continue;
+        }
+        let Some(row) = sqlx::query("SELECT * FROM qsos WHERE id = ?")
+            .bind(item.id)
+            .fetch_optional(&mut *tx)
+            .await?
+        else {
+            continue;
+        };
+        let existing = row_to_qso(&row)?;
+        let Value::Object(mut merged) =
+            serde_json::to_value(&existing.data).map_err(|e| decode_error(e.to_string()))?
+        else {
+            return Err(decode_error("QSO did not serialise to an object").into());
+        };
+        let before: Map<String, Value> = item
+            .changes
+            .keys()
+            .map(|k| (k.clone(), merged.get(k).cloned().unwrap_or(Value::Null)))
+            .collect();
+        merged.extend(item.changes.clone());
+        let mut data: QsoData = serde_json::from_value(Value::Object(merged))
+            .map_err(|e| BatchError::Invalid(e.to_string()))?;
+        data.normalise(Strictness::Strict).map_err(|errors| {
+            BatchError::Invalid(format!("QSO {}: {}", item.id, errors.join("; ")))
+        })?;
+        let fields: Vec<String> = item.changes.keys().cloned().collect();
+        update_qso_fields(&mut tx, item.id, &data, &fields).await?;
+        previous.push(QsoChange {
+            id: item.id,
+            changes: before,
+        });
+    }
+    tx.commit().await?;
+    Ok((previous.len() as i64, previous))
 }

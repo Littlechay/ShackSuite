@@ -6,6 +6,7 @@
   import { untrack } from "svelte";
   import { AWARD_LABEL, type Award, type AwardSettings } from "@shacksuite/ui";
   import { app } from "./state.svelte";
+  import { confirmSources } from "./confirmSources.svelte";
 
   const AWARDS: Award[] = ["dxcc", "waz", "itu", "was", "grid", "wpx", "iota", "sota", "pota"];
   const SOURCES: { key: keyof AwardSettings["confirm"]; label: string }[] = [
@@ -42,6 +43,7 @@
     problem = null;
     try {
       settings = await app.api.putAwardSettings(next);
+      void confirmSources.load();
     } catch (e) {
       settings = before;
       problem = e instanceof Error ? e.message : String(e);

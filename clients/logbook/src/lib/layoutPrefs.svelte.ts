@@ -19,12 +19,21 @@ export interface KeySpot {
 interface Stored {
   footers: Record<string, boolean>;
   panel: boolean;
+  /** The operating panel on the Log too. Off: the Log gets the whole window. */
+  panelOnLog: boolean;
   place: PanelPlace;
   keyOpen: boolean;
   keySpot: KeySpot | null;
 }
 
-const DEFAULTS: Stored = { footers: {}, panel: true, place: "auto", keyOpen: true, keySpot: null };
+const DEFAULTS: Stored = {
+  footers: {},
+  panel: true,
+  panelOnLog: false,
+  place: "auto",
+  keyOpen: true,
+  keySpot: null,
+};
 
 export { wideEnough } from "@shacksuite/ui";
 
@@ -36,6 +45,7 @@ function load(): Stored {
     return {
       footers: typeof saved.footers === "object" && saved.footers ? { ...saved.footers } : {},
       panel: typeof saved.panel === "boolean" ? saved.panel : DEFAULTS.panel,
+      panelOnLog: typeof saved.panelOnLog === "boolean" ? saved.panelOnLog : DEFAULTS.panelOnLog,
       place: saved.place && PANEL_PLACES.includes(saved.place) ? saved.place : DEFAULTS.place,
       keyOpen: typeof saved.keyOpen === "boolean" ? saved.keyOpen : DEFAULTS.keyOpen,
       keySpot:
@@ -75,6 +85,12 @@ class LayoutPrefs {
   }
   set panel(on: boolean) {
     this.#s.panel = on;
+  }
+  get panelOnLog(): boolean {
+    return this.#s.panelOnLog;
+  }
+  set panelOnLog(on: boolean) {
+    this.#s.panelOnLog = on;
   }
   get place(): PanelPlace {
     return this.#s.place;

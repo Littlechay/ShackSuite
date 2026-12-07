@@ -18,6 +18,10 @@ It is in your per-user data folder:
 To open the Windows folder, type `%APPDATA%\ShackSuite\data` into the address bar of File
 Explorer.
 
+The same folder holds `server.log`: what a server started by the Logbook (in Shack Suite) has
+been doing, for when something goes wrong. Once it passes 5 MB it is renamed `server.old.log`
+and a new one is started.
+
 The file is created the first time the server starts. When a new version of the server needs
 the database laid out differently, it updates the file by itself as it starts; there is nothing
 to do.

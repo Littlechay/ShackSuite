@@ -47,10 +47,10 @@ async fn migration_creates_the_expected_tables() {
 #[tokio::test]
 async fn migrating_twice_is_harmless() {
     let pool = migrated_pool().await;
-    assert_eq!(db::schema_version(&pool).await.unwrap(), 14);
+    assert_eq!(db::schema_version(&pool).await.unwrap(), 15);
 
     db::migrate(&pool).await.unwrap();
-    assert_eq!(db::schema_version(&pool).await.unwrap(), 14);
+    assert_eq!(db::schema_version(&pool).await.unwrap(), 15);
 }
 
 #[tokio::test]
@@ -236,7 +236,7 @@ async fn data_and_schema_version_survive_reopening_the_file() {
     // A second start must accept the already-applied migration (its checksum is verified).
     let pool = db::open(&database.0).await.unwrap();
     db::migrate(&pool).await.unwrap();
-    assert_eq!(db::schema_version(&pool).await.unwrap(), 14);
+    assert_eq!(db::schema_version(&pool).await.unwrap(), 15);
     assert_eq!(count_qsos(&pool).await, 1);
     pool.close().await;
 }
@@ -254,4 +254,49 @@ async fn qso_data_fields_match_the_table_columns() {
     let mut fields = shackcore::qso::QsoData::field_names();
     fields.sort();
     assert_eq!(fields, columns);
+}
+
+#[tokio::test]
+async fn migration_15_moves_qsl_routes_out_of_extra_fields() {
+    let pool = db::open_in_memory().await.unwrap();
+    db::migrate_to(&pool, 14).await.unwrap();
+    sqlx::query(
+        "INSERT INTO qsos (callsign, mode, qso_date, time_on, band, extra_fields) VALUES \
+         ('G4ABC', 'SSB', '2026-01-01', '10:00:00', '20m', \
+          '{\"QSL_SENT_VIA\":\"b\",\"QSL_VIA\":\"M0OXO\",\"CQZ\":\"14\"}'), \
+         ('G4ABD', 'SSB', '2026-01-01', '10:00:00', '20m', '{\"QSL_RCVD_VIA\":\"x\"}'), \
+         ('G4ABE', 'SSB', '2026-01-01', '10:00:00', '20m', NULL)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    db::migrate(&pool).await.unwrap();
+    type Row = (
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT callsign, qsl_sent_via, qsl_rcvd_via, qsl_via, extra_fields FROM qsos \
+             ORDER BY callsign",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            (
+                "G4ABC".into(),
+                Some("B".into()),
+                None,
+                Some("M0OXO".into()),
+                Some("{\"CQZ\":\"14\"}".into())
+            ),
+            ("G4ABD".into(), None, None, None, None),
+            ("G4ABE".into(), None, None, None, None),
+        ]
+    );
 }

@@ -120,7 +120,8 @@ How disturbed the Earth's magnetic field has been over the last three hours, fro
 
 ### LoTW
 
-*Logbook of The World*, the ARRL's confirmation service, accepted for DXCC.
+*Logbook of The World*, the ARRL's confirmation service, accepted for DXCC. Uploads are signed
+with [TQSL](#tqsl). See [Logbook of the World](16-awards-and-lotw.md#logbook-of-the-world).
 
 ### LP, SP
 
@@ -266,6 +267,12 @@ A variety of a mode, such as `USB` for SSB, or `FT4` for MFSK.
 What a spotted or heard station would add to your log, summed up in one of seven steps from
 *New country* to *Confirmed*, and shown as a coloured bar and a word. See
 [Station tiers](12-statuses-and-colours.md#station-tiers).
+
+### TQSL
+
+*TrustedQSL*, ARRL's program that signs QSOs with your callsign certificate before they go to
+[LoTW](#lotw). The Logbook runs it to upload. A **Station Location** in TQSL says where you
+operated from and which certificate signs.
 
 ### UTC
 

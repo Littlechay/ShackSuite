@@ -158,6 +158,106 @@
         }
       }
     },
+    "/api/v1/awards/progress": {
+      "get": {
+        "tags": [],
+        "summary": "Progress towards each award: targets worked and confirmed (by the sources the award\nsettings count), per band and mode group, the next milestone, and the latest new ones.\n`band` and `mode` narrow it to one band or mode, as for the map.",
+        "operationId": "get_award_progress",
+        "parameters": [
+          {
+            "name": "band",
+            "in": "query",
+            "description": "One band (`20m`), or every band when absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "description": "`cw`, `phone` or `digital` for a mode group, or a mode as logged (`FT8`); every mode\nwhen absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One summary per award",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AwardProgress"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/awards/progress/{award}": {
+      "get": {
+        "tags": [],
+        "summary": "One award's progress with every target listed, worked or not, and the bands and mode\ngroups each has been worked and confirmed on.",
+        "operationId": "get_award_detail",
+        "parameters": [
+          {
+            "name": "award",
+            "in": "path",
+            "description": "The award",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProgressAward"
+            }
+          },
+          {
+            "name": "band",
+            "in": "query",
+            "description": "One band (`20m`), or every band when absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "description": "`cw`, `phone` or `digital` for a mode group, or a mode as logged (`FT8`); every mode\nwhen absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The award's progress in full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwardProgress"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No such award",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/awards/settings": {
       "get": {
         "tags": [],
@@ -900,6 +1000,169 @@
         }
       }
     },
+    "/api/v1/lotw/download": {
+      "post": {
+        "tags": [],
+        "summary": "Downloads confirmations from LoTW now and marks the matching QSOs.",
+        "operationId": "download_lotw",
+        "parameters": [
+          {
+            "name": "full",
+            "in": "query",
+            "description": "`true` to ask for every confirmation, not just those since the last download.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the download did",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LotwDownloadReport"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not set up, or LoTW refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lotw/settings": {
+      "get": {
+        "tags": [],
+        "summary": "LoTW settings. The passwords are never returned, only whether they are stored.",
+        "operationId": "get_lotw_settings",
+        "responses": {
+          "200": {
+            "description": "LoTW settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LotwSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "summary": "Saves the LoTW settings. Passwords left out are kept; empty ones are removed. Switching\nupload on for the first time sets the upload start date to today, unless one is given.",
+        "operationId": "put_lotw_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LotwSettingsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LotwSettings"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not usable as given",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lotw/status": {
+      "get": {
+        "tags": [],
+        "summary": "How LoTW sync stands: settings, TQSL, what is waiting, and the last runs.",
+        "operationId": "get_lotw_status",
+        "responses": {
+          "200": {
+            "description": "LoTW status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LotwStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lotw/test": {
+      "post": {
+        "tags": [],
+        "summary": "Checks the LoTW login and that TQSL can be run.",
+        "operationId": "test_lotw",
+        "responses": {
+          "200": {
+            "description": "What was found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LotwTestResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lotw/upload": {
+      "post": {
+        "tags": [],
+        "summary": "Signs the waiting QSOs with TQSL and uploads them to LoTW now.",
+        "operationId": "upload_lotw",
+        "responses": {
+          "200": {
+            "description": "What the upload did",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LotwUploadReport"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not set up, or TQSL couldn't run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/prop/paths": {
       "get": {
         "tags": [],
@@ -1522,6 +1785,42 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "qsl",
+            "in": "query",
+            "description": "Comma-separated confirmation conditions, all of which must hold, each\n`service:state`: services `card`, `lotw`, `eqsl`, `qrz`; states `not_sent`, `sent`,\n`to_send` (requested or queued), `rcvd`, `not_rcvd`, `requested` (asked for, not come).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confirm_by",
+            "in": "query",
+            "description": "Comma-separated sources that count as a confirmation for `confirmed` (`lotw`, `card`,\n`eqsl`, `qrz`). Default: those chosen in the award settings.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order: `date` (default), `call`, `band`, `mode`, `country`, `freq`, `name` or `grid`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dir",
+            "in": "query",
+            "description": "`desc` (default) or `asc`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1574,6 +1873,204 @@
           },
           "400": {
             "description": "Invalid QSO",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/qsos/batch": {
+      "post": {
+        "tags": [],
+        "summary": "Changes confirmation fields of many QSOs at once (marking cards sent, LoTW confirmations\nreceived and so on). All the changes are made or none. The reply gives the changed fields\nas they were, so sending `previous` back as a batch undoes it.",
+        "operationId": "batch_update_qsos",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QsoBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What changed, and how to undo it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QsoBatchResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A change that isn't allowed or valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/qsos/summary": {
+      "get": {
+        "tags": [],
+        "summary": "Totals for the QSOs the filter selects (the same filter parameters as listing QSOs; paging\nand order are ignored): QSOs, callsigns, countries, confirmations, days, and counts per\nband, mode and day.",
+        "operationId": "summarise_qsos",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, 1 to 1000 (default 100).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Number of QSOs to skip (default 0).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "call",
+            "in": "query",
+            "description": "A callsign, or a pattern with `*` and `?`; without wildcards it matches the start.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "band",
+            "in": "query",
+            "description": "Comma-separated bands, such as `20m,40m`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "description": "Comma-separated modes, matched against the mode or the submode.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Only QSOs on or after this date, `YYYY-MM-DD`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Only QSOs on or before this date, `YYYY-MM-DD`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "description": "Text the country contains.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confirmed",
+            "in": "query",
+            "description": "`true` for confirmed QSOs only, `false` for unconfirmed ones only. \"Confirmed\" uses the\nsources chosen in the award settings.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Text to find in the callsign, name, QTH, grid, state, comment, notes or a reference.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "qsl",
+            "in": "query",
+            "description": "Comma-separated confirmation conditions, all of which must hold, each\n`service:state`: services `card`, `lotw`, `eqsl`, `qrz`; states `not_sent`, `sent`,\n`to_send` (requested or queued), `rcvd`, `not_rcvd`, `requested` (asked for, not come).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confirm_by",
+            "in": "query",
+            "description": "Comma-separated sources that count as a confirmation for `confirmed` (`lotw`, `card`,\n`eqsl`, `qrz`). Default: those chosen in the award settings.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order: `date` (default), `call`, `band`, `mode`, `country`, `freq`, `name` or `grid`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dir",
+            "in": "query",
+            "description": "`desc` (default) or `asc`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Totals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad filter",
             "content": {
               "application/json": {
                 "schema": {
@@ -2621,6 +3118,88 @@
           }
         }
       },
+      "AwardProgress": {
+        "type": "object",
+        "description": "Progress towards one award.",
+        "required": [
+          "award",
+          "name",
+          "worked",
+          "confirmed",
+          "bands",
+          "modes",
+          "latest",
+          "items"
+        ],
+        "properties": {
+          "award": {
+            "$ref": "#/components/schemas/ProgressAward"
+          },
+          "bands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SlotCount"
+            },
+            "description": "Per band, in frequency order: targets worked and confirmed on it."
+          },
+          "confirmed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProgressItem"
+            },
+            "description": "Every target, worked or not (fixed lists) or worked (open-ended), in list order. Left\nempty in summaries."
+          },
+          "latest": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewOne"
+            },
+            "description": "The latest targets worked for the first time, newest first (up to 8)."
+          },
+          "milestone_reached": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The highest milestone reached by `confirmed`, if any.",
+            "minimum": 0
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SlotCount"
+            },
+            "description": "Per mode group."
+          },
+          "name": {
+            "type": "string"
+          },
+          "next_milestone": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The next milestone above `confirmed`, if any.",
+            "minimum": 0
+          },
+          "target": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How many there are to get, when the award has a fixed list (340 DXCC entities, 40\nzones); absent for open-ended ones (prefixes, parks).",
+            "minimum": 0
+          },
+          "worked": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "AwardSettings": {
         "type": "object",
         "description": "Which awards to look for, and which confirmations count.",
@@ -3080,6 +3659,23 @@
               "null"
             ],
             "description": "The next download asks only for records changed since this date."
+          }
+        }
+      },
+      "Count": {
+        "type": "object",
+        "description": "A value and how many QSOs have it.",
+        "required": [
+          "key",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "key": {
+            "type": "string"
           }
         }
       },
@@ -3984,6 +4580,80 @@
           "error"
         ]
       },
+      "LogSummary": {
+        "type": "object",
+        "description": "Totals for the QSOs a filter selects: how a day's run, a contest or the whole log adds up.",
+        "required": [
+          "qsos",
+          "callsigns",
+          "countries",
+          "confirmed",
+          "days",
+          "bands",
+          "modes",
+          "by_day"
+        ],
+        "properties": {
+          "bands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Count"
+            },
+            "description": "QSOs per band, most first."
+          },
+          "by_day": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Count"
+            },
+            "description": "QSOs per day, newest first, for the 60 most recent days with QSOs."
+          },
+          "callsigns": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Different callsigns."
+          },
+          "confirmed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs confirmed by a source that counts."
+          },
+          "countries": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Different countries, as logged."
+          },
+          "days": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Days with at least one QSO."
+          },
+          "first_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first and last QSO dates, `YYYY-MM-DD`."
+          },
+          "last_date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Count"
+            },
+            "description": "QSOs per mode (the submode when there is one), most first."
+          },
+          "qsos": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "LoggedStation": {
         "type": "object",
         "description": "A station in the log: every QSO with one callsign, summarised, with where the station is.\nUsed to plot the log on a map.",
@@ -4066,6 +4736,330 @@
           }
         }
       },
+      "LotwDownloadReport": {
+        "type": "object",
+        "description": "What a download of confirmations did.",
+        "required": [
+          "records",
+          "confirmed",
+          "already",
+          "not_in_log",
+          "invalid",
+          "details_added",
+          "new",
+          "unmatched",
+          "at"
+        ],
+        "properties": {
+          "already": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs that were already marked.",
+            "minimum": 0
+          },
+          "at": {
+            "type": "string",
+            "description": "When the run finished."
+          },
+          "confirmed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs newly marked confirmed.",
+            "minimum": 0
+          },
+          "details_added": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs that gained details from LoTW (grid, state, zones, IOTA...).",
+            "minimum": 0
+          },
+          "invalid": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records that couldn't be read.",
+            "minimum": 0
+          },
+          "new": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewConfirmation"
+            },
+            "description": "The newly confirmed QSOs, newest first (at most 200)."
+          },
+          "not_in_log": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records with no matching QSO in the log (nothing is added to the log).",
+            "minimum": 0
+          },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSL records LoTW sent.",
+            "minimum": 0
+          },
+          "unmatched": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Records that matched nothing, for checking (at most 50): `CALL BAND MODE DATE TIME`."
+          }
+        }
+      },
+      "LotwSettings": {
+        "type": "object",
+        "description": "LoTW settings as clients see them. The password is never sent back.",
+        "required": [
+          "username",
+          "has_password",
+          "has_certificate_password",
+          "tqsl_path",
+          "station_location",
+          "upload_callsign",
+          "auto_upload",
+          "auto_download"
+        ],
+        "properties": {
+          "auto_download": {
+            "type": "boolean"
+          },
+          "auto_upload": {
+            "type": "boolean"
+          },
+          "has_certificate_password": {
+            "type": "boolean",
+            "description": "Whether a password for the callsign certificate is stored."
+          },
+          "has_password": {
+            "type": "boolean"
+          },
+          "station_location": {
+            "type": "string",
+            "description": "The TQSL Station Location that signs uploads."
+          },
+          "tqsl_path": {
+            "type": "string",
+            "description": "Full path of TQSL; empty means the server looks in the usual places."
+          },
+          "upload_callsign": {
+            "type": "string",
+            "description": "Only QSOs made as this callsign (or with no station callsign recorded) are uploaded.\nEmpty means the station callsign in the station settings."
+          },
+          "upload_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only QSOs on or after this date are uploaded."
+          },
+          "username": {
+            "type": "string",
+            "description": "LoTW website username (usually the callsign)."
+          }
+        }
+      },
+      "LotwSettingsInput": {
+        "type": "object",
+        "description": "Changes to the LoTW settings. A password left out is kept; an empty one is removed.",
+        "properties": {
+          "auto_download": {
+            "type": "boolean",
+            "default": false
+          },
+          "auto_upload": {
+            "type": "boolean",
+            "default": false
+          },
+          "certificate_password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "station_location": {
+            "type": "string",
+            "default": ""
+          },
+          "tqsl_path": {
+            "type": "string",
+            "default": ""
+          },
+          "upload_callsign": {
+            "type": "string",
+            "default": ""
+          },
+          "upload_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "username": {
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
+      "LotwStatus": {
+        "type": "object",
+        "description": "How LoTW sync stands.",
+        "required": [
+          "settings",
+          "pending_upload",
+          "awaiting_confirmation",
+          "confirmed",
+          "busy"
+        ],
+        "properties": {
+          "awaiting_confirmation": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs uploaded to LoTW and not yet confirmed there."
+          },
+          "busy": {
+            "type": "boolean",
+            "description": "A download or upload is running now."
+          },
+          "confirmed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs confirmed on LoTW."
+          },
+          "last_download": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LotwDownloadReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last problem, if the last run failed."
+          },
+          "last_qsl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`APP_LoTW_LASTQSL` from the last download: the next asks for QSLs since then."
+          },
+          "last_upload": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LotwUploadReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pending_upload": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs waiting to be uploaded (from the upload start date, as the upload callsign)."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/LotwSettings"
+          },
+          "tqsl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The TQSL program that would be used, if one was found."
+          }
+        }
+      },
+      "LotwTestResult": {
+        "type": "object",
+        "description": "The result of checking the LoTW login and TQSL.",
+        "required": [
+          "login_ok",
+          "login_message",
+          "tqsl_message"
+        ],
+        "properties": {
+          "login_message": {
+            "type": "string"
+          },
+          "login_ok": {
+            "type": "boolean"
+          },
+          "tqsl_message": {
+            "type": "string"
+          },
+          "tqsl_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "TQSL's version line, when it ran."
+          }
+        }
+      },
+      "LotwUploadReport": {
+        "type": "object",
+        "description": "What an upload did.",
+        "required": [
+          "qsos",
+          "marked_sent",
+          "message",
+          "tqsl_output",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "exit_code": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "TQSL's exit code, if it ran."
+          },
+          "marked_sent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs marked as sent.",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string",
+            "description": "What happened, in words."
+          },
+          "qsos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs given to TQSL.",
+            "minimum": 0
+          },
+          "tqsl_output": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The last lines TQSL wrote, for diagnosing problems."
+          }
+        }
+      },
       "Mode": {
         "type": "string",
         "description": "What kind of signal: it sets the bandwidth and the signal-to-noise ratio needed.",
@@ -4135,6 +5129,67 @@
           "new_mode",
           "unconfirmed"
         ]
+      },
+      "NewConfirmation": {
+        "type": "object",
+        "description": "A QSO newly confirmed by a download.",
+        "required": [
+          "id",
+          "callsign",
+          "qso_date",
+          "mode"
+        ],
+        "properties": {
+          "band": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "callsign": {
+            "type": "string"
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "qso_date": {
+            "type": "string"
+          }
+        }
+      },
+      "NewOne": {
+        "type": "object",
+        "description": "A target newly worked, for \"latest\" lists.",
+        "required": [
+          "key",
+          "label",
+          "date",
+          "call"
+        ],
+        "properties": {
+          "call": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
       },
       "PastQso": {
         "type": "object",
@@ -4337,6 +5392,92 @@
           "dxcc",
           "callbook"
         ]
+      },
+      "ProgressAward": {
+        "type": "string",
+        "description": "The awards progress is shown for.",
+        "enum": [
+          "dxcc",
+          "challenge",
+          "waz",
+          "itu",
+          "was",
+          "wac",
+          "wpx",
+          "iota",
+          "pota",
+          "sota",
+          "grids"
+        ]
+      },
+      "ProgressItem": {
+        "type": "object",
+        "description": "One target of an award: an entity, a zone, a state, a park.",
+        "required": [
+          "key",
+          "label",
+          "worked",
+          "confirmed",
+          "qsos",
+          "bands",
+          "bands_confirmed",
+          "modes",
+          "modes_confirmed"
+        ],
+        "properties": {
+          "bands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Bands worked, in frequency order, and the confirmed ones among them."
+          },
+          "bands_confirmed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "first": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first QSO's date, `YYYY-MM-DD`."
+          },
+          "key": {
+            "type": "string",
+            "description": "`ZL`, `25`, `NV`, `K-1234`."
+          },
+          "label": {
+            "type": "string",
+            "description": "How it is shown: `New Zealand`, `CQ zone 25`, `NV`."
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Mode groups worked (`CW`, `phone`, `digital`), and the confirmed ones."
+          },
+          "modes_confirmed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "qsos": {
+            "type": "integer",
+            "description": "QSOs that count for it.",
+            "minimum": 0
+          },
+          "worked": {
+            "type": "boolean"
+          }
+        }
       },
       "PropPath": {
         "type": "object",
@@ -4857,6 +5998,59 @@
         ],
         "description": "A stored QSO: its content plus the server-assigned id and timestamps (UTC)."
       },
+      "QsoBatch": {
+        "type": "object",
+        "description": "A batch of changes.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QsoChange"
+            }
+          }
+        }
+      },
+      "QsoBatchResult": {
+        "type": "object",
+        "description": "What a batch did. `previous` holds the changed fields as they were, so sending it back as\na batch undoes it.",
+        "required": [
+          "updated",
+          "previous"
+        ],
+        "properties": {
+          "previous": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QsoChange"
+            }
+          },
+          "updated": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "QsoChange": {
+        "type": "object",
+        "description": "Fields of one QSO to change in a batch, or (in a reply) what they were before.",
+        "required": [
+          "id",
+          "changes"
+        ],
+        "properties": {
+          "changes": {
+            "type": "object",
+            "description": "Field name to new value; `null` clears the field. Only confirmation fields\n(see [`BATCH_FIELDS`]) can be changed this way."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "QsoData": {
         "type": "object",
         "description": "The editable content of a QSO: everything except the id and the server-managed\ntimestamps. Every field is optional on the wire; [`QsoData::normalise`] enforces the\nfields a QSO must have.\n\nConventions: dates are `YYYY-MM-DD` and times `HH:MM:SS`, both UTC; `freq` is in MHz;\n`tx_power` is in watts; status fields hold ADIF single-letter codes (`Y`, `N`, `R`, `Q`...).",
@@ -5174,6 +6368,14 @@
             "description": "Paper QSL received date.",
             "default": null
           },
+          "qsl_rcvd_via": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How the paper QSL arrived: `B`, `D`, `E` or `M`.",
+            "default": null
+          },
           "qsl_sent": {
             "type": [
               "string",
@@ -5188,6 +6390,22 @@
               "null"
             ],
             "description": "Paper QSL sent date.",
+            "default": null
+          },
+          "qsl_sent_via": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How the paper QSL was (or is to be) sent: `B` bureau, `D` direct, `E` electronic,\n`M` via the manager.",
+            "default": null
+          },
+          "qsl_via": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The QSL route or manager, such as `M0OXO` or `direct only`.",
             "default": null
           },
           "qso_date": {
@@ -5729,6 +6947,29 @@
           },
           "ok": {
             "type": "boolean"
+          }
+        }
+      },
+      "SlotCount": {
+        "type": "object",
+        "description": "How far one slot (a band or a mode group) has got.",
+        "required": [
+          "slot",
+          "worked",
+          "confirmed"
+        ],
+        "properties": {
+          "confirmed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "slot": {
+            "type": "string",
+            "description": "`20m`, or `CW`, `phone`, `digital`."
+          },
+          "worked": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },

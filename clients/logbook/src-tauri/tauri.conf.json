@@ -30,6 +30,10 @@
     "active": true,
     "targets": "all",
     "license": "GPL-3.0-only",
+    "publisher": "Shack Suite",
+    "category": "Utility",
+    "shortDescription": "Shack Suite Logbook: the logbook client",
+    "longDescription": "The Shack Suite Logbook, which works a Shack Server running on this computer. For the server too, install Shack Suite instead.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

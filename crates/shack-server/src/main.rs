@@ -83,7 +83,40 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let Ok(url) = std::env::var("SHACK_QRZ_LOGBOOK_URL") {
         qrz_urls.logbook = url;
     }
-    let state = AppState::with(pool, key, qrz_urls);
-    axum::serve(listener, shack_server::app(state)).await?;
+    // LoTW's too, for the same reason.
+    let mut lotw_urls = shack_server::lotw::LotwUrls::default();
+    if let Ok(url) = std::env::var("SHACK_LOTW_REPORT_URL") {
+        lotw_urls.report = url;
+    }
+    let state = AppState::with_urls(pool, key, qrz_urls, lotw_urls);
+    axum::serve(listener, shack_server::app(state))
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+    println!("Shack Server stopped");
     Ok(())
+}
+
+/// Resolves when the server should stop: Ctrl+C, or, with `--with-parent` (as the Logbook
+/// starts it), when the program that started it closes its end of standard input, which
+/// happens however that program ends. Stopping this way lets everything the server started,
+/// such as `rigctld`, be stopped with it.
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    let parent_gone = async {
+        if std::env::args().any(|a| a == "--with-parent") {
+            use tokio::io::AsyncReadExt;
+            let mut stdin = tokio::io::stdin();
+            let mut buf = [0u8; 64];
+            // Anything read is ignored; end of input (or an error) means the parent has gone.
+            while matches!(stdin.read(&mut buf).await, Ok(n) if n > 0) {}
+        } else {
+            std::future::pending::<()>().await;
+        }
+    };
+    tokio::select! {
+        () = ctrl_c => {},
+        () = parent_gone => {},
+    }
 }

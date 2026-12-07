@@ -10,16 +10,30 @@ or <kbd>Enter</kbd> presses the button that has the focus.
 | Key | Does |
 |---|---|
 | <kbd>F1</kbd> | Opens the manual at the chapter for the screen you are on. Pressed in the manual, goes back to that screen |
-| <kbd>F2</kbd> | Shows or hides the operating panel (log form, radio and clock). See [The operating panel](03-new-qso.md#the-operating-panel) |
+| <kbd>F2</kbd> | Shows or hides the operating panel (log form, radio and clock). On the Log it is hidden to start with. See [The operating panel](03-new-qso.md#the-operating-panel) |
 | <kbd>`</kbd> (held) | Push to talk: transmits while held, once the radio is connected. The key can be changed or switched off on the Radio tab. See [Push to talk](07-radio.md#push-to-talk) |
 
 ## Log
 
 | Key or action | Does |
 |---|---|
-| Click a row | Opens or closes the QSO's details, with **Edit** and **Delete** |
-| <kbd>Enter</kbd> or <kbd>Space</kbd> on a row | The same, from the keyboard |
-| **Look up on QRZ** in the details | Fills in what the QSO lacks from QRZ.com, and asks where they disagree |
+| Click a row | Opens the QSO beside the list, or closes it |
+| <kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Page Up</kbd> <kbd>Page Down</kbd>, <kbd>Home</kbd> <kbd>End</kbd> | Move through the list (click it first). With a QSO open, it follows |
+| <kbd>Enter</kbd> | Opens or closes the QSO with the focus |
+| <kbd>Esc</kbd> | Closes the QSO; pressed again, clears the selection |
+| <kbd>Space</kbd>, <kbd>Ctrl</kbd>+click, <kbd>Shift</kbd>+click | Selects QSOs: one, one more, or a run |
+| <kbd>S</kbd> / <kbd>D</kbd> / <kbd>Q</kbd> / <kbd>R</kbd> / <kbd>L</kbd> | Card sent via the bureau / sent direct / queued / received; LoTW confirmed. For the selection, or the QSO with the focus |
+| <kbd>/</kbd> | Jumps to the search box |
+| Click a column heading | Sorts by it; again, the other way |
+| **Undo** under the list | Undoes the last change to confirmations |
+| **Look up on QRZ** beside the list | Fills in what the QSO lacks from QRZ.com, and asks where they disagree |
+
+## Awards
+
+| Action | Does |
+|---|---|
+| Click an award's card | Lists every target, band by band |
+| Click a worked row | Shows its QSOs on the Log (DXCC, prefixes, islands, parks, summits, grid squares) |
 
 ## New QSO
 

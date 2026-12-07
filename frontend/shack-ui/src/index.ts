@@ -20,3 +20,4 @@ export * from "./workedBefore";
 export * from "./aurora";
 export * from "./forecast";
 export * from "./azimuthal";
+export * from "./qsl";

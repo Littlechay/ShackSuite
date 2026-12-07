@@ -17,7 +17,17 @@ import {
 } from "@shacksuite/ui";
 import { layout } from "./layoutPrefs.svelte";
 
-export type TabId = "log" | "entry" | "cluster" | "map" | "wsjtx" | "radio" | "adif" | "settings" | "help";
+export type TabId =
+  | "log"
+  | "entry"
+  | "cluster"
+  | "map"
+  | "awards"
+  | "wsjtx"
+  | "radio"
+  | "adif"
+  | "settings"
+  | "help";
 
 /** A place in the manual: a chapter, and a heading's anchor in it. */
 export interface HelpPlace {
@@ -173,7 +183,8 @@ class AppState {
    *  list stays in view), otherwise on the New QSO screen. */
   logSpot(prefill: EntryPrefill): void {
     this.prefill = prefill;
-    if (!layout.panel) this.tab = "entry";
+    const shown = this.tab === "log" ? layout.panel && layout.panelOnLog : layout.panel;
+    if (!shown) this.tab = "entry";
   }
 
   /** Opens the entry form to change an existing QSO. */

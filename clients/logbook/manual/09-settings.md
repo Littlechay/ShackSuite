@@ -89,9 +89,15 @@ saved as soon as you tick or untick a box, and spots and decodes use them from t
   IOTA (islands), SOTA (summits) and POTA (parks). All are ticked to start with. Untick the ones
   you don't want: their tags go, and they no longer make a station *needed*.
 - **A QSO counts as confirmed by**: LoTW and QSL cards (ticked to start with, as DXCC accepts
-  only those), eQSL, and QRZ Logbook.
+  only those), eQSL, and QRZ Logbook. This is the same choice as **Counts** on the Log and the
+  Awards tab, and applies everywhere: the log's colours, award progress, and spots and decodes.
 
 See [Station tiers](12-statuses-and-colours.md#station-tiers) for what the tiers and tags mean.
+
+## Logbook of the World (LoTW)
+
+Your LoTW login for downloading confirmations, and TQSL, the Station Location and the start date for
+uploading, each of which can run by itself. See [Logbook of the World](16-awards-and-lotw.md#logbook-of-the-world).
 
 ## QRZ.com background work
 

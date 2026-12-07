@@ -1,0 +1,10 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Shack Suite",
+  "identifier": "org.shacksuite.suite",
+  "bundle": {
+    "externalBin": ["binaries/shack-server"],
+    "shortDescription": "Shack Suite: the Shack Server and the Logbook",
+    "longDescription": "The Shack Server, which keeps your log and talks to the radio, WSJT-X, the DX cluster, QRZ.com and LoTW, with the Logbook to work it. The Logbook starts the server when it opens and stops it when it closes."
+  }
+}

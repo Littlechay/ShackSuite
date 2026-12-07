@@ -15,8 +15,9 @@ that screen.
 Two programs work together:
 
 - **The Shack Server** runs in the background. It is the only program that touches the database
-  (your log) and the outside world: the DX cluster, WSJT-X, the radio, QRZ.com and PSK Reporter. It keeps
-  running when the Logbook is closed, so the cluster connection and QRZ uploads carry on.
+  (your log) and the outside world: the DX cluster, WSJT-X, the radio, QRZ.com, LoTW and PSK
+  Reporter. Installed as part of **Shack Suite**, it starts when the Logbook opens and stops when
+  the Logbook closes. Run on its own, it keeps running until you stop it.
 - **The Logbook** is the window you use. It asks the server for everything it shows and sends
   everything you do to the server.
 
@@ -27,11 +28,32 @@ cluster appears in the DX Cluster tab and on the map at the same moment.
 For now the server only accepts connections from the same computer. Networked and
 multi-operator use come later.
 
+## Installing
+
+Download from the project's Releases page on GitHub (github.com/littlechay/rustlogger):
+
+| Download | What it is |
+|---|---|
+| **Shack Suite** (`ShackSuite_…`) | The Shack Server and the Logbook together. Most people want this |
+| **Shack Suite Logbook** (`ShackSuite-Logbook_…`) | The Logbook on its own, for a server run separately |
+| **Shack Suite Server** (`ShackSuite-Server_…`) | The server on its own, for a computer without a screen |
+
+Install Shack Suite or the Logbook on its own, not both. On Windows run the `-setup.exe`; the
+installers aren't signed yet, so if Windows says *Windows protected your PC*, choose **More info**
+and **Run anyway**. On a Mac, the first time, right-click the app in Applications and choose
+**Open**. On Linux use the `.deb`, `.rpm` or `.AppImage`.
+
+Your log lives in your own data folder, not where the program is installed, so updating or
+removing the program leaves it alone (see [Where your data is](13-data-and-privacy.md#where-your-data-is)).
+
+Radio control needs [Hamlib](https://hamlib.github.io) installed; it isn't included.
+
 ## First run
 
-1. **Start the Shack Server.** At this stage of development it is started from a terminal in
-   the project folder with `cargo run -p shack-server`. It creates its database the first time
-   (see [Data, files and privacy](13-data-and-privacy.md)).
+1. **Start the Shack Server.** With **Shack Suite** there's nothing to do: opening the Logbook
+   starts it. Otherwise run `shack-server` (from the server download), or, when working on the
+   program itself, `cargo run -p shack-server` in the project folder. It creates its database the
+   first time (see [Data, files and privacy](13-data-and-privacy.md)).
 2. **Start the Logbook.** The coloured dot at the top right turns green and reads
    *Server* followed by its version once the Logbook has found the server. If it reads
    *Server not reachable*, see [Troubleshooting](14-troubleshooting.md#the-server-is-not-reachable).
@@ -101,14 +123,15 @@ is nothing to reconnect.
 
 | Tab | What it is for | Chapter |
 |---|---|---|
-| **Log** | Browse the log, open a QSO's details, edit or delete it | [The log](02-log.md) |
+| **Log** | Look after the log: views, filters, confirmations, cards and LoTW, changes to many QSOs at once | [The log](02-log.md) |
 | **New QSO** | Log a contact by hand, with QRZ lookups | [New QSO and lookups](03-new-qso.md) |
 | **DX Cluster** | Connect to a cluster node and hunt spots | [DX cluster](04-dx-cluster.md) |
 | **Map** | World map of spots, decodes, logged stations and who hears you | [The world map](05-map.md) |
+| **Awards** | Progress towards DXCC, WAZ, WAS, WPX, IOTA, POTA and more | [Awards and LoTW](16-awards-and-lotw.md) |
 | **WSJT-X** | What WSJT-X or WS is doing, its decodes, and calling stations | [WSJT-X and WS](06-wsjtx.md) |
 | **Radio** | The radio's frequency, mode and meters; tuning; push to talk | [The radio](07-radio.md) |
 | **Import / Export** | Bring ADIF files in, and export the log | [Import and export](08-import-export.md) |
-| **Settings** | Server, station, QRZ.com, appearance and map | [Settings](09-settings.md) |
+| **Settings** | Server, station, QRZ.com, LoTW, appearance and map | [Settings](09-settings.md) |
 | **Help** | This manual | [Using this manual](#using-this-manual) |
 
 ## Using this manual

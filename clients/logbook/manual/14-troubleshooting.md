@@ -8,10 +8,12 @@ in plain words; this chapter says what to do about them.
 
 ### The top bar reads *Server not reachable*, and a red band says so on every screen
 
-- **Is the server running?** At this stage it is started by hand, with `cargo run -p
-  shack-server` in the project folder. Leave that window open. The Logbook notices it within five
-  seconds; there's nothing else to do.
-- **Did it start?** Look at the server's window for an error. *Address already in use* means a
+- **Is the server running?** With **Shack Suite** installed, the Logbook starts it: close the
+  Logbook and open it again. With the server run on its own, start `shack-server` and leave it
+  running. The Logbook notices it within five seconds; there's nothing else to do.
+- **Did it start?** A server the Logbook starts writes what it does to `server.log` in your data
+  folder (see [Where your data is](13-data-and-privacy.md#where-your-data-is)); one you start
+  yourself shows it in its own window. Look there for an error. *Address already in use* means a
   copy is already running, or another program has port 8731; close it, or start the server on
   another port (see [Settings for the server itself](13-data-and-privacy.md#settings-for-the-server-itself)).
 - **Is the address right?** Settings, Server should normally be `http://127.0.0.1:8731`. Choose

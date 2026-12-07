@@ -83,6 +83,26 @@ export type PathSource = components["schemas"]["PathSource"];
 export type PropSettings = components["schemas"]["PropSettings"];
 export type GlobalFeedStatus = components["schemas"]["GlobalFeedStatus"];
 export type SeasonPoint = components["schemas"]["SeasonPoint"];
+export type LogSummary = components["schemas"]["LogSummary"];
+export type Count = components["schemas"]["Count"];
+/** Fields of one QSO to change in a batch (field name to value; `null` clears it). */
+export interface QsoChange {
+  id: number;
+  changes: Record<string, unknown>;
+}
+export type QsoBatchResult = Omit<components["schemas"]["QsoBatchResult"], "previous"> & { previous: QsoChange[] };
+export type AwardProgress = components["schemas"]["AwardProgress"];
+export type ProgressAward = components["schemas"]["ProgressAward"];
+export type ProgressItem = components["schemas"]["ProgressItem"];
+export type SlotCount = components["schemas"]["SlotCount"];
+export type NewOne = components["schemas"]["NewOne"];
+export type LotwSettings = components["schemas"]["LotwSettings"];
+export type LotwSettingsInput = components["schemas"]["LotwSettingsInput"];
+export type LotwStatus = components["schemas"]["LotwStatus"];
+export type LotwTestResult = components["schemas"]["LotwTestResult"];
+export type LotwDownloadReport = components["schemas"]["LotwDownloadReport"];
+export type LotwUploadReport = components["schemas"]["LotwUploadReport"];
+export type NewConfirmation = components["schemas"]["NewConfirmation"];
 
 /** Which reported paths to fetch for the propagation layer. */
 export interface PathFilter {
@@ -215,6 +235,12 @@ export function createApi(baseUrl: string, fetchImpl?: typeof fetch) {
     /** A page of the log, newest first, optionally filtered. */
     listQsos: (limit = 100, offset = 0, filter: QsoFilter = {}) =>
       json<QsoList>(`/qsos${qsoQuery(filter, limit, offset)}`),
+    /** Totals for the QSOs a filter selects (paging and order are ignored). */
+    summariseQsos: (filter: QsoFilter = {}) =>
+      json<LogSummary>(`/qsos/summary${qsoQuery(filter, 1, 0)}`),
+    /** Changes confirmation fields of many QSOs at once; `previous` in the reply undoes it. */
+    batchUpdateQsos: (items: QsoChange[]) =>
+      json<QsoBatchResult>("/qsos/batch", sendJson("POST", { items })),
     getQso: (id: number) => json<Qso>(`/qsos/${id}`),
     /** Changes only the fields given; a field set to `null` is cleared. */
     updateQso: (id: number, changes: Partial<Record<keyof QsoData, unknown>>) =>
@@ -369,6 +395,22 @@ export function createApi(baseUrl: string, fetchImpl?: typeof fetch) {
         body: text,
       }),
 
+    /** One summary per award; `band` and `mode` narrow it as for the map. */
+    getAwardProgress: (band?: string, mode?: string) =>
+      json<AwardProgress[]>(`/awards/progress${bandModeQuery(band, mode)}`),
+    /** One award with every target listed. */
+    getAwardDetail: (award: ProgressAward, band?: string, mode?: string) =>
+      json<AwardProgress>(`/awards/progress/${award}${bandModeQuery(band, mode)}`),
+
+    getLotwStatus: () => json<LotwStatus>("/lotw/status"),
+    putLotwSettings: (settings: LotwSettingsInput) =>
+      json<LotwSettings>("/lotw/settings", sendJson("PUT", settings)),
+    testLotw: () => json<LotwTestResult>("/lotw/test", { method: "POST" }),
+    /** Downloads confirmations since the last download, or all of them with `full`. */
+    downloadLotw: (full = false) =>
+      json<LotwDownloadReport>(`/lotw/download${full ? "?full=true" : ""}`, { method: "POST" }),
+    uploadLotw: () => json<LotwUploadReport>("/lotw/upload", { method: "POST" }),
+
     async exportAdif(): Promise<ExportedAdif> {
       const response = await request("/adif/export");
       const disposition = response.headers.get("content-disposition") ?? "";
@@ -396,6 +438,29 @@ export interface QsoFilter {
   confirmed?: boolean | null;
   /** Text to find in the callsign, name, QTH, grid, state, comment, notes or a reference. */
   text?: string;
+  /** Confirmation conditions, all of which must hold: `lotw:rcvd`, `card:to_send`... */
+  qsl?: readonly QslCondition[];
+  /** Sources that count for `confirmed`; the award settings' when absent. */
+  confirmBy?: readonly QslService[];
+  /** Order: newest first by default. */
+  sort?: QsoSort;
+  /** `asc` for ascending. */
+  dir?: "asc" | "desc";
+}
+
+/** A confirmation service, as the log filter names it. */
+export type QslService = "card" | "lotw" | "eqsl" | "qrz";
+/** Where a QSO stands with a service. */
+export type QslState = "not_sent" | "sent" | "to_send" | "rcvd" | "not_rcvd" | "requested";
+export type QslCondition = `${QslService}:${QslState}`;
+export type QsoSort = "date" | "call" | "band" | "mode" | "country" | "freq" | "name" | "grid";
+
+function bandModeQuery(band?: string, mode?: string): string {
+  const p = new URLSearchParams();
+  if (band) p.set("band", band);
+  if (mode) p.set("mode", mode);
+  const text = p.toString();
+  return text ? `?${text}` : "";
 }
 
 /** The query string for listing QSOs. */
@@ -412,10 +477,16 @@ export function qsoQuery(filter: QsoFilter, limit: number, offset: number): stri
   text("country", filter.country);
   if (filter.confirmed === true || filter.confirmed === false) p.set("confirmed", String(filter.confirmed));
   text("q", filter.text);
+  if (filter.qsl?.length) p.set("qsl", filter.qsl.join(","));
+  if (filter.confirmBy) p.set("confirm_by", filter.confirmBy.join(","));
+  if (filter.sort && filter.sort !== "date") p.set("sort", filter.sort);
+  if (filter.dir === "asc") p.set("dir", "asc");
   return `?${p.toString()}`;
 }
 
 /** Whether a QSO filter restricts anything. */
 export function qsoFilterActive(filter: QsoFilter): boolean {
-  return qsoQuery(filter, 1, 0) !== "?limit=1&offset=0";
+  const { sort: _sort, dir: _dir, confirmBy, ...rest } = filter;
+  const selecting = rest.confirmed === true || rest.confirmed === false ? { ...rest, confirmBy } : rest;
+  return qsoQuery(selecting, 1, 0) !== "?limit=1&offset=0";
 }

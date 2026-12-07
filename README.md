@@ -4,6 +4,16 @@ A suite of ham radio tools (logbook, DX cluster, CAT control, satellite tracking
 
 **Status:** early. The server stores QSOs and station settings and imports and exports ADIF, and there is a first client, the Logbook (log view, QSO entry, ADIF import and export, editing, a DX cluster view, a world map and a WSJT-X view).
 
+## Installing
+
+Download the latest release from the [Releases page](https://github.com/littlechay/rustlogger/releases):
+
+- **Shack Suite** (`ShackSuite_…`): the Shack Server and the Logbook together. Most people want this. The Logbook starts the server when it opens and stops it when it closes.
+- **Shack Suite Logbook** (`ShackSuite-Logbook_…`): the Logbook on its own, for a server run separately.
+- **Shack Suite Server** (`ShackSuite-Server_…`): the server on its own, for a headless machine (including a Raspberry Pi).
+
+There are installers for Windows, Linux and macOS (Apple silicon). The release notes say which file is which, and how to get past the warnings for unsigned programs. Radio control needs [Hamlib](https://hamlib.github.io) installed. How releases are made is in [`RELEASING.md`](RELEASING.md).
+
 ## Design documents
 
 - [`shack-suite-project-specification.md`](shack-suite-project-specification.md): vision, architecture, technology stack, phasing and open questions
@@ -26,7 +36,7 @@ A **Shack Server** is the only process that touches the database and the hardwar
 | `clients/` | The client apps (Tauri + Svelte). The Logbook is in `clients/logbook`; see `clients/README.md` |
 | `frontend/shack-ui` | Shared frontend package: TypeScript API types generated from the server's OpenAPI description, a typed client, helpers. See `frontend/README.md` |
 
-## Getting started
+## Building from source
 
 You need a recent stable [Rust toolchain](https://rustup.rs) and a C compiler, because SQLite is compiled from source during the build. On Windows that means the Microsoft C++ Build Tools ("Desktop development with C++" workload), which Rust needs anyway; on Linux, `build-essential` or your distribution's equivalent.
 

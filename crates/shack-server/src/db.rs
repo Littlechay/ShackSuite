@@ -46,6 +46,12 @@ pub async fn migrate(pool: &SqlitePool) -> Result<(), MigrateError> {
     MIGRATOR.run(pool).await
 }
 
+/// Applies migrations up to and including `version` only, for tests of a later migration's
+/// handling of existing data.
+pub async fn migrate_to(pool: &SqlitePool, version: i64) -> Result<(), MigrateError> {
+    MIGRATOR.run_to(version, pool).await
+}
+
 /// The highest successfully applied migration version. Call after [`migrate`].
 pub async fn schema_version(pool: &SqlitePool) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar("SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations WHERE success = 1")

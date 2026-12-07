@@ -1,398 +1,841 @@
+<!--
+  The Log: a workspace for looking after the log. Views down the left (today's run, what's
+  waiting for LoTW, cards to send...), one compact filter bar, totals for what is shown, the
+  whole log in one scrolling list with each QSO's confirmations at a glance, the QSO picked
+  open beside it, and changes to many QSOs at once, each of which can be undone.
+-->
 <script lang="ts">
+  import { untrack } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
   import {
-    ApiError,
-    compareWithLookup,
-    lookupChanges,
-    qsoFilterActive,
-    type LookupComparison,
-    type LookupField,
+    QSL_SERVICES,
+    QSL_SERVICE_LABEL,
+    QSL_SERVICE_LETTER,
+    parseLogSearch,
+    qslBadges,
+    qslChange,
+    rowTint,
+    utcDate,
+    type LogSummary,
     type Qso,
-    type QsoList,
+    type QsoChange,
+    type QsoFilter,
+    type QslCondition,
+    type QslService,
+    type QsoSort,
   } from "@shacksuite/ui";
   import { app } from "./state.svelte";
-  import { logFilter } from "./logFilter.svelte";
+  import { DATE_LABEL, logFilter, toQsoFilter, type DateRange, type LogViewDef } from "./logFilter.svelte";
+  import { confirmSources } from "./confirmSources.svelte";
+  import DropMenu from "./DropMenu.svelte";
+  import LogInspector from "./LogInspector.svelte";
 
   const BANDS = ["160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "4m", "2m", "70cm", "23cm"];
   const MODES = ["SSB", "CW", "FT8", "FT4", "RTTY", "PSK31", "JS8", "AM", "FM", "DIGITALVOICE"];
 
-  const PAGE_SIZE = 50;
+  /** Rows are all one height, so the list can hold the whole log and draw only what shows. The
+   *  height is measured once drawn, as fonts differ from one computer to another. */
+  let ROW = $state(30);
+  const PAGE = 200;
 
-  let page = $state(0);
-  let list = $state<QsoList | null>(null);
-  let error = $state<string | null>(null);
-  let expanded = $state<number | null>(null);
-  let confirming = $state<number | null>(null);
-  let actionError = $state<string | null>(null);
+  // ---------------------------------------------------------------------------------------
+  // Columns, chosen on this computer.
 
-  // Looking an open QSO up on QRZ.com.
-  type Lookup =
-    | { id: number; state: "looking" }
-    | { id: number; state: "review"; comparison: LookupComparison; useQrz: Set<LookupField>; stale: boolean }
-    | { id: number; state: "saving"; comparison: LookupComparison; useQrz: Set<LookupField>; stale: boolean }
-    | { id: number; state: "done"; message: string; error?: boolean; settings?: boolean };
-  let lookup = $state<Lookup | null>(null);
-
-  /** A field's label as it reads mid-sentence. */
-  const word = (label: string) => (/^[A-Z]{2,}/.test(label) ? label : label.toLowerCase());
-  const listed = (names: string[]) =>
-    names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-
-  async function lookUp(q: Qso) {
-    lookup = { id: q.id, state: "looking" };
-    try {
-      const info = await app.api.lookupCallsign(q.callsign ?? "");
-      if (lookup?.id !== q.id) return;
-      const comparison = compareWithLookup(q, info);
-      const older = info.stale ? " (from an older saved answer: QRZ.com couldn't be reached)" : "";
-      if (comparison.fills.length === 0 && comparison.conflicts.length === 0) {
-        lookup = { id: q.id, state: "done", message: `This QSO already agrees with QRZ.com${older}.` };
-      } else if (comparison.conflicts.length === 0) {
-        await save(q, comparison, new Set(), info.stale === true);
-      } else {
-        lookup = { id: q.id, state: "review", comparison, useQrz: new Set(), stale: info.stale === true };
+  type Column = { id: string; label: string; sort?: QsoSort; cls?: string };
+  const COLUMNS: Column[] = [
+    { id: "date", label: "Date (UTC)", sort: "date", cls: "mono" },
+    { id: "time", label: "Time", cls: "mono" },
+    { id: "call", label: "Callsign", sort: "call", cls: "mono call" },
+    { id: "band", label: "Band", sort: "band" },
+    { id: "freq", label: "MHz", sort: "freq", cls: "mono num" },
+    { id: "mode", label: "Mode", sort: "mode" },
+    { id: "qsl", label: "QSL" },
+    { id: "sent", label: "Sent", cls: "mono" },
+    { id: "rcvd", label: "Rcvd", cls: "mono" },
+    { id: "name", label: "Name", sort: "name" },
+    { id: "qth", label: "QTH" },
+    { id: "grid", label: "Grid", sort: "grid", cls: "mono" },
+    { id: "country", label: "Country", sort: "country" },
+    { id: "refs", label: "Refs" },
+    { id: "comment", label: "Comment" },
+  ];
+  const COLS_KEY = "shacksuite.logColumns";
+  const DEFAULT_HIDDEN = ["refs", "comment"];
+  let hidden = $state<string[]>(
+    (() => {
+      try {
+        const v = JSON.parse(localStorage.getItem(COLS_KEY) ?? "null") as unknown;
+        return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : DEFAULT_HIDDEN;
+      } catch {
+        return DEFAULT_HIDDEN;
       }
-    } catch (e) {
-      if (lookup?.id !== q.id) return;
-      const status = e instanceof ApiError ? e.status : 0;
-      lookup =
-        status === 404
-          ? { id: q.id, state: "done", message: `QRZ.com has no record of ${q.callsign}.` }
-          : status === 409
-            ? { id: q.id, state: "done", message: "QRZ.com lookups aren't set up.", settings: true }
-            : { id: q.id, state: "done", message: e instanceof Error ? e.message : String(e), error: true };
-    }
-  }
-
-  function choose(field: LookupField, fromQrz: boolean) {
-    if (lookup?.state !== "review") return;
-    const next = new Set(lookup.useQrz);
-    if (fromQrz) next.add(field);
-    else next.delete(field);
-    lookup = { ...lookup, useQrz: next };
-  }
-
-  async function save(q: Qso, comparison: LookupComparison, useQrz: Set<LookupField>, stale: boolean) {
-    const changes = lookupChanges(comparison, useQrz);
-    const names = [
-      ...comparison.fills.map((d) => d.label),
-      ...comparison.conflicts.filter((d) => useQrz.has(d.field)).map((d) => d.label),
-    ];
-    if (names.length === 0) {
-      lookup = { id: q.id, state: "done", message: "Nothing changed: the log's details were kept." };
-      return;
-    }
-    lookup = { id: q.id, state: "saving", comparison, useQrz, stale };
+    })(),
+  );
+  $effect(() => {
+    const json = JSON.stringify(hidden);
     try {
-      await app.api.updateQso(q.id, changes);
-      lookup = {
-        id: q.id,
-        state: "done",
-        message: `Updated ${listed(names.map(word))} from QRZ.com${stale ? " (an older saved answer: QRZ.com couldn't be reached)" : ""}.`,
-      };
-      app.bumpLog();
-    } catch (e) {
-      lookup = { id: q.id, state: "done", message: e instanceof Error ? e.message : String(e), error: true };
+      localStorage.setItem(COLS_KEY, json);
+    } catch {
+      // Not saved.
+    }
+  });
+  const columns = $derived(COLUMNS.filter((c) => !hidden.includes(c.id)));
+  function toggleColumn(id: string) {
+    hidden = hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id];
+  }
+
+  function cell(q: Qso, id: string): string {
+    switch (id) {
+      case "date":
+        return q.qso_date ?? "";
+      case "time":
+        return q.time_on?.slice(0, 5) ?? "";
+      case "call":
+        return q.callsign ?? "";
+      case "band":
+        return q.band ?? "";
+      case "freq":
+        return q.freq != null ? String(q.freq) : "";
+      case "mode":
+        return q.submode ?? q.mode ?? "";
+      case "sent":
+        return q.rst_sent ?? "";
+      case "rcvd":
+        return q.rst_rcvd ?? "";
+      case "name":
+        return q.name ?? "";
+      case "qth":
+        return q.qth ?? "";
+      case "grid":
+        return q.grid ?? "";
+      case "country":
+        return q.country ?? "";
+      case "refs":
+        return [q.iota, q.pota_ref, q.sota_ref].filter(Boolean).join(" ");
+      case "comment":
+        return q.comment ?? "";
+      default:
+        return "";
     }
   }
 
-  async function remove(q: Qso) {
-    actionError = null;
-    try {
-      await app.api.deleteQso(q.id);
-      confirming = null;
-      expanded = null;
-      app.bumpLog();
-    } catch (e) {
-      actionError = e instanceof Error ? e.message : String(e);
-    }
-  }
+  // ---------------------------------------------------------------------------------------
+  // The list: pages fetched as they scroll into view.
 
   const filter = $derived(logFilter.value);
-  const filtering = $derived(qsoFilterActive(filter));
-  /** How many QSOs the log holds in all (an older server sends only the page's total). */
-  const logTotal = $derived(list?.log_total ?? list?.total ?? 0);
   const filterKey = $derived(JSON.stringify(filter));
 
-  // A new filter starts again at the newest page.
-  let lastKey = "";
-  $effect(() => {
-    if (filterKey !== lastKey) {
-      lastKey = filterKey;
-      page = 0;
-    }
-  });
+  let pages = $state<Record<number, Qso[]>>({});
+  let total = $state<number | null>(null);
+  let logTotal = $state(0);
+  let error = $state<string | null>(null);
+  let generation = 0;
+  const loading = new Set<number>();
 
-  $effect(() => {
+  let scroller: HTMLDivElement | undefined = $state();
+  let scrollTop = $state(0);
+  let viewHeight = $state(600);
+
+  const first = $derived(Math.max(0, Math.floor(scrollTop / ROW) - 8));
+  const last = $derived(Math.min(total ?? 0, Math.ceil((scrollTop + viewHeight) / ROW) + 8));
+
+  function fetchPage(page: number, gen: number, wanted: QsoFilter) {
+    if (loading.has(page)) return;
+    loading.add(page);
     const api = app.api;
-    const offset = page * PAGE_SIZE;
-    const wanted = filter;
-    void app.logVersion; // reload when the log changes
-    let cancelled = false;
-    // Typing in a filter box waits for a pause.
-    const wait = setTimeout(() => {
-      api
-        .listQsos(PAGE_SIZE, offset, wanted)
-        .then((result) => {
-          if (cancelled) return;
-          list = result;
-          error = null;
-        })
-        .catch((e: unknown) => {
-          if (!cancelled) error = e instanceof Error ? e.message : String(e);
-        });
-    }, list ? 200 : 0);
-    return () => {
-      cancelled = true;
-      clearTimeout(wait);
-    };
-  });
+    api
+      .listQsos(PAGE, page * PAGE, wanted)
+      .then((r) => {
+        if (gen !== generation) return;
+        pages = { ...pages, [page]: r.items };
+        total = r.total;
+        logTotal = r.log_total ?? r.total;
+        error = null;
+      })
+      .catch((e: unknown) => {
+        if (gen === generation) error = e instanceof Error ? e.message : String(e);
+      })
+      .finally(() => loading.delete(page));
+  }
 
-  const pageCount = $derived(list ? Math.max(1, Math.ceil(list.total / PAGE_SIZE)) : 1);
-  const first = $derived(list && list.total > 0 ? page * PAGE_SIZE + 1 : 0);
-  const last = $derived(list ? page * PAGE_SIZE + list.items.length : 0);
-
-  // If the log shrank, don't strand the user on an empty page.
+  // A new filter starts again at the top; a change to the log reloads what is in view.
+  let lastFilterKey = "";
   $effect(() => {
-    if (list && page > 0 && list.items.length === 0) page = pageCount - 1;
+    const key = filterKey;
+    void app.logVersion;
+    void app.api;
+    const wanted = filter;
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    untrack(() => {
+      generation += 1;
+      const gen = generation;
+      loading.clear();
+      const newFilter = key !== lastFilterKey;
+      lastFilterKey = key;
+      if (newFilter) {
+        pages = {};
+        total = null;
+        scroller?.scrollTo({ top: 0 });
+        scrollTop = 0;
+        focus = 0;
+      }
+      wait = setTimeout(
+        () => {
+          const from = Math.floor(first / PAGE);
+          const to = Math.max(from, Math.floor(Math.max(first, last - 1) / PAGE));
+          // Pages out of view are dropped, to be fetched afresh when they come back.
+          if (!newFilter) {
+            pages = Object.fromEntries(Object.entries(pages).filter(([p]) => +p >= from && +p <= to));
+          }
+          for (let p = from; p <= to; p++) fetchPage(p, gen, wanted);
+        },
+        newFilter ? 200 : 0,
+      );
+    });
+    return () => clearTimeout(wait);
   });
 
-  function trimTime(t: string | null | undefined): string {
-    return t ? t.slice(0, 5) : "";
+  // Pages scrolled into view.
+  $effect(() => {
+    if (total === null) return;
+    const from = Math.floor(first / PAGE);
+    const to = Math.floor(Math.max(first, last - 1) / PAGE);
+    const wanted = filter;
+    untrack(() => {
+      for (let p = from; p <= to; p++) if (!pages[p]) fetchPage(p, generation, wanted);
+    });
+  });
+
+  // Measures the real row height whenever rows are drawn.
+  $effect(() => {
+    void visible.length;
+    void pages;
+    const rows = scroller?.querySelectorAll<HTMLTableRowElement>("tbody tr[data-row]") ?? [];
+    if (rows.length < 3) return;
+    const a = rows[1]!.getBoundingClientRect().top;
+    const b = rows[rows.length - 1]!.getBoundingClientRect().top;
+    const h = (b - a) / (rows.length - 2);
+    if (h > 10 && Math.abs(h - ROW) > 0.05) ROW = h;
+  });
+
+  function at(i: number): Qso | undefined {
+    return pages[Math.floor(i / PAGE)]?.[i % PAGE];
   }
 
-  function details(q: Qso): Array<[string, string]> {
-    const rows: Array<[string, string]> = [];
-    for (const [key, value] of Object.entries(q)) {
-      if (value === null || value === undefined || value === "") continue;
-      if (key === "extra_fields" && typeof value === "object") {
-        for (const [name, text] of Object.entries(value)) rows.push([name, String(text)]);
-      } else {
-        rows.push([key, String(value)]);
+  const visible = $derived(Array.from({ length: Math.max(0, last - first) }, (_, k) => first + k));
+
+  // ---------------------------------------------------------------------------------------
+  // Totals and view counts.
+
+  let summary = $state<LogSummary | null>(null);
+  $effect(() => {
+    void filterKey;
+    void app.logVersion;
+    void confirmSources.list.join();
+    const api = app.api;
+    const wanted = filter;
+    const wait = setTimeout(() => {
+      api.summariseQsos(wanted).then(
+        (s) => {
+          if (api === app.api) summary = s;
+        },
+        () => {},
+      );
+    }, 300);
+    return () => clearTimeout(wait);
+  });
+
+  let counts = $state<Record<string, number>>({});
+  $effect(() => {
+    void app.logVersion;
+    void confirmSources.list.join();
+    const views = logFilter.views;
+    const api = app.api;
+    if (!app.connected) return;
+    const wait = setTimeout(() => {
+      for (const v of views) {
+        api.listQsos(1, 0, toQsoFilter(v.filter)).then(
+          (r) => (counts = { ...counts, [v.id]: r.total }),
+          () => {},
+        );
       }
+    }, 600);
+    return () => clearTimeout(wait);
+  });
+
+  const days = $derived((summary?.by_day ?? []).slice(0, 14).reverse());
+  const dayMax = $derived(Math.max(1, ...days.map((d) => d.count)));
+
+  // ---------------------------------------------------------------------------------------
+  // Picking and selecting.
+
+  let focus = $state(0);
+  let openId = $state<number | null>(null);
+  let openQso = $state<Qso | null>(null);
+  const selected = new SvelteSet<number>();
+  let anchor = 0;
+
+  // The open QSO follows the log as it changes.
+  $effect(() => {
+    const id = openId;
+    void app.logVersion;
+    if (id === null) {
+      openQso = null;
+      return;
     }
-    return rows;
+    const api = app.api;
+    api.getQso(id).then(
+      (q) => {
+        if (openId === id) openQso = q;
+      },
+      () => {
+        if (openId === id) openId = null;
+      },
+    );
+  });
+
+  function rowClick(i: number, q: Qso, e: MouseEvent) {
+    focus = i;
+    if (e.shiftKey) {
+      const [a, b] = [Math.min(anchor, i), Math.max(anchor, i)];
+      for (let k = a; k <= b; k++) {
+        const r = at(k);
+        if (r) selected.add(r.id);
+      }
+      return;
+    }
+    if (e.ctrlKey || e.metaKey) {
+      toggleSelect(q.id);
+      anchor = i;
+      return;
+    }
+    anchor = i;
+    openId = openId === q.id ? null : q.id;
   }
+
+  function toggleSelect(id: number) {
+    if (selected.has(id)) selected.delete(id);
+    else selected.add(id);
+  }
+
+  function scrollToRow(i: number) {
+    if (!scroller) return;
+    const top = i * ROW;
+    const head = 30;
+    if (top < scroller.scrollTop) scroller.scrollTop = top;
+    else if (top + ROW > scroller.scrollTop + viewHeight - head) scroller.scrollTop = top + ROW - viewHeight + head;
+  }
+
+  function keydown(e: KeyboardEvent) {
+    if ((e.target as HTMLElement).closest("input, select, textarea")) return;
+    const n = total ?? 0;
+    const move = (to: number) => {
+      e.preventDefault();
+      focus = Math.max(0, Math.min(n - 1, to));
+      scrollToRow(focus);
+      if (openId !== null) {
+        const q = at(focus);
+        if (q) openId = q.id;
+      }
+    };
+    switch (e.key) {
+      case "ArrowDown":
+        return move(focus + 1);
+      case "ArrowUp":
+        return move(focus - 1);
+      case "PageDown":
+        return move(focus + Math.floor(viewHeight / ROW) - 1);
+      case "PageUp":
+        return move(focus - Math.floor(viewHeight / ROW) + 1);
+      case "Home":
+        return move(0);
+      case "End":
+        return move(n - 1);
+      case "Enter": {
+        const q = at(focus);
+        if (q) {
+          e.preventDefault();
+          openId = openId === q.id ? null : q.id;
+        }
+        return;
+      }
+      case " ": {
+        const q = at(focus);
+        if (q) {
+          e.preventDefault();
+          toggleSelect(q.id);
+        }
+        return;
+      }
+      case "Escape":
+        if (openId !== null) openId = null;
+        else selected.clear();
+        return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const quick: Record<string, () => void> = {
+      s: () => void mark("card", "sent", "Y", "B"),
+      d: () => void mark("card", "sent", "Y", "D"),
+      q: () => void mark("card", "sent", "Q"),
+      r: () => void mark("card", "rcvd", "Y"),
+      l: () => void mark("lotw", "rcvd", "Y"),
+    };
+    const action = quick[e.key.toLowerCase()];
+    if (action) {
+      e.preventDefault();
+      action();
+    }
+  }
+
+  function globalKey(e: KeyboardEvent) {
+    if (app.tab !== "log") return;
+    if (e.key === "/" && !(e.target as HTMLElement).closest("input, select, textarea")) {
+      e.preventDefault();
+      searchBox?.focus();
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Changes, one QSO or many, with undo.
+
+  let busy = $state(false);
+  let undo = $state<{ label: string; items: QsoChange[] } | null>(null);
+  let undoTimer: ReturnType<typeof setTimeout> | undefined;
+
+  async function apply(items: QsoChange[], label: string) {
+    if (items.length === 0) return;
+    busy = true;
+    try {
+      const r = await app.api.batchUpdateQsos(items);
+      clearTimeout(undoTimer);
+      undo = { label: `${label}${r.updated > 1 ? ` (${r.updated} QSOs)` : ""}`, items: r.previous };
+      undoTimer = setTimeout(() => (undo = null), 20000);
+      app.bumpLog();
+    } catch (e) {
+      app.showNotice(`Couldn't change the QSOs: ${e instanceof Error ? e.message : String(e)}`, 10, true);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function undoLast() {
+    if (!undo) return;
+    const items = undo.items;
+    undo = null;
+    busy = true;
+    try {
+      await app.api.batchUpdateQsos(items);
+      app.bumpLog();
+    } catch (e) {
+      app.showNotice(`Couldn't undo: ${e instanceof Error ? e.message : String(e)}`, 10, true);
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** The QSOs an action applies to: the selection, or else the focused row. */
+  function targets(): number[] {
+    if (selected.size > 0) return [...selected];
+    const q = at(focus);
+    return q ? [q.id] : [];
+  }
+
+  async function mark(service: "card" | "lotw" | "eqsl", side: "sent" | "rcvd", letter: string | null, via?: string) {
+    const ids = targets();
+    const changes = qslChange(service, side, letter, utcDate(), via);
+    const names = { card: "Card", lotw: "LoTW", eqsl: "eQSL" };
+    const viaWord = via ? { B: " via the bureau", D: " direct", E: " electronically", M: " via the manager" }[via] ?? "" : "";
+    const what =
+      letter === null
+        ? `${names[service]} ${side === "sent" ? "sent" : "received"} cleared`
+        : `${names[service]} ${side === "sent" ? (letter === "Q" ? "queued" : "sent") : letter === "R" ? "requested" : "received"}${viaWord}`;
+    await apply(ids.map((id) => ({ id, changes })), what);
+  }
+
+  let selectingAll = $state(false);
+  async function selectAllMatching() {
+    const n = total ?? 0;
+    if (n === 0) return;
+    selectingAll = true;
+    try {
+      const wanted = filter;
+      for (let offset = 0; offset < n; offset += 1000) {
+        const r = await app.api.listQsos(1000, offset, wanted);
+        for (const q of r.items) selected.add(q.id);
+      }
+    } finally {
+      selectingAll = false;
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // The filter bar.
+
+  let searchBox: HTMLInputElement | undefined = $state();
+  const parsed = $derived(parseLogSearch(logFilter.s.search));
+
+  function qslFor(s: QslService): QslCondition | undefined {
+    return logFilter.s.qsl.find((c) => c.startsWith(`${s}:`));
+  }
+  function setQsl(s: QslService, c: QslCondition | null) {
+    const rest = logFilter.s.qsl.filter((x) => !x.startsWith(`${s}:`));
+    logFilter.s.qsl = c ? [...rest, c] : rest;
+  }
+  const QSL_CHOICES: { state: string; label: string; services: QslService[] }[] = [
+    { state: "rcvd", label: "Confirmed", services: ["lotw", "card", "eqsl", "qrz"] },
+    { state: "not_rcvd", label: "Not confirmed", services: ["lotw", "card", "eqsl", "qrz"] },
+    { state: "sent", label: "Sent", services: ["lotw", "card", "eqsl", "qrz"] },
+    { state: "not_sent", label: "Not sent", services: ["lotw", "card", "eqsl", "qrz"] },
+    { state: "to_send", label: "To send", services: ["card"] },
+    { state: "requested", label: "Asked for", services: ["card"] },
+  ];
+  const qslSummary = $derived(
+    logFilter.s.qsl
+      .map((c) => {
+        const [s, st] = c.split(":") as [QslService, string];
+        const label = QSL_CHOICES.find((x) => x.state === st)?.label.toLowerCase() ?? st;
+        return `${QSL_SERVICE_LABEL[s]} ${label}`;
+      })
+      .join(", "),
+  );
+
+  function setRange(r: DateRange) {
+    logFilter.s.range = r;
+  }
+
+  let naming = $state(false);
+  let viewName = $state("");
+  function saveView() {
+    logFilter.saveView(viewName);
+    naming = false;
+    viewName = "";
+  }
+
+  function pickView(v: LogViewDef) {
+    logFilter.show(v);
+    selected.clear();
+  }
+
+  function pickDay(date: string) {
+    logFilter.s.range = "custom";
+    logFilter.s.from = date;
+    logFilter.s.to = date;
+  }
+
+  const confirmedPct = $derived(summary && summary.qsos > 0 ? Math.round((summary.confirmed / summary.qsos) * 100) : 0);
+  const sources = $derived(confirmSources.list);
+  const fmt = (n: number) => n.toLocaleString("en-GB");
 </script>
 
-<section class="panel">
-  <div class="panel-head">
-    <h2>Log</h2>
-    <div class="pager">
-      <span class="muted">
-        {#if list}
-          {#if logTotal === 0}
-            No QSOs yet
-          {:else if filtering}
-            {#if list.total === 0}None of {logTotal} match{:else}{first}–{last} of {list.total} matching ({logTotal} in the log){/if}
-          {:else}
-            {first}–{last} of {list.total}
-          {/if}
+<svelte:window onkeydown={globalKey} />
+
+<section class="logws" class:inspecting={openQso !== null}>
+  <!-- Views -->
+  <nav class="log-views" aria-label="Log views">
+    {#each logFilter.views as v (v.id)}
+      <div class="log-view-row">
+        <button
+          class="log-view"
+          class:active={logFilter.current?.id === v.id}
+          title={v.hint}
+          onclick={() => pickView(v)}
+        >
+          <span>{v.label}</span>
+          <span class="count">{counts[v.id] !== undefined ? fmt(counts[v.id] ?? 0) : ""}</span>
+        </button>
+        {#if !v.builtIn}
+          <button class="dismiss small" onclick={() => logFilter.removeView(v.id)} aria-label="Remove the view {v.label}" title="Remove this view">×</button>
         {/if}
-      </span>
-      <button onclick={() => (page -= 1)} disabled={page === 0} aria-label="Newer QSOs">‹ Newer</button>
-      <button onclick={() => (page += 1)} disabled={page + 1 >= pageCount} aria-label="Older QSOs">Older ›</button>
-      <button onclick={() => app.bumpLog()}>Refresh</button>
+      </div>
+    {/each}
+    {#if naming}
+      <form class="name-view" onsubmit={(e) => (e.preventDefault(), saveView())}>
+        <!-- svelte-ignore a11y_autofocus -->
+        <input bind:value={viewName} placeholder="Name this view" aria-label="Name for the view" autofocus />
+        <div class="row-actions">
+          <button class="primary small" type="submit" disabled={!viewName.trim()}>Save</button>
+          <button class="small" type="button" onclick={() => (naming = false)}>Cancel</button>
+        </div>
+      </form>
+    {:else if logFilter.active && !logFilter.current}
+      <button class="link save-view" onclick={() => (naming = true)}>+ Save these filters as a view</button>
+    {/if}
+  </nav>
+
+  <div class="log-main">
+    <!-- Filters -->
+    <form class="logbar" onsubmit={(e) => e.preventDefault()} aria-label="Filter the log">
+      <input
+        class="log-search"
+        type="search"
+        bind:this={searchBox}
+        bind:value={logFilter.s.search}
+        placeholder="Callsign, name, QTH… or band:20m !lotw"
+        title={"Type a callsign (VK*, */P), or words to find in names, QTHs, comments and references.\nTokens: band:20m,40m  mode:cw  country:japan  from:2026-01-01  to:…\nlotw:rcvd  card:to_send  eqsl:sent  !lotw (not confirmed on LoTW).  Press / to come here."}
+        autocomplete="off"
+        spellcheck="false"
+      />
+
+      <DropMenu title="Bands">
+        {#snippet label()}<span class:set={logFilter.s.bands.length > 0}>{logFilter.s.bands.length ? logFilter.s.bands.join(", ") : "Band"}</span>{/snippet}
+        <div class="chip-grid">
+          {#each BANDS as b (b)}
+            <button type="button" class="chip" class:on={logFilter.s.bands.includes(b)} aria-pressed={logFilter.s.bands.includes(b)} onclick={() => logFilter.toggle("bands", b)}>{b}</button>
+          {/each}
+        </div>
+        {#if logFilter.s.bands.length}<button type="button" class="link" onclick={() => (logFilter.s.bands = [])}>Any band</button>{/if}
+      </DropMenu>
+
+      <DropMenu title="Modes">
+        {#snippet label()}<span class:set={logFilter.s.modes.length > 0}>{logFilter.s.modes.length ? logFilter.s.modes.join(", ") : "Mode"}</span>{/snippet}
+        <div class="chip-grid">
+          {#each MODES as m (m)}
+            <button type="button" class="chip" class:on={logFilter.s.modes.includes(m)} aria-pressed={logFilter.s.modes.includes(m)} onclick={() => logFilter.toggle("modes", m)}>{m}</button>
+          {/each}
+        </div>
+        {#if logFilter.s.modes.length}<button type="button" class="link" onclick={() => (logFilter.s.modes = [])}>Any mode</button>{/if}
+      </DropMenu>
+
+      <DropMenu title="Dates (UTC)">
+        {#snippet label()}<span class:set={logFilter.s.range !== ""}>{logFilter.s.range === "custom" ? `${logFilter.s.from || "…"} – ${logFilter.s.to || "…"}` : DATE_LABEL[logFilter.s.range]}</span>{/snippet}
+        <div class="menu-list">
+          {#each Object.entries(DATE_LABEL) as [r, l] (r)}
+            <button type="button" class="menu-item" aria-pressed={logFilter.s.range === r} onclick={() => setRange(r as DateRange)}>{l}</button>
+          {/each}
+        </div>
+        {#if logFilter.s.range === "custom"}
+          <div class="date-pair">
+            <label>From <input type="date" bind:value={logFilter.s.from} /></label>
+            <label>To <input type="date" bind:value={logFilter.s.to} /></label>
+          </div>
+        {/if}
+      </DropMenu>
+
+      <DropMenu title="Confirmations">
+        {#snippet label()}<span class:set={logFilter.s.qsl.length > 0 || logFilter.s.confirmed !== ""}>
+            {qslSummary || (logFilter.s.confirmed === "yes" ? "Confirmed" : logFilter.s.confirmed === "no" ? "Unconfirmed" : "QSL")}
+          </span>{/snippet}
+        <div class="qsl-filter">
+          <div class="qsl-filter-row">
+            <span class="qsl-filter-name">Any source</span>
+            <div class="segmented small">
+              <button type="button" aria-pressed={logFilter.s.confirmed === ""} onclick={() => (logFilter.s.confirmed = "")}>Either</button>
+              <button type="button" aria-pressed={logFilter.s.confirmed === "yes"} onclick={() => (logFilter.s.confirmed = "yes")}>Confirmed</button>
+              <button type="button" aria-pressed={logFilter.s.confirmed === "no"} onclick={() => (logFilter.s.confirmed = "no")}>Not confirmed</button>
+            </div>
+          </div>
+          {#each QSL_SERVICES as s (s)}
+            <div class="qsl-filter-row">
+              <span class="qsl-filter-name">{QSL_SERVICE_LABEL[s]}</span>
+              <div class="segmented small">
+                <button type="button" aria-pressed={!qslFor(s)} onclick={() => setQsl(s, null)}>Any</button>
+                {#each QSL_CHOICES.filter((c) => c.services.includes(s)) as c (c.state)}
+                  <button type="button" aria-pressed={qslFor(s) === `${s}:${c.state}`} onclick={() => setQsl(s, `${s}:${c.state}` as QslCondition)}>{c.label}</button>
+                {/each}
+              </div>
+            </div>
+          {/each}
+        </div>
+      </DropMenu>
+
+      <div class="counts-as" role="group" aria-label="What counts as confirmed">
+        <span class="muted small" title="What counts as a confirmation, everywhere in the program: these colours, the Awards tab, and the colours of spots and decodes">Counts:</span>
+        {#each QSL_SERVICES as s (s)}
+          <button
+            type="button"
+            class="chip"
+            class:on={confirmSources.has(s)}
+            aria-pressed={confirmSources.has(s)}
+            title="{QSL_SERVICE_LABEL[s]} confirmations {confirmSources.has(s) ? 'count' : "don't count"} (for the whole program)"
+            onclick={() => void confirmSources.toggle(s)}>{QSL_SERVICE_LABEL[s]}</button
+          >
+        {/each}
+      </div>
+
+      <span class="grow"></span>
+      {#if logFilter.active}<button type="button" class="small" onclick={() => logFilter.clear()}>Clear</button>{/if}
+      <DropMenu title="Columns" align="right">
+        {#snippet label()}Columns{/snippet}
+        <div class="menu-list">
+          {#each COLUMNS as c (c.id)}
+            <label class="check"><input type="checkbox" checked={!hidden.includes(c.id)} onchange={() => toggleColumn(c.id)} /> {c.label}</label>
+          {/each}
+        </div>
+      </DropMenu>
+    </form>
+
+    {#if parsed.unknown.length > 0}
+      <p class="muted small search-note">Not understood: {parsed.unknown.join(" ")}. Hover over the search box for what it takes.</p>
+    {/if}
+
+    <!-- Totals for what's shown -->
+    {#if summary && summary.qsos > 0}
+      <div class="log-summary" aria-live="polite">
+        <span><strong>{fmt(summary.qsos)}</strong> QSO{summary.qsos === 1 ? "" : "s"}</span>
+        <span><strong>{fmt(summary.callsigns)}</strong> calls</span>
+        <span><strong>{fmt(summary.countries)}</strong> countries</span>
+        <span title="Confirmed by {sources.map((s) => QSL_SERVICE_LABEL[s]).join(', ') || 'nothing'}"><strong>{confirmedPct}%</strong> confirmed</span>
+        {#if summary.days > 1}<span><strong>{fmt(summary.days)}</strong> days</span>{/if}
+        <span class="band-mix">
+          {#each summary.bands.slice(0, 8) as b (b.key)}
+            <button class="chip" class:on={logFilter.s.bands.includes(b.key)} onclick={() => logFilter.toggle("bands", b.key)} title="Show only {b.key}">{b.key} <span class="count">{fmt(b.count)}</span></button>
+          {/each}
+        </span>
+        {#if days.length > 1}
+          <span class="day-bars" role="group" aria-label="QSOs per day">
+            {#each days as d (d.key)}
+              <button class="day-bar" style:height="{4 + (d.count / dayMax) * 22}px" title="{d.key}: {d.count} QSOs — show that day" aria-label="{d.key}, {d.count} QSOs" onclick={() => pickDay(d.key)}></button>
+            {/each}
+          </span>
+        {/if}
+      </div>
+    {/if}
+
+    {#if error && total === null}
+      <p class="muted">Couldn't load the log: {error}</p>
+    {:else if total === 0 && logTotal === 0 && !logFilter.active}
+      <p class="empty">
+        The log is empty. Add a contact under <strong>New QSO</strong>, or bring in an existing log under
+        <strong>Import / Export</strong>.
+      </p>
+    {:else if total === 0}
+      <p class="empty">
+        No QSOs match. <button class="link" onclick={() => logFilter.clear()}>Show the whole log</button>
+      </p>
+    {:else}
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div
+        class="table-wrap log-scroll"
+        bind:this={scroller}
+        bind:clientHeight={viewHeight}
+        onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
+        onkeydown={keydown}
+        tabindex="0"
+        role="grid"
+        aria-label="The log"
+        aria-rowcount={total ?? undefined}
+        aria-multiselectable="true"
+      >
+        <table class="log ws">
+          <thead>
+            <tr>
+              <th class="pick-col">
+                <input
+                  type="checkbox"
+                  aria-label="Select every QSO shown"
+                  checked={selected.size > 0 && selected.size >= (total ?? 0)}
+                  indeterminate={selected.size > 0 && selected.size < (total ?? 0)}
+                  onchange={() => (selected.size > 0 ? selected.clear() : void selectAllMatching())}
+                />
+              </th>
+              {#each columns as c (c.id)}
+                <th class:num={c.id === "freq"} aria-sort={c.sort && logFilter.s.sort === c.sort ? (logFilter.s.dir === "asc" ? "ascending" : "descending") : undefined}>
+                  {#if c.sort}
+                    <button class="sort" onclick={() => logFilter.sortBy(c.sort!)} title="Sort by {c.label.toLowerCase()}">
+                      {c.label}{#if logFilter.s.sort === c.sort}<span aria-hidden="true">{logFilter.s.dir === "asc" ? " ▲" : " ▼"}</span>{/if}
+                    </button>
+                  {:else}{c.label}{/if}
+                </th>
+              {/each}
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="spacer" style:height="{first * ROW}px" aria-hidden="true"></tr>
+            {#each visible as i (i)}
+              {@const q = at(i)}
+              {#if q}
+                {@const tint = rowTint(q, sources)}
+                <tr
+                  data-row
+                  class="tint-{tint}"
+                  class:focused={i === focus}
+                  class:open={openId === q.id}
+                  class:picked={selected.has(q.id)}
+                  aria-selected={selected.has(q.id)}
+                  aria-rowindex={i + 2}
+                  onclick={(e) => rowClick(i, q, e)}
+                >
+                  <td class="pick-col">
+                    <input type="checkbox" checked={selected.has(q.id)} aria-label="Select {q.callsign} {q.qso_date}"
+                      onclick={(e) => e.stopPropagation()} onchange={() => { toggleSelect(q.id); anchor = i; }} />
+                  </td>
+                  {#each columns as c (c.id)}
+                    {#if c.id === "qsl"}
+                      <td class="qsl-col">
+                        {#each qslBadges(q) as b (b.service)}
+                          <span class="qsl-badge {b.mark}" class:counts={sources.includes(b.service)} title={b.title}>{QSL_SERVICE_LETTER[b.service]}</span>
+                        {/each}
+                      </td>
+                    {:else}
+                      <td class={c.cls}>{cell(q, c.id)}</td>
+                    {/if}
+                  {/each}
+                </tr>
+              {:else}
+                <tr class="loading-row" aria-rowindex={i + 2}><td colspan={columns.length + 1}>&nbsp;</td></tr>
+              {/if}
+            {/each}
+            <tr class="spacer" style:height="{Math.max(0, (total ?? 0) - last) * ROW}px" aria-hidden="true"></tr>
+          </tbody>
+        </table>
+      </div>
+    {/if}
+
+    <!-- Changing many at once -->
+    <div class="selection-bar" class:active={selected.size > 0 || undo !== null}>
+      {#if selected.size > 0}
+        <span><strong>{fmt(selected.size)}</strong> selected</span>
+        {#if selected.size < (total ?? 0)}
+          <button class="link" onclick={() => void selectAllMatching()} disabled={selectingAll}>
+            {selectingAll ? "Selecting…" : `Select all ${fmt(total ?? 0)}`}
+          </button>
+        {/if}
+        <DropMenu title="QSL cards">
+          {#snippet label()}Card{/snippet}
+          <div class="menu-list">
+            <button class="menu-item" onclick={() => void mark("card", "sent", "Y", "B")}>Sent via the bureau <kbd>S</kbd></button>
+            <button class="menu-item" onclick={() => void mark("card", "sent", "Y", "D")}>Sent direct <kbd>D</kbd></button>
+            <button class="menu-item" onclick={() => void mark("card", "sent", "Q")}>Queue to send <kbd>Q</kbd></button>
+            <button class="menu-item" onclick={() => void mark("card", "rcvd", "R")}>Asked for a card</button>
+            <button class="menu-item" onclick={() => void mark("card", "rcvd", "Y")}>Card received <kbd>R</kbd></button>
+            <button class="menu-item" onclick={() => void mark("card", "sent", null)}>Clear sent</button>
+            <button class="menu-item" onclick={() => void mark("card", "rcvd", null)}>Clear received</button>
+          </div>
+        </DropMenu>
+        <DropMenu title="LoTW">
+          {#snippet label()}LoTW{/snippet}
+          <div class="menu-list">
+            <button class="menu-item" onclick={() => void mark("lotw", "sent", "Y")}>Mark uploaded</button>
+            <button class="menu-item" onclick={() => void mark("lotw", "sent", null)}>Mark not uploaded (send again)</button>
+            <button class="menu-item" onclick={() => void mark("lotw", "rcvd", "Y")}>Mark confirmed <kbd>L</kbd></button>
+            <button class="menu-item" onclick={() => void mark("lotw", "rcvd", null)}>Clear confirmed</button>
+          </div>
+        </DropMenu>
+        <DropMenu title="eQSL">
+          {#snippet label()}eQSL{/snippet}
+          <div class="menu-list">
+            <button class="menu-item" onclick={() => void mark("eqsl", "sent", "Y")}>Mark sent</button>
+            <button class="menu-item" onclick={() => void mark("eqsl", "rcvd", "Y")}>Mark received</button>
+            <button class="menu-item" onclick={() => void mark("eqsl", "rcvd", null)}>Clear received</button>
+          </div>
+        </DropMenu>
+        <button onclick={() => selected.clear()}>Clear selection</button>
+      {/if}
+      <span class="grow"></span>
+      {#if undo}
+        <span class="undo-note">{undo.label}</span>
+        <button onclick={() => void undoLast()} disabled={busy}>Undo</button>
+      {/if}
     </div>
   </div>
 
-  {#if list && logTotal > 0}
-    <form class="filters log-filters" onsubmit={(e) => e.preventDefault()} aria-label="Filter the log">
-      <label class="inline">
-        Callsign
-        <input class="mono narrow-ish" bind:value={logFilter.call} placeholder="VK*" autocomplete="off" spellcheck="false" />
-      </label>
-      <label class="inline">
-        Band
-        <select bind:value={logFilter.band}>
-          <option value="">Any</option>
-          {#each BANDS as b (b)}<option value={b}>{b}</option>{/each}
-        </select>
-      </label>
-      <label class="inline">
-        Mode
-        <select bind:value={logFilter.mode}>
-          <option value="">Any</option>
-          {#each MODES as m (m)}<option value={m}>{m}</option>{/each}
-        </select>
-      </label>
-      <label class="inline">
-        From
-        <input type="date" bind:value={logFilter.from} />
-      </label>
-      <label class="inline">
-        To
-        <input type="date" bind:value={logFilter.to} />
-      </label>
-      <label class="inline">
-        Country
-        <input class="narrow-ish" bind:value={logFilter.country} placeholder="Japan" autocomplete="off" />
-      </label>
-      <label class="inline">
-        Confirmed
-        <select bind:value={logFilter.confirmed}>
-          <option value="">Either</option>
-          <option value="yes">Confirmed</option>
-          <option value="no">Not confirmed</option>
-        </select>
-      </label>
-      <label class="inline">
-        Search
-        <input type="search" bind:value={logFilter.text} placeholder="name, QTH, comment, park…" autocomplete="off" />
-      </label>
-      {#if filtering}<button type="button" onclick={() => logFilter.clear()}>Clear filters</button>{/if}
-    </form>
-  {/if}
-
-  {#if error && !list}
-    <p class="muted">Couldn't load the log: {error}</p>
-  {:else if list && logTotal > 0 && list.total === 0}
-    <p class="empty">
-      No QSOs match these filters.
-      <button class="link" onclick={() => logFilter.clear()}>Clear filters</button>
-    </p>
-  {:else if list && list.total === 0}
-    <p class="empty">
-      The log is empty. Add a contact under <strong>New QSO</strong>, or bring in an existing log
-      under <strong>Import / Export</strong>.
-    </p>
-  {:else if list}
-    <div class="table-wrap">
-      <table class="log">
-        <thead>
-          <tr>
-            <th>Date (UTC)</th>
-            <th>Time</th>
-            <th>Callsign</th>
-            <th>Band</th>
-            <th class="num">MHz</th>
-            <th>Mode</th>
-            <th>Sent</th>
-            <th>Rcvd</th>
-            <th>Name</th>
-            <th>QTH</th>
-            <th>Grid</th>
-            <th>Country</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each list.items as q (q.id)}
-            <tr
-              class:open={expanded === q.id}
-              onclick={() => (expanded = expanded === q.id ? null : q.id)}
-              onkeydown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  expanded = expanded === q.id ? null : q.id;
-                }
-              }}
-              tabindex="0"
-              aria-expanded={expanded === q.id}
-            >
-              <td class="mono">{q.qso_date}</td>
-              <td class="mono">{trimTime(q.time_on)}</td>
-              <td class="mono call">{q.callsign}</td>
-              <td>{q.band ?? ""}</td>
-              <td class="mono num">{q.freq ?? ""}</td>
-              <td>{q.submode ?? q.mode}</td>
-              <td class="mono">{q.rst_sent ?? ""}</td>
-              <td class="mono">{q.rst_rcvd ?? ""}</td>
-              <td>{q.name ?? ""}</td>
-              <td>{q.qth ?? ""}</td>
-              <td class="mono">{q.grid ?? ""}</td>
-              <td>{q.country ?? ""}</td>
-            </tr>
-            {#if expanded === q.id}
-              <tr class="detail">
-                <td colspan="12">
-                  <div class="row-actions">
-                    <button onclick={() => app.editQso(q)}>Edit</button>
-                    <button
-                      onclick={() => void lookUp(q)}
-                      disabled={lookup?.id === q.id && (lookup.state === "looking" || lookup.state === "saving")}
-                      title="Fill in details this QSO lacks from QRZ.com, and choose where they disagree"
-                    >
-                      {lookup?.id === q.id && lookup.state === "looking" ? "Looking up…" : "Look up on QRZ"}
-                    </button>
-                    {#if confirming === q.id}
-                      <span>Delete the QSO with {q.callsign}?</span>
-                      <button class="danger" onclick={() => remove(q)}>Yes, delete</button>
-                      <button onclick={() => (confirming = null)}>Keep it</button>
-                    {:else}
-                      <button onclick={() => (confirming = q.id)}>Delete</button>
-                    {/if}
-                    {#if actionError}<span class="error-text">{actionError}</span>{/if}
-                  </div>
-                  {#if lookup?.id === q.id && (lookup.state === "review" || lookup.state === "saving")}
-                    {@const l = lookup}
-                    <div class="lookup-review">
-                      <p>
-                        <strong>QRZ.com disagrees with the log.</strong> Choose which to keep for each.
-                        QRZ.com shows the station's details today, which may not be where it was when you
-                        worked it.{#if l.stale} This is an older saved answer: QRZ.com couldn't be reached.{/if}
-                      </p>
-                      <table class="choices">
-                        <thead><tr><th></th><th>In the log</th><th>On QRZ.com</th></tr></thead>
-                        <tbody>
-                          {#each l.comparison.conflicts as d (d.field)}
-                            <tr>
-                              <th scope="row">{d.label}</th>
-                              <td>
-                                <label class="pick">
-                                  <input type="radio" name="pick-{q.id}-{d.field}" checked={!l.useQrz.has(d.field)}
-                                    onchange={() => choose(d.field, false)} disabled={l.state === "saving"} />
-                                  <span class:mono={d.field === "grid"}>{d.log}</span>
-                                </label>
-                              </td>
-                              <td>
-                                <label class="pick">
-                                  <input type="radio" name="pick-{q.id}-{d.field}" checked={l.useQrz.has(d.field)}
-                                    onchange={() => choose(d.field, true)} disabled={l.state === "saving"} />
-                                  <span class:mono={d.field === "grid"}>{d.qrz}</span>
-                                </label>
-                              </td>
-                            </tr>
-                          {/each}
-                        </tbody>
-                      </table>
-                      {#if l.comparison.fills.length > 0}
-                        <p class="muted">
-                          Also filled in, as the log has none:
-                          {#each l.comparison.fills as d, i (d.field)}{i > 0 ? ", " : ""}{d.label} <span class:mono={d.field === "grid"}>{d.qrz}</span>{/each}.
-                        </p>
-                      {/if}
-                      <div class="row-actions">
-                        <button class="primary" disabled={l.state === "saving"}
-                          onclick={() => void save(q, l.comparison, l.useQrz, l.stale)}>
-                          {l.state === "saving" ? "Saving…" : "Save"}
-                        </button>
-                        <button onclick={() => (lookup = null)} disabled={l.state === "saving"}>Cancel</button>
-                      </div>
-                    </div>
-                  {:else if lookup?.id === q.id && lookup.state === "done"}
-                    <p class="lookup-result" class:error-text={lookup.error} aria-live="polite">
-                      {lookup.message}
-                      {#if lookup.settings}
-                        Enter your QRZ.com login in
-                        <button class="link" onclick={() => (app.tab = "settings")}>Settings</button>.
-                      {/if}
-                    </p>
-                  {/if}
-                  <dl>
-                    {#each details(q) as [key, value] (key)}
-                      <div>
-                        <dt>{key}</dt>
-                        <dd class="mono">{value}</dd>
-                      </div>
-                    {/each}
-                  </dl>
-                </td>
-              </tr>
-            {/if}
-          {/each}
-        </tbody>
-      </table>
-    </div>
-  {:else}
-    <p class="muted">Loading…</p>
+  {#if openQso}
+    <LogInspector
+      qso={openQso}
+      {busy}
+      onchange={(changes, what) => void apply([{ id: openQso!.id, changes }], what)}
+      ondeleted={() => (openId = null)}
+      onclose={() => (openId = null)}
+    />
   {/if}
 </section>

@@ -87,6 +87,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/awards/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Progress towards each award: targets worked and confirmed (by the sources the award
+         *     settings count), per band and mode group, the next milestone, and the latest new ones.
+         *     `band` and `mode` narrow it to one band or mode, as for the map.
+         */
+        get: operations["get_award_progress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/awards/progress/{award}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One award's progress with every target listed, worked or not, and the bands and mode
+         *     groups each has been worked and confirmed on.
+         */
+        get: operations["get_award_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/awards/settings": {
         parameters: {
             query?: never;
@@ -431,6 +472,95 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lotw/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Downloads confirmations from LoTW now and marks the matching QSOs. */
+        post: operations["download_lotw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lotw/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** LoTW settings. The passwords are never returned, only whether they are stored. */
+        get: operations["get_lotw_settings"];
+        /**
+         * Saves the LoTW settings. Passwords left out are kept; empty ones are removed. Switching
+         *     upload on for the first time sets the upload start date to today, unless one is given.
+         */
+        put: operations["put_lotw_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lotw/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How LoTW sync stands: settings, TQSL, what is waiting, and the last runs. */
+        get: operations["get_lotw_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lotw/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks the LoTW login and that TQSL can be run. */
+        post: operations["test_lotw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lotw/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Signs the waiting QSOs with TQSL and uploads them to LoTW now. */
+        post: operations["upload_lotw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/prop/paths": {
         parameters: {
             query?: never;
@@ -756,6 +886,48 @@ export interface paths {
         put?: never;
         /** Adds a QSO to the log. */
         post: operations["create_qso"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qsos/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Changes confirmation fields of many QSOs at once (marking cards sent, LoTW confirmations
+         *     received and so on). All the changes are made or none. The reply gives the changed fields
+         *     as they were, so sending `previous` back as a batch undoes it.
+         */
+        post: operations["batch_update_qsos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qsos/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Totals for the QSOs the filter selects (the same filter parameters as listing QSOs; paging
+         *     and order are ignored): QSOs, callsigns, countries, confirmations, days, and counts per
+         *     band, mode and day.
+         */
+        get: operations["summarise_qsos"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1177,6 +1349,33 @@ export interface components {
             /** @description Six-character subsquares (`RF80lm`), only from QSOs logged with one. */
             subsquares: components["schemas"]["WorkedSet"];
         };
+        /** @description Progress towards one award. */
+        AwardProgress: {
+            award: components["schemas"]["ProgressAward"];
+            /** @description Per band, in frequency order: targets worked and confirmed on it. */
+            bands: components["schemas"]["SlotCount"][];
+            confirmed: number;
+            /**
+             * @description Every target, worked or not (fixed lists) or worked (open-ended), in list order. Left
+             *     empty in summaries.
+             */
+            items: components["schemas"]["ProgressItem"][];
+            /** @description The latest targets worked for the first time, newest first (up to 8). */
+            latest: components["schemas"]["NewOne"][];
+            /** @description The highest milestone reached by `confirmed`, if any. */
+            milestone_reached?: number | null;
+            /** @description Per mode group. */
+            modes: components["schemas"]["SlotCount"][];
+            name: string;
+            /** @description The next milestone above `confirmed`, if any. */
+            next_milestone?: number | null;
+            /**
+             * @description How many there are to get, when the award has a fixed list (340 DXCC entities, 40
+             *     zones); absent for open-ended ones (prefixes, parks).
+             */
+            target?: number | null;
+            worked: number;
+        };
         /** @description Which awards to look for, and which confirmations count. */
         AwardSettings: {
             /** @description The awards to show needs for. Empty shows none (only new call, worked, confirmed). */
@@ -1355,6 +1554,12 @@ export interface components {
             running: boolean;
             /** @description The next download asks only for records changed since this date. */
             since?: string | null;
+        };
+        /** @description A value and how many QSOs have it. */
+        Count: {
+            /** Format: int64 */
+            count: number;
+            key: string;
         };
         /** @description One callsign whose country the fix changed. */
         CountryChange: {
@@ -1721,6 +1926,40 @@ export interface components {
          * @enum {string}
          */
         ListenerState: "disabled" | "listening" | "error";
+        /** @description Totals for the QSOs a filter selects: how a day's run, a contest or the whole log adds up. */
+        LogSummary: {
+            /** @description QSOs per band, most first. */
+            bands: components["schemas"]["Count"][];
+            /** @description QSOs per day, newest first, for the 60 most recent days with QSOs. */
+            by_day: components["schemas"]["Count"][];
+            /**
+             * Format: int64
+             * @description Different callsigns.
+             */
+            callsigns: number;
+            /**
+             * Format: int64
+             * @description QSOs confirmed by a source that counts.
+             */
+            confirmed: number;
+            /**
+             * Format: int64
+             * @description Different countries, as logged.
+             */
+            countries: number;
+            /**
+             * Format: int64
+             * @description Days with at least one QSO.
+             */
+            days: number;
+            /** @description The first and last QSO dates, `YYYY-MM-DD`. */
+            first_date?: string | null;
+            last_date?: string | null;
+            /** @description QSOs per mode (the submode when there is one), most first. */
+            modes: components["schemas"]["Count"][];
+            /** Format: int64 */
+            qsos: number;
+        };
         /**
          * @description A station in the log: every QSO with one callsign, summarised, with where the station is.
          *     Used to plot the log on a map.
@@ -1752,6 +1991,147 @@ export interface components {
              * @description How many stations match the filter, before the limit.
              */
             total: number;
+        };
+        /** @description What a download of confirmations did. */
+        LotwDownloadReport: {
+            /**
+             * Format: int64
+             * @description QSOs that were already marked.
+             */
+            already: number;
+            /** @description When the run finished. */
+            at: string;
+            /**
+             * Format: int64
+             * @description QSOs newly marked confirmed.
+             */
+            confirmed: number;
+            /**
+             * Format: int64
+             * @description QSOs that gained details from LoTW (grid, state, zones, IOTA...).
+             */
+            details_added: number;
+            /**
+             * Format: int64
+             * @description Records that couldn't be read.
+             */
+            invalid: number;
+            /** @description The newly confirmed QSOs, newest first (at most 200). */
+            new: components["schemas"]["NewConfirmation"][];
+            /**
+             * Format: int64
+             * @description Records with no matching QSO in the log (nothing is added to the log).
+             */
+            not_in_log: number;
+            /**
+             * Format: int64
+             * @description QSL records LoTW sent.
+             */
+            records: number;
+            /** @description Records that matched nothing, for checking (at most 50): `CALL BAND MODE DATE TIME`. */
+            unmatched: string[];
+        };
+        /** @description LoTW settings as clients see them. The password is never sent back. */
+        LotwSettings: {
+            auto_download: boolean;
+            auto_upload: boolean;
+            /** @description Whether a password for the callsign certificate is stored. */
+            has_certificate_password: boolean;
+            has_password: boolean;
+            /** @description The TQSL Station Location that signs uploads. */
+            station_location: string;
+            /** @description Full path of TQSL; empty means the server looks in the usual places. */
+            tqsl_path: string;
+            /**
+             * @description Only QSOs made as this callsign (or with no station callsign recorded) are uploaded.
+             *     Empty means the station callsign in the station settings.
+             */
+            upload_callsign: string;
+            /** @description Only QSOs on or after this date are uploaded. */
+            upload_since?: string | null;
+            /** @description LoTW website username (usually the callsign). */
+            username: string;
+        };
+        /** @description Changes to the LoTW settings. A password left out is kept; an empty one is removed. */
+        LotwSettingsInput: {
+            /** @default false */
+            auto_download?: boolean;
+            /** @default false */
+            auto_upload?: boolean;
+            /** @default null */
+            certificate_password?: string | null;
+            /** @default null */
+            password?: string | null;
+            /** @default  */
+            station_location?: string;
+            /** @default  */
+            tqsl_path?: string;
+            /** @default  */
+            upload_callsign?: string;
+            /** @default null */
+            upload_since?: string | null;
+            /** @default  */
+            username?: string;
+        };
+        /** @description How LoTW sync stands. */
+        LotwStatus: {
+            /**
+             * Format: int64
+             * @description QSOs uploaded to LoTW and not yet confirmed there.
+             */
+            awaiting_confirmation: number;
+            /** @description A download or upload is running now. */
+            busy: boolean;
+            /**
+             * Format: int64
+             * @description QSOs confirmed on LoTW.
+             */
+            confirmed: number;
+            last_download?: components["schemas"]["LotwDownloadReport"] | null;
+            /** @description The last problem, if the last run failed. */
+            last_error?: string | null;
+            /** @description `APP_LoTW_LASTQSL` from the last download: the next asks for QSLs since then. */
+            last_qsl?: string | null;
+            last_upload?: components["schemas"]["LotwUploadReport"] | null;
+            /**
+             * Format: int64
+             * @description QSOs waiting to be uploaded (from the upload start date, as the upload callsign).
+             */
+            pending_upload: number;
+            settings: components["schemas"]["LotwSettings"];
+            /** @description The TQSL program that would be used, if one was found. */
+            tqsl?: string | null;
+        };
+        /** @description The result of checking the LoTW login and TQSL. */
+        LotwTestResult: {
+            login_message: string;
+            login_ok: boolean;
+            tqsl_message: string;
+            /** @description TQSL's version line, when it ran. */
+            tqsl_version?: string | null;
+        };
+        /** @description What an upload did. */
+        LotwUploadReport: {
+            at: string;
+            /**
+             * Format: int32
+             * @description TQSL's exit code, if it ran.
+             */
+            exit_code?: number | null;
+            /**
+             * Format: int64
+             * @description QSOs marked as sent.
+             */
+            marked_sent: number;
+            /** @description What happened, in words. */
+            message: string;
+            /**
+             * Format: int64
+             * @description QSOs given to TQSL.
+             */
+            qsos: number;
+            /** @description The last lines TQSL wrote, for diagnosing problems. */
+            tqsl_output: string[];
         };
         /**
          * @description What kind of signal: it sets the bandwidth and the signal-to-noise ratio needed.
@@ -1790,6 +2170,23 @@ export interface components {
          * @enum {string}
          */
         NeedKind: "new" | "new_band" | "new_mode" | "unconfirmed";
+        /** @description A QSO newly confirmed by a download. */
+        NewConfirmation: {
+            band?: string | null;
+            callsign: string;
+            country?: string | null;
+            /** Format: int64 */
+            id: number;
+            mode: string;
+            qso_date: string;
+        };
+        /** @description A target newly worked, for "latest" lists. */
+        NewOne: {
+            call: string;
+            date: string;
+            key: string;
+            label: string;
+        };
         /** @description A QSO with the station itself. */
         PastQso: {
             band?: string | null;
@@ -1883,6 +2280,30 @@ export interface components {
          * @enum {string}
          */
         PositionSource: "grid" | "dxcc" | "callbook";
+        /**
+         * @description The awards progress is shown for.
+         * @enum {string}
+         */
+        ProgressAward: "dxcc" | "challenge" | "waz" | "itu" | "was" | "wac" | "wpx" | "iota" | "pota" | "sota" | "grids";
+        /** @description One target of an award: an entity, a zone, a state, a park. */
+        ProgressItem: {
+            /** @description Bands worked, in frequency order, and the confirmed ones among them. */
+            bands: string[];
+            bands_confirmed: string[];
+            confirmed: boolean;
+            /** @description The first QSO's date, `YYYY-MM-DD`. */
+            first?: string | null;
+            /** @description `ZL`, `25`, `NV`, `K-1234`. */
+            key: string;
+            /** @description How it is shown: `New Zealand`, `CQ zone 25`, `NV`. */
+            label: string;
+            /** @description Mode groups worked (`CW`, `phone`, `digital`), and the confirmed ones. */
+            modes: string[];
+            modes_confirmed: string[];
+            /** @description QSOs that count for it. */
+            qsos: number;
+            worked: boolean;
+        };
         /** @description A path as the map draws it: the best signal and newest report in the window asked for. */
         PropPath: {
             /**
@@ -2101,6 +2522,29 @@ export interface components {
             /** @description When the record was last changed. */
             updated_at: string;
         };
+        /** @description A batch of changes. */
+        QsoBatch: {
+            items: components["schemas"]["QsoChange"][];
+        };
+        /**
+         * @description What a batch did. `previous` holds the changed fields as they were, so sending it back as
+         *     a batch undoes it.
+         */
+        QsoBatchResult: {
+            previous: components["schemas"]["QsoChange"][];
+            /** Format: int64 */
+            updated: number;
+        };
+        /** @description Fields of one QSO to change in a batch, or (in a reply) what they were before. */
+        QsoChange: {
+            /**
+             * @description Field name to new value; `null` clears the field. Only confirmation fields
+             *     (see [`BATCH_FIELDS`]) can be changed this way.
+             */
+            changes: Record<string, never>;
+            /** Format: int64 */
+            id: number;
+        };
         /**
          * @description The editable content of a QSO: everything except the id and the server-managed
          *     timestamps. Every field is optional on the wire; [`QsoData::normalise`] enforces the
@@ -2307,6 +2751,11 @@ export interface components {
              */
             qsl_rcvd_date?: string | null;
             /**
+             * @description How the paper QSL arrived: `B`, `D`, `E` or `M`.
+             * @default null
+             */
+            qsl_rcvd_via?: string | null;
+            /**
              * @description Paper QSL sent status.
              * @default null
              */
@@ -2316,6 +2765,17 @@ export interface components {
              * @default null
              */
             qsl_sent_date?: string | null;
+            /**
+             * @description How the paper QSL was (or is to be) sent: `B` bureau, `D` direct, `E` electronic,
+             *     `M` via the manager.
+             * @default null
+             */
+            qsl_sent_via?: string | null;
+            /**
+             * @description The QSL route or manager, such as `M0OXO` or `direct only`.
+             * @default null
+             */
+            qsl_via?: string | null;
             /**
              * @description QSO start date (UTC). Required.
              * @default null
@@ -2593,6 +3053,13 @@ export interface components {
             /** @description What was found, or what went wrong, in words. */
             message: string;
             ok: boolean;
+        };
+        /** @description How far one slot (a band or a mode group) has got. */
+        SlotCount: {
+            confirmed: number;
+            /** @description `20m`, or `CW`, `phone`, `digital`. */
+            slot: string;
+            worked: number;
         };
         /**
          * @description Worked, and whether confirmed, for one band and mode group of an entity.
@@ -3051,6 +3518,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AwardMap"];
+                };
+            };
+        };
+    };
+    get_award_progress: {
+        parameters: {
+            query?: {
+                /** @description One band (`20m`), or every band when absent. */
+                band?: string;
+                /**
+                 * @description `cw`, `phone` or `digital` for a mode group, or a mode as logged (`FT8`); every mode
+                 *     when absent.
+                 */
+                mode?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One summary per award */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AwardProgress"][];
+                };
+            };
+        };
+    };
+    get_award_detail: {
+        parameters: {
+            query?: {
+                /** @description One band (`20m`), or every band when absent. */
+                band?: string;
+                /**
+                 * @description `cw`, `phone` or `digital` for a mode group, or a mode as logged (`FT8`); every mode
+                 *     when absent.
+                 */
+                mode?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The award */
+                award: components["schemas"]["ProgressAward"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The award's progress in full */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AwardProgress"];
+                };
+            };
+            /** @description No such award */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -3645,6 +4180,160 @@ export interface operations {
             };
         };
     };
+    download_lotw: {
+        parameters: {
+            query?: {
+                /** @description `true` to ask for every confirmation, not just those since the last download. */
+                full?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the download did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotwDownloadReport"];
+                };
+            };
+            /** @description Not set up, or LoTW refused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_lotw_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description LoTW settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotwSettings"];
+                };
+            };
+        };
+    };
+    put_lotw_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LotwSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotwSettings"];
+                };
+            };
+            /** @description Not usable as given */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_lotw_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description LoTW status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotwStatus"];
+                };
+            };
+        };
+    };
+    test_lotw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was found */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotwTestResult"];
+                };
+            };
+        };
+    };
+    upload_lotw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the upload did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotwUploadReport"];
+                };
+            };
+            /** @description Not set up, or TQSL couldn't run */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_prop_paths: {
         parameters: {
             query?: {
@@ -4117,6 +4806,21 @@ export interface operations {
                 confirmed?: boolean;
                 /** @description Text to find in the callsign, name, QTH, grid, state, comment, notes or a reference. */
                 q?: string;
+                /**
+                 * @description Comma-separated confirmation conditions, all of which must hold, each
+                 *     `service:state`: services `card`, `lotw`, `eqsl`, `qrz`; states `not_sent`, `sent`,
+                 *     `to_send` (requested or queued), `rcvd`, `not_rcvd`, `requested` (asked for, not come).
+                 */
+                qsl?: string;
+                /**
+                 * @description Comma-separated sources that count as a confirmation for `confirmed` (`lotw`, `card`,
+                 *     `eqsl`, `qrz`). Default: those chosen in the award settings.
+                 */
+                confirm_by?: string;
+                /** @description Order: `date` (default), `call`, `band`, `mode`, `country`, `freq`, `name` or `grid`. */
+                sort?: string;
+                /** @description `desc` (default) or `asc`. */
+                dir?: string;
             };
             header?: never;
             path?: never;
@@ -4167,6 +4871,107 @@ export interface operations {
                 };
             };
             /** @description Invalid QSO */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    batch_update_qsos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QsoBatch"];
+            };
+        };
+        responses: {
+            /** @description What changed, and how to undo it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QsoBatchResult"];
+                };
+            };
+            /** @description A change that isn't allowed or valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    summarise_qsos: {
+        parameters: {
+            query?: {
+                /** @description Page size, 1 to 1000 (default 100). */
+                limit?: number;
+                /** @description Number of QSOs to skip (default 0). */
+                offset?: number;
+                /** @description A callsign, or a pattern with `*` and `?`; without wildcards it matches the start. */
+                call?: string;
+                /** @description Comma-separated bands, such as `20m,40m`. */
+                band?: string;
+                /** @description Comma-separated modes, matched against the mode or the submode. */
+                mode?: string;
+                /** @description Only QSOs on or after this date, `YYYY-MM-DD`. */
+                from?: string;
+                /** @description Only QSOs on or before this date, `YYYY-MM-DD`. */
+                to?: string;
+                /** @description Text the country contains. */
+                country?: string;
+                /**
+                 * @description `true` for confirmed QSOs only, `false` for unconfirmed ones only. "Confirmed" uses the
+                 *     sources chosen in the award settings.
+                 */
+                confirmed?: boolean;
+                /** @description Text to find in the callsign, name, QTH, grid, state, comment, notes or a reference. */
+                q?: string;
+                /**
+                 * @description Comma-separated confirmation conditions, all of which must hold, each
+                 *     `service:state`: services `card`, `lotw`, `eqsl`, `qrz`; states `not_sent`, `sent`,
+                 *     `to_send` (requested or queued), `rcvd`, `not_rcvd`, `requested` (asked for, not come).
+                 */
+                qsl?: string;
+                /**
+                 * @description Comma-separated sources that count as a confirmation for `confirmed` (`lotw`, `card`,
+                 *     `eqsl`, `qrz`). Default: those chosen in the award settings.
+                 */
+                confirm_by?: string;
+                /** @description Order: `date` (default), `call`, `band`, `mode`, `country`, `freq`, `name` or `grid`. */
+                sort?: string;
+                /** @description `desc` (default) or `asc`. */
+                dir?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Totals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogSummary"];
+                };
+            };
+            /** @description A bad filter */
             400: {
                 headers: {
                     [name: string]: unknown;

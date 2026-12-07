@@ -18,3 +18,5 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 # Opens web pages (VOACAP Online) in the user's browser.
 tauri-plugin-opener = "2"
+# Where the Shack Server keeps its database, for the log of a server the Logbook starts.
+directories = "6.0.0"

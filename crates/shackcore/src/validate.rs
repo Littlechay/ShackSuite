@@ -133,6 +133,17 @@ pub fn status(s: &str) -> Result<String, String> {
     Ok(s)
 }
 
+/// Checks how a QSL travels: ADIF's `B` (bureau), `D` (direct), `E` (electronic) or `M`
+/// (manager).
+pub fn qsl_route(s: &str) -> Result<String, String> {
+    let s = s.trim().to_ascii_uppercase();
+    if ["B", "D", "E", "M"].contains(&s.as_str()) {
+        Ok(s)
+    } else {
+        Err("must be B (bureau), D (direct), E (electronic) or M (manager)".into())
+    }
+}
+
 /// Checks a continent code.
 pub fn continent(s: &str) -> Result<String, String> {
     let s = s.trim().to_ascii_uppercase();

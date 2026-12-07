@@ -18,6 +18,7 @@ This folder is the Logbook's user manual. The same files are shown inside the Lo
 13. [Data, files and privacy](13-data-and-privacy.md)
 14. [Troubleshooting](14-troubleshooting.md)
 15. [Glossary](15-glossary.md)
+16. [Awards and LoTW](16-awards-and-lotw.md)
 
 ## Keeping it up to date
 
