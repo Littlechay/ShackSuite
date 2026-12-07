@@ -12,11 +12,14 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::broadcast::Receiver;
 
-const WAIT: Duration = Duration::from_secs(10);
+const WAIT: Duration = Duration::from_secs(20);
 
 fn fast() -> Timing {
     Timing {
-        connect_timeout: Duration::from_secs(2),
+        // Matches the production default. Windows takes about 2 s to report a
+        // refused connection to localhost (it retries the SYN), so a shorter
+        // timeout races it and the error reads "timed out" instead of "refused".
+        connect_timeout: Duration::from_secs(10),
         login_fallback: Duration::from_millis(150),
         command_start_delay: Duration::from_millis(30),
         command_gap: Duration::from_millis(30),
