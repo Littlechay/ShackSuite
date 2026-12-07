@@ -8,7 +8,7 @@ use axum::{
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use shack_server::{AppState, db, spots};
-use shackcore::spot::parse_spot_line;
+use shackcore::spot::{parse_show_dx_line, parse_spot_line};
 use sqlx::SqlitePool;
 use tower::ServiceExt;
 
@@ -838,4 +838,20 @@ async fn spots_are_placed_by_callbook_and_misreads_are_marked() {
     let it9 = find("IT9ABC");
     assert!(it9["suspect"].is_null());
     assert_eq!(it9["tier"], "dxcc");
+}
+
+#[tokio::test]
+async fn a_spot_seen_live_and_then_listed_by_sh_dx_is_stored_once() {
+    let (_, pool) = setup().await;
+    let listed = parse_show_dx_line("14074.0 VP8LP  6-Dec-2026 2121Z FT8  <K1ABC>").unwrap();
+    let spot = spots::insert_spot(&pool, &listed).await.unwrap().unwrap();
+    assert_eq!(
+        spot.spot_time, "2026-12-06T21:21:00Z",
+        "the listed date is kept"
+    );
+
+    // The same spot as it was announced live (with its date filled in the same way).
+    let mut live = parse_spot_line("DX de K1ABC: 14074.0 VP8LP FT8 2121Z").unwrap();
+    live.date = Some("2026-12-06".into());
+    assert!(spots::insert_spot(&pool, &live).await.unwrap().is_none());
 }

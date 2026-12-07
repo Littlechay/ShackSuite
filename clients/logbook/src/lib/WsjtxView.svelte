@@ -3,9 +3,11 @@
   import {
     ACTIVITY_LABEL,
     ApiError,
+    bandForFreq,
     NEEDED_TIERS,
     compareStations,
     decodePasses,
+    decodeActivity,
     decodeTier,
     formatDial,
     holdOrder,
@@ -21,9 +23,9 @@
     type WsjtxLink,
   } from "@shacksuite/ui";
   import { app } from "./state.svelte";
+  import { propCard } from "./propCard.svelte";
   import NeedTags from "./NeedTags.svelte";
   import StationCard from "./StationCard.svelte";
-  import StopTx from "./StopTx.svelte";
   import TierKey from "./TierKey.svelte";
   import ViewFooter from "./ViewFooter.svelte";
   import NeedFilterSelect from "./NeedFilterSelect.svelte";
@@ -38,6 +40,8 @@
   const MAX_DECODES = 300;
 
   let link = $state<WsjtxLink | null>(null);
+  /** The band WSJT-X is on, for the station menu's propagation card. */
+  const wsjtxBand = $derived(link?.status ? (bandForFreq(link.status.dial_freq_hz / 1e6) ?? null) : null);
   // Replaced, never changed in place, so plain (not deeply reactive) state is enough and far
   // cheaper for 300 decodes.
   let decodes = $state.raw<WsjtxDecode[]>([]);
@@ -82,6 +86,9 @@
       ownCall: app.station?.callsign ?? "",
       home,
       maxAgeSeconds: period * 8,
+      // A caller repeats every other period; past three periods without one, it has stopped.
+      callingSeconds: period * 3,
+      finished: app.finishedCalls(),
     });
     // The station being worked is always shown, whatever the filters say.
     const shown = all.filter(
@@ -221,18 +228,6 @@
     if (!call || call === ownCall || call.split("/").includes(ownCall)) return null;
     return call;
   }
-
-  /** The station the operator is working, as WSJT-X reports it. */
-  function logCurrent() {
-    const s = link?.status;
-    if (!s?.dx_call) return;
-    app.logSpot({
-      callsign: s.dx_call,
-      freq: s.dial_freq_hz ? formatDial(s.dial_freq_hz) : "",
-      mode: s.mode || undefined,
-      grid: s.dx_grid || undefined,
-    });
-  }
 </script>
 
 <section class="panel">
@@ -306,31 +301,13 @@
     </form>
   {/if}
 
-  {#if connected && link?.status}
-    {@const s = link.status}
-    <div class="now">
-      <span class="tag" class:atno={s.transmitting}>
-        {s.transmitting ? "Transmitting" : s.tx_enabled ? "Tx enabled" : s.decoding ? "Decoding" : "Idle"}
-      </span>
-      <StopTx />
-      <span>{dial} MHz {s.mode}</span>
-      {#if s.dx_call}
-        <span>
-          Working <strong class="mono">{s.dx_call}</strong>{s.dx_grid ? ` (${s.dx_grid})` : ""}
-          <button onclick={logCurrent}>Log…</button>
-        </span>
-      {/if}
-      {#if s.tx_message}<span class="muted mono">{s.tx_message}</span>{/if}
-    </div>
-  {/if}
-
-  <div class="filters">
+  <div class="filters one-line">
     <NeedFilterSelect bind:value={view.show} />
     <label class="inline">
       Doing
       <select bind:value={view.activity}>
         <option value="any">Anything</option>
-        <option value="free">Free to call (CQ, signing off, calling you)</option>
+        <option value="free" title="Calling CQ, signing off, or calling you">Free to call</option>
         <option value="cq">Calling CQ</option>
       </select>
     </label>
@@ -395,6 +372,8 @@
               watch={st.heard.watch}
               action={`Call ${st.call} in ${link?.program ?? "WSJT-X"}`}
               onclick={() => void app.callInWsjtx(st.call)}
+              oncontextmenu={(e) => propCard.openMenu(e, { call: st.call, heard: st.heard.position, grid: st.heard.grid, band: wsjtxBand, mode: link?.status?.mode })}
+              path={{ band: wsjtxBand, mode: link?.status?.mode ?? "FT8", at: st.heard.position }}
             />
           </div>
         {:else}
@@ -430,6 +409,7 @@
             class:to-me={d.to_me}
             class:working={!!working && d.heard?.call === working}
             ondblclick={() => call && void app.callInWsjtx(call)}
+            oncontextmenu={(e) => call && propCard.openMenu(e, { call, heard: d.heard?.position, grid: d.heard?.grid, band: wsjtxBand, mode: link?.status?.mode })}
           >
             <td class="mono">{d.time.slice(0, 8)}</td>
             <td class="mono num">{d.snr}</td>
@@ -438,7 +418,9 @@
             <td class="mono call">{d.message}</td>
             <td class="country" title={d.heard?.country ?? d.country ?? ""}>{shortCountry(d.heard?.country ?? d.country)}</td>
             <td>
-              {#if d.to_me}<span class="tag to-me">Calling you</span>{/if}
+              {#if d.to_me && decodeActivity(d) === "calling_you" && !(working && d.heard?.call === working)}<span
+                  class="tag to-me">Calling you</span
+                >{/if}
               {#if working && d.heard?.call === working}<span class="tag to-me">Working</span>{/if}
               {#if tier}<NeedTags
                   {tier}

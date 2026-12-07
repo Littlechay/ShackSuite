@@ -1,5 +1,9 @@
 import type {
+  AuroraMap,
   ClusterLine,
+  DrapMap,
+  IonosondeSet,
+  MufMap,
   ClusterStatus,
   PskReport,
   PskReporterStatus,
@@ -33,6 +37,14 @@ export interface EventHandlers {
   onRigState?: (state: RigState) => void;
   /** New sun and geomagnetic indices arrived from NOAA. */
   onSolar?: (indices: SolarIndices) => void;
+  /** A new aurora forecast arrived from NOAA. */
+  onAurora?: (map: AuroraMap) => void;
+  /** A new D-region absorption map arrived from NOAA. */
+  onDrap?: (map: DrapMap) => void;
+  /** New ionosonde readings arrived. */
+  onIonosondes?: (set: IonosondeSet) => void;
+  /** The server worked out the MUF map for now again. */
+  onMuf?: (map: MufMap) => void;
   /** The stream opened (or reopened after a break). */
   onOpen?: () => void;
   /** The stream broke. The browser retries by itself. */
@@ -77,6 +89,10 @@ export function subscribeEvents(
   listen<PskReporterStatus>("psk_status", handlers.onPskStatus);
   listen<PskReport>("psk_report", handlers.onPskReport);
   listen<SolarIndices>("solar", handlers.onSolar);
+  listen<AuroraMap>("aurora", handlers.onAurora);
+  listen<DrapMap>("drap", handlers.onDrap);
+  listen<IonosondeSet>("ionosondes", handlers.onIonosondes);
+  listen<MufMap>("muf", handlers.onMuf);
   listen<RigState>("rig_state", handlers.onRigState);
   source.onopen = () => handlers.onOpen?.();
   source.onerror = () => handlers.onError?.();

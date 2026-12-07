@@ -1,11 +1,16 @@
 <!-- help-for: map -->
 # The world map
 
-The **Map** tab draws the world in the Mercator projection, centred on your own longitude, with
-the day and night, and plots DX cluster spots, stations WSJT-X has heard, the stations in
+The **Map** tab draws the world with the day and night, either as the familiar flat (Mercator)
+map, centred on your own longitude, or as an **azimuthal** map centred on your station, where
+beam headings read straight off it (see [The azimuthal map](#the-azimuthal-map)). It plots DX
+cluster spots, stations WSJT-X has heard, the stations in
 your log, and the stations that have reported hearing you to PSK Reporter. A propagation layer
 shows, band by band, where stations are hearing each other now, or where your log worked at this
-hour and time of year. Point at anything for its locator, distance and beam heading.
+hour and time of year, or a forecast for one band from the built-in propagation model, checked
+against what is being heard. Further layers show the MUF around the world, NOAA's absorption and
+aurora maps, and the ionosondes' latest readings. Point at anything for its locator, distance
+and beam heading.
 
 The coastlines and borders are built in, so the map works without an internet connection.
 
@@ -39,9 +44,9 @@ height, and the world repeats either side to fill the width, so a long path is n
 at an edge. Every copy works the same: point at or click a station in any of them.
 
 **The toolbar** is kept to one row on a wide window, so the map keeps its height: what is
-plotted and the layers are in the **Show** menu, and the three small buttons at the right are
-**Re-centre** (⌖), **Set default** (the pin) and **Controls at side**. Point at a button for its
-name. Each menu closes when you click elsewhere or press <kbd>Esc</kbd>.
+plotted and the layers are in the **Show** menu, and the small buttons at the right are the
+**Mercator** and **Azimuthal** switch (a flat grid, and a disc with rings), **Re-centre** (⌖),
+**Set default** (the pin) and **Controls at side**. Point at a button for its name. Each menu closes when you click elsewhere or press <kbd>Esc</kbd>.
 
 **Controls down the side.** **Controls at side** (the last small button) moves the toolbar to a
 column on the left, which leaves the map more height on a wide screen; the same button puts it
@@ -58,6 +63,39 @@ remembered on this computer.
   See [Map settings](09-settings.md#map).
 
 Making a default doesn't save the zoom: the map always opens showing the whole world.
+
+## The azimuthal map
+
+The **Azimuthal** button (the disc with rings, beside the Mercator grid) redraws the map as an
+azimuthal equidistant projection centred on your station, the kind of map hams have long pinned
+up beside the rotator control. It needs your grid square in Settings; without one the button is
+greyed out. The map remembers which of the two you chose.
+
+- **Your station is in the middle**, north is up, and every place is drawn at its true distance
+  and beam heading from you.
+- **Great circles from you are straight lines** out from the middle: the short path to a station
+  is a straight line to it, and the long path carries straight on through the middle and out
+  the other side.
+- **The bearing ring** round the edge is marked every 5°, with figures every 30° and N, E, S and
+  W, so the heading to anywhere reads straight off it: lay a line from the middle through the
+  place to the ring.
+- **The edge of the world is your antipode**, the point exactly opposite you, about 20,000 km
+  away. Places near it are stretched round the edge.
+- **Distance rings** are always drawn, at round distances for the zoom (every 2,500 km for the
+  whole world, closer together as you zoom in), with spokes every 30°.
+- **Zoom** with the scroll wheel, a double-click, or <kbd>+</kbd> and <kbd>-</kbd>, always about
+  your station, from the whole world (1×) to 80×. **Whole world** (⌖) or <kbd>Home</kbd> zooms
+  back out. The map can't be dragged: it stays centred on you.
+- **Everything else works as on the flat map:** the same marks, paths, layers, shading,
+  propagation and aurora, the readout with its short- and long-path headings, and clicking a
+  WSJT-X station to call it.
+
+### The beam
+
+Once rotator control is added to Shack Suite, the beam is drawn where the antenna points: a
+wedge out from your station on the azimuthal map, or the great circle along its heading on the
+flat map, labelled with the heading (*Beam 045°*). Nothing reports the heading yet, so it isn't
+drawn today.
 
 ## What is plotted
 
@@ -113,7 +151,7 @@ The marks are designed to be told apart without relying on colour. See also
 - **A ring in the highlight colour** picks out a station calling you (pulsing) or the station
   you are working (with a bold path). See
   [The station you are working](#the-station-you-are-working-and-stations-calling-you).
-  While WSJT-X is transmitting, the *Working* label at the top left has a **Stop TX** button.
+  **Stop TX** is in the transmit strip above the map, as on every screen.
 
 The **key** in the corner lists only what is on the map at the moment. **Hide** folds it to its
 title and **Show** opens it again. To move it, drag it by its handle (⠿) anywhere on the map, or
@@ -134,8 +172,74 @@ The **Layers** part of the **Show** menu switches the map's layers on and off.
 |---|---|
 | **Greyline** | Night, in four steps of darkness (below the horizon, and below civil, nautical and astronomical twilight), and the day/night line. It moves with the sun and is redrawn every minute. With the layer off, the sun's position is still given in the readout |
 | **Grid squares** | Maidenhead fields (`IO`, `RE` and so on). Zoom in and the squares (`IO91`) are drawn too |
-| **Distance rings** | Circles 2,500, 5,000, 10,000 and 15,000 km from your station, drawn as true great circles (so they look stretched in Mercator) |
+| **Distance rings** | Circles 2,500, 5,000, 10,000 and 15,000 km from your station, drawn as true great circles (so they look stretched in Mercator). The azimuthal map always has its own |
 | **Paths** | Great-circle paths from your station to each spot and heard station. Needed stations are drawn more strongly |
+| **Aurora** | NOAA's aurora forecast: where aurora may be seen overhead in the next half hour or so. See [Aurora](#aurora) |
+| **MUF map** | The highest frequency reaching 3000 km in one hop, as a line at the bottom of each band. See [MUF map](#muf-map) |
+| **Absorption** | NOAA's D-region absorption map: where solar flares and proton events are absorbing the lower bands. See [Absorption](#absorption) |
+| **Ionosondes** | The ionosondes around the world, with their latest foF2. See [Ionosondes](#ionosondes) |
+| **Reports vs forecast** | With **Propagation** set to **Forecast** and **Now**: the last half hour's reports set against the forecast. See [Against live reports](#against-live-reports) |
+
+### Aurora
+
+The **Aurora** layer shows NOAA's aurora forecast from its OVATION model: for each degree of
+latitude and longitude, the chance of seeing aurora overhead in the next half hour or so. It
+glows in teal, brighter where the chance is higher, and is **striped like curtains** where aurora
+is likely (10% or more), so it can't be taken for a propagation glow. Pointing at it gives the
+chance there in the readout (*Aurora 35%*).
+
+The aurora matters on the radio as well as in the sky: when it is strong, HF paths that cross
+the oval (Europe to North America or Japan, for example) are weakened or lost, while VHF signals
+can be reflected off it. The oval moves towards the equator as the K index rises.
+
+The server fetches the forecast every ten minutes once the layer is first switched on; the key
+gives the time it is for, the highest chance anywhere, and says so if it can't be fetched.
+
+### MUF map
+
+The **MUF map** shows the **maximum usable frequency** for a 3000 km hop, MUF(3000), around the
+world: the highest frequency the F2 layer will return to earth 3000 km away. It is drawn as
+lines at the bottom edge of each band from 40 m to 10 m, labelled with the band: **inside the
+20m line, 20 m reaches 3000 km in one hop**; outside it, signals on 20 m go out into space.
+Pointing anywhere gives the MUF there in the readout (*MUF 23.4 MHz*).
+
+A path is open on a band where the MUF is above it at the path's middle (or, for a long path,
+a hop in from each end). Watch the lines move west with the sun through the day, and the 10 m
+and 12 m lines appear around midday in the sunlit hemisphere.
+
+It comes from the built-in model (see [Forecast](#forecast)), corrected by the latest ionosonde
+readings near each place. The key says how many readings corrected it. With **Propagation** on
+**Forecast**, the map follows the forecast's hours ahead; the further ahead, the less the
+readings count and the more it is the month's median. It is worked out again every ten minutes.
+
+### Absorption
+
+The **Absorption** layer is NOAA's **D-Region Absorption Prediction (D-RAP)**: for every 2° of
+latitude and 4° of longitude, the highest frequency that loses 1 dB to absorption in the
+ionosphere's D layer. It is drawn in red, stronger the higher the absorption reaches, and the
+readout gives the figure where you point (*Absorbing up to 9.9 MHz*).
+
+On a quiet day there is a little over the sunlit side, a few MHz at most. A **solar flare**
+spreads it over the whole sunlit hemisphere within minutes, wiping out the lower bands first (a
+"short-wave fade-out"); a **proton event** covers the polar caps for days. The key gives NOAA's
+words on the X-ray and proton levels and, after a big event, the expected recovery time.
+The server fetches the map every five minutes while the layer is on.
+
+### Ionosondes
+
+**Ionosondes** are radars that sound the ionosphere straight up every few minutes. Each is drawn
+as a ring with a dot, with its latest **foF2** beside it: the highest frequency the F2 layer
+returns straight up, in MHz. Pointing near one gives its name, foF2, MUF(3000) and how old the
+reading is.
+
+Only stations that have reported in the **last 90 minutes** are shown. The list the server
+fetches keeps every station's last reading however old, so one that went off the air years ago
+would otherwise still appear with a figure. The key says how many are reporting and how many are
+silent. Silent stations don't correct the model either.
+
+The readings are measured by the stations' operators and gathered by the Lowell GIRO network;
+the server fetches the latest from each station every ten minutes, from KC2G's propagation
+site. They are also what corrects the [MUF map](#muf-map) and the [forecast](#forecast).
 
 ## Shading what you have worked
 
@@ -196,6 +300,11 @@ The strip below the map describes whatever is under the pointer:
 - **In both cases**, if your grid square is set: **SP**, the short-path distance and beam
   heading, and **LP**, the long-path distance and heading. Headings are from true north, as
   you'd set a rotator.
+- **With the Aurora layer on:** the forecast chance of aurora where you are pointing, if any.
+- **With the MUF map, Absorption or Ionosondes on:** the MUF there, how high absorption reaches
+  there, and the nearest ionosonde's latest reading.
+- **With Propagation on Forecast:** the chance of a usable signal there on the band forecast,
+  in figures and in words (*20m FT8 85%, likely*).
 - **With the pointer off the map:** where the sun is overhead.
 
 ## PSK Reporter
@@ -253,6 +362,7 @@ coloured by band. It answers *which bands are open, and to where, right now?* at
 | **Off** | Nothing (the default) |
 | **Live reports** | Stations reported hearing each other in the chosen time |
 | **From my log** | Where your log worked at this time of day and time of year, in past years |
+| **Forecast** | Where one band should reach from your station, from the built-in model, with live reports set against it |
 
 ### Bands
 
@@ -324,6 +434,57 @@ The glows sit under the map's marks, so spots and stations heard stay readable o
 also [Sun and band conditions](03-new-qso.md#sun-and-band-conditions), shown in the operating
 panel.
 
+### Forecast
+
+**Forecast** shades the map by the chance of a **usable signal** from your station on one band:
+the stronger the blue, the more days of the month the band should get through to there. It needs
+your grid square to be set. Beside it, choose:
+
+- the **band** (160 m to 6 m);
+- the **kind of signal**: **SSB**, **CW** or **FT8**. FT8 gets through on much weaker signals,
+  so the same band reaches further;
+- **when**: **Now**, or 1, 2, 3, 6 or 12 hours ahead.
+
+It comes from the program's own propagation model. For each place it works out the MUF and the
+signal a 100 W station with simple antennas would put there, from:
+
+- the ITU's monthly maps of the ionosphere (the CCIR maps of foF2 and M(3000)F2 behind ITU-R
+  P.1239, which VOACAP uses too), for this month and NOAA's predicted sunspot number;
+- the latest **ionosonde** readings, which pull the maps towards what is being measured now
+  (more for now, less for hours ahead);
+- the hops the path needs, and absorption where the signal passes through the sunlit D layer;
+- the short lift on the low bands at **sunrise and sunset** at either end of a dark path (see
+  [Greyline windows](03-new-qso.md#the-path-forecast));
+- the **radio noise where you are heard**, from the ITU's maps of noise (ITU-R P.372): noise
+  from thunderstorms for that place, season and time of day, as well as the noise of a quiet
+  country location and from space. Storm noise is what makes 160 m to 40 m hard at night,
+  above all in the tropics and in summer, so the same band can reach a quiet place well and a
+  noisy one poorly.
+
+It is a guide to **which bands, when, and roughly how well**, not to signal strengths to the
+decibel. For more detailed predictions, choose **More detail: VOACAP Online** in the key.
+
+#### Against live reports
+
+With **Now** chosen, the forecast is checked against what is actually being heard. Every report
+in the last 30 minutes on the band that links a station within 1,000 km of you with one further
+away is drawn at the far end:
+
+- a **filled dot** where the forecast had the band open (50% or more);
+- a **hollow ring with a cross** where it was heard although the forecast had it closed.
+
+They come from every report the server has: DX cluster spots, your WSJT-X decodes, and PSK
+Reporter's worldwide feed if it is on. **Point at one** to see who heard whom, the signal report,
+how long ago, where the report came from, and the forecast there. **Right-click** it for the
+[station menu](#the-station-menu-and-the-propagation-card). Switch the marks off with **Reports
+vs forecast** under **Layers** in the **Show** menu; they are drawn only with the forecast for
+**Now**, whatever the **Plot** ticks say.
+
+The key counts them: *12 of 15 heard where forecast open (80%)*. Many crosses mean the band is
+better than the model says; few reports where the map is strongly shaded may mean it is worse,
+or just that nobody near you is on. With the PSK Reporter worldwide feed on (see
+[Live reports](#live-reports)), there are far more reports to check against.
+
 ## The station you are working, and stations calling you
 
 The map follows what WSJT-X (or WS) is doing, whichever sources are switched on:
@@ -352,4 +513,50 @@ Click a **diamond** (a station WSJT-X has heard) to ask WSJT-X or WS to call it,
 **Call** on the WSJT-X tab. See [Calling a station](06-wsjtx.md#calling-a-station). A click is a
 press and release without moving; if you move the mouse while pressed, it's a drag.
 
-Clicking a spot, a logged station or a PSK Reporter station does nothing yet.
+Clicking a spot, a logged station or a PSK Reporter station does nothing yet. **Right-click**
+any of them, diamonds included, for the [station menu](#the-station-menu-and-the-propagation-card).
+
+## The station menu and the propagation card
+
+**Right-click a station** anywhere it appears, and a small menu opens. Nothing in it calls the
+station, tunes the radio or touches WSJT-X. It works on:
+
+- a point on the map (a spot, a station heard, a logged station, a PSK Reporter station);
+- a station card or a row on the [DX Cluster](04-dx-cluster.md) screen;
+- a station card or a decode on the [WSJT-X](06-wsjtx.md) screen.
+
+With the keyboard, <kbd>Tab</kbd> to a card or row and press the menu key (or
+<kbd>Shift</kbd>+<kbd>F10</kbd>). Move through the menu with <kbd>↑</kbd> and <kbd>↓</kbd>, choose
+with <kbd>Enter</kbd>, and close it with <kbd>Esc</kbd>.
+
+- **Propagation and forecast…** opens the propagation card (below).
+- **Copy callsign** puts the callsign on the clipboard.
+
+The **propagation card** floats at the top right over whichever screen is open, so you can keep
+looking at the cluster, the decodes or the map while it is open. It shows:
+
+- the station's country, zones, distance and short-path heading, and what it would add;
+- the [path forecast](03-new-qso.md#the-path-forecast) now, and the **day chart** for the whole
+  UTC day, from the built-in model. In the current hour, a **dot** marks each band someone near
+  you was heard on to (or from) near the station in the last 30 minutes, so you can see whether
+  the forecast is right today;
+- the band and mode slots for its country, and your earlier QSOs with it;
+- **Forecast map** for the band it was spotted or heard on: it opens the map with the
+  [Forecast](#forecast) on that band, **Now**, checked [against live reports](#against-live-reports).
+
+Choose **×** or press <kbd>Esc</kbd> to close it. Right-click another station to show that one
+instead.
+
+### Checking the forecast against what is heard
+
+There are two places to compare the forecast with what is actually happening:
+
+- **For one path**, the day chart in the propagation card (or in the operating panel while you
+  work a station). The dots in the current hour are bands heard on the path in the last half
+  hour. A band forecast closed but marked with a dot is better than the model says.
+- **For everywhere from you**, the map's [Forecast](#forecast) with **Now** chosen. Live reports
+  are drawn over it, filled where the forecast had the band open and crossed where it didn't,
+  and the key counts how many agree.
+
+Both need reports to compare with. Switch on PSK Reporter's worldwide feed (see
+[Live reports](#live-reports)) for many more of them.

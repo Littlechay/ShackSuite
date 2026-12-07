@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use shackcore::cluster::{ClusterLine, ClusterState, ClusterStatus};
-use shackcore::spot::parse_spot_line;
+use shackcore::spot::{parse_show_dx_line, parse_spot_line};
 use shackcore::telnet::{TelnetFilter, looks_like_login_prompt};
 use sqlx::SqlitePool;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -392,7 +392,11 @@ async fn run_session(
                         continue;
                     }
                     inner.bus.publish(ServerEvent::ClusterLine(ClusterLine { text: line.clone() }));
-                    if logged_in && let Some(parsed) = parse_spot_line(&line) {
+                    // Live spots, and the ones a node lists in answer to `sh/dx`.
+                    if logged_in
+                        && let Some(parsed) =
+                            parse_spot_line(&line).or_else(|| parse_show_dx_line(&line))
+                    {
                         match spots::insert_spot(db, &parsed).await {
                             Ok(Some(spot)) => {
                                 let mut spot = [spot];

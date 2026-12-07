@@ -90,11 +90,12 @@ async fn fetch_all(inner: &Inner) -> SolarIndices {
                 .map_err(|e| format!("{path}: {e}"))
         }
     };
-    let (flux, ssn, kp, xray) = tokio::join!(
+    let (flux, ssn, kp, xray, cycle) = tokio::join!(
         get("/json/f107_cm_flux.json"),
         get("/json/solar-cycle/swpc_observed_ssn.json"),
         get("/products/noaa-planetary-k-index.json"),
         get("/json/goes/primary/xrays-6-hour.json"),
+        get("/json/solar-cycle/predicted-solar-cycle.json"),
     );
     let mut next = lock(&inner.latest).clone();
     let mut errors = Vec::new();
@@ -112,6 +113,10 @@ async fn fetch_all(inner: &Inner) -> SolarIndices {
     }
     match xray.and_then(|t| parse_xray(&t)) {
         Ok((c, t)) => (next.xray, next.xray_time) = (Some(c), Some(t)),
+        Err(e) => errors.push(e),
+    }
+    match cycle.and_then(|t| shackcore::solar::parse_predicted_cycle(&t)) {
+        Ok(months) => next.smoothed_ssn = months,
         Err(e) => errors.push(e),
     }
     next.fetched_at = Some(shackcore::pskreporter::iso_utc(

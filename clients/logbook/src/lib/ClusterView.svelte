@@ -22,6 +22,10 @@
     type SpotFilter,
     type DxccStatus,
     wsjtDial,
+    addSpot,
+    spotWithin,
+    CLUSTER_NODES,
+    findClusterNode,
   } from "@shacksuite/ui";
   import { app } from "./state.svelte";
   import NeedTags from "./NeedTags.svelte";
@@ -30,6 +34,7 @@
   import ViewFooter from "./ViewFooter.svelte";
   import NeedFilterSelect from "./NeedFilterSelect.svelte";
   import { listViewPrefs } from "./viewPrefs.svelte";
+  import { propCard, type PropTarget } from "./propCard.svelte";
 
   const BANDS = ["160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "2m", "70cm"];
   const MODES = ["CW", "SSB", "FT8", "FT4", "FT2", "RTTY", "JS8", "PSK31"];
@@ -111,6 +116,11 @@
   const forWsjtx = (s: Spot) => !!app.wsjtx?.connected && !!s.mode && wsjtDial(s.freq_khz, s.mode) !== null;
   /** Sets WSJT-X up for a digital spot; tunes to any other if the radio is connected;
    *  otherwise starts a QSO with it. */
+  /** A spot as the station menu wants it. */
+  function spotTarget(s: Spot): PropTarget {
+    return { call: s.dx_call, heard: s.position, band: s.band, mode: s.mode };
+  }
+
   function primary(s: Spot) {
     if (forWsjtx(s)) void app.workInWsjtx(s);
     else if (app.rig?.link === "connected") void app.tune(s.freq_khz * 1000, s.mode, s.dx_call);
@@ -135,6 +145,18 @@
 
   function fail(e: unknown) {
     error = e instanceof ApiError || e instanceof Error ? e.message : String(e);
+  }
+
+  /** The listed node the form's address is, if it is one. */
+  const chosenNode = $derived(findClusterNode(host, port));
+
+  /** Fills the address in from the list of nodes. */
+  function pickNode(event: Event) {
+    const node = CLUSTER_NODES.find((n) => n.call === (event.currentTarget as HTMLSelectElement).value);
+    if (!node) return;
+    host = node.host;
+    port = String(node.port);
+    formDirty = true;
   }
 
   function showSettings(s: ClusterSettings) {
@@ -203,9 +225,10 @@
         status = s;
       },
       onSpot: (spot) => {
-        if (!spotMatches(spot, filter)) return;
-        if (spots.some((s) => s.id === spot.id)) return;
-        spots = [spot, ...spots].slice(0, MAX_SPOTS);
+        // Spots a node lists for sh/dx arrive this way too, and can be older than the
+        // period shown; they go in their place by time, not at the top.
+        if (!spotMatches(spot, filter) || !spotWithin(spot, view.maxAge)) return;
+        spots = addSpot(spots, spot, MAX_SPOTS);
       },
       onLine: (l) => {
         lines = [...lines, l.text].slice(-MAX_LINES);
@@ -328,6 +351,15 @@
 
   {#if settingsOpen}
     <form class="cluster-settings" onsubmit={saveSettings} oninput={() => (formDirty = true)}>
+      <label class="wide">
+        Node
+        <select value={chosenNode?.call ?? ""} onchange={pickNode}>
+          <option value="">Another node: type its address below</option>
+          {#each CLUSTER_NODES as n (n.call)}
+            <option value={n.call}>{n.call} ({n.about})</option>
+          {/each}
+        </select>
+      </label>
       <label>
         Node host
         <input bind:value={host} placeholder="the cluster's address" autocomplete="off" spellcheck="false" />
@@ -455,6 +487,8 @@
                 : `Start a QSO with ${s.dx_call}${s.comment ? `\n${s.comment}` : ""}`}
               onclick={() => primary(s)}
               ondblclick={() => log(s)}
+              oncontextmenu={(e) => propCard.openMenu(e, spotTarget(s))}
+              path={{ band: s.band, mode: s.mode, at: s.position }}
             />
           </div>
         {:else}
@@ -474,7 +508,7 @@
       <tbody>
         {#each visible as s (s.id)}
           {@const tier = spotTier(s)}
-          <tr class="{s.status} {tierClass(tier)}" class:needed-tier={NEEDED_TIERS.includes(tier)} class:suspect={!!s.suspect} ondblclick={() => log(s)}>
+          <tr class="{s.status} {tierClass(tier)}" class:needed-tier={NEEDED_TIERS.includes(tier)} class:suspect={!!s.suspect} ondblclick={() => log(s)} oncontextmenu={(e) => propCard.openMenu(e, spotTarget(s))}>
             <td class="mono">{spotClock(s)}</td>
             <td class="call mono">{s.dx_call}</td>
             <td class="country" title={s.country ?? ""}>{shortCountry(s.country)}</td>

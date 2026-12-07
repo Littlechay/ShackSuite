@@ -25,21 +25,43 @@ export interface Caller {
 
 const base = (call: string) => call.trim().toUpperCase();
 
+/** The same station, allowing for a prefix or suffix one side has and the other hasn't
+ *  (`RA0AF` and `RA0AF/P`, `VK2ABC` and `ZL/VK2ABC`). */
+export function sameStation(a: string, b: string): boolean {
+  const x = base(a);
+  const y = base(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const core = (c: string) => c.split("/").reduce((l, p) => (p.length > l.length ? p : l), "");
+  return core(x) === core(y);
+}
+
+/** A message ending a contact (`RR73`, `RRR`, `73`): the station is signing off, not calling. */
+export function isSignOff(message: string): boolean {
+  const words = message.trim().toUpperCase().split(/\s+/);
+  return words.slice(2).some((w) => w === "RR73" || w === "RRR" || w === "73");
+}
+
 /**
  * Notes a decode if it is a station calling us. Returns the new list (newest first) and
- * whether this caller is new, which is when to sound the alert. A station already being
- * worked (`working`, WSJT-X's DX call) isn't news: its messages are the QSO going on.
+ * whether this caller is new, which is when to sound the alert. None of these are news, as
+ * they are a contact going on or ending rather than a station calling: messages from the
+ * station being worked (`working`, WSJT-X's DX call), from a station worked moments ago
+ * (`finished`), and sign-offs (`RR73`, `73`).
  */
 export function noteCaller(
   callers: readonly Caller[],
   decode: WsjtxDecode,
   working: string | null | undefined,
   now: number = Date.now(),
+  finished: readonly string[] = [],
 ): { callers: Caller[]; isNew: boolean } {
   const heard = decode.heard;
   if (!decode.to_me || !heard || decode.off_air) return { callers: [...callers], isNew: false };
   const call = base(heard.call);
-  if (working && base(working) === call) {
+  const inContact =
+    (working && sameStation(working, call)) || finished.some((f) => sameStation(f, call)) || isSignOff(decode.message);
+  if (inContact) {
     return { callers: callers.filter((c) => c.call !== call), isNew: false };
   }
   const earlier = callers.find((c) => c.call === call);
@@ -58,13 +80,16 @@ export function noteCaller(
   return { callers: [caller, ...callers.filter((c) => c.call !== call)], isNew: !earlier };
 }
 
-/** Drops callers not heard for a while, and the one now being worked. */
+/** Drops callers not heard for a while, the one now being worked, and any just worked. */
 export function expireCallers(
   callers: readonly Caller[],
   working: string | null | undefined,
   now: number = Date.now(),
+  finished: readonly string[] = [],
 ): Caller[] {
   const cutoff = now - CALLER_MINUTES * 60_000;
-  const w = working ? base(working) : null;
-  return callers.filter((c) => c.at >= cutoff && c.call !== w);
+  return callers.filter(
+    (c) =>
+      c.at >= cutoff && !(working && sameStation(working, c.call)) && !finished.some((f) => sameStation(f, c.call)),
+  );
 }

@@ -37,13 +37,32 @@
     heatAt,
     pathHeat,
     seasonHeat,
+    auroraAt,
+    AURORA_LIKELY,
+    type AuroraMap,
+    chanceWords,
+    compareWithReports,
+    currentIonosondes,
+    IONOSONDE_MAX_AGE_MIN,
+    FORECAST_BANDS,
+    gridAt,
+    type CoverageMap,
+    type DrapMap,
+    type Ionosonde,
+    type IonosondeSet,
+    type MufMap,
+    type ReportCheck,
   } from "@shacksuite/ui";
+  import { openExternal, VOACAP_URL } from "./external";
   import { app } from "./state.svelte";
-  import StopTx from "./StopTx.svelte";
+  import { mapPosition, propCard } from "./propCard.svelte";
   import {
     mapPrefs,
     PROP_MINUTES,
     PSK_MINUTES,
+    FORECAST_HOURS,
+    FORECAST_SIGNALS,
+    type ForecastSignal,
     type MapLayers,
     type MapSources,
     type PropMode,
@@ -89,8 +108,37 @@
   const LAYERS: { id: keyof MapLayers; label: string; title: string }[] = [
     { id: "greyline", label: "Greyline", title: "Night, twilight and the day/night terminator" },
     { id: "grid", label: "Grid squares", title: "Maidenhead locator fields, and squares when zoomed in" },
-    { id: "rings", label: "Distance rings", title: "2,500, 5,000, 10,000 and 15,000 km from your station" },
+    {
+      id: "rings",
+      label: "Distance rings",
+      title: "2,500, 5,000, 10,000 and 15,000 km from your station (the azimuthal map always has its own)",
+    },
     { id: "paths", label: "Paths", title: "Great-circle paths from your station to spots and stations heard" },
+    {
+      id: "aurora",
+      label: "Aurora",
+      title: "NOAA's aurora forecast: where aurora may be seen overhead in the next half hour or so",
+    },
+    {
+      id: "muf",
+      label: "MUF map",
+      title: "The highest frequency reaching 3000 km in one hop: a line at the bottom of each band, from the built-in model corrected by ionosondes",
+    },
+    {
+      id: "drap",
+      label: "Absorption",
+      title: "NOAA's D-region absorption map: where solar flares and proton events are absorbing the lower bands",
+    },
+    {
+      id: "ionosondes",
+      label: "Ionosondes",
+      title: "Ionosondes and their latest foF2, the highest frequency the F2 layer returns straight up",
+    },
+    {
+      id: "reports",
+      label: "Reports vs forecast",
+      title: "With Propagation set to Forecast, Now: the last 30 minutes' reports between stations near you and far away, set against the forecast",
+    },
   ];
 
   const home = $derived.by<LatLon | null>(() => {
@@ -102,8 +150,22 @@
   const defaultLon = $derived(mapPrefs.centre.kind === "longitude" ? mapPrefs.centre.lon : (home?.lon ?? 0));
 
   let view = $state<MercatorView>(viewCentredOn({ lat: 0, lon: 0 }));
+  /** The azimuthal map's zoom: 1 is the whole world. Starts there each time. */
+  let azZoom = $state(1);
+  /** The azimuthal map needs the station's position to centre on. */
+  const azimuthal = $derived(mapPrefs.projection === "azimuthal" && home !== null);
+  /** Where the beam points, once rotator control can say. Nothing reports it yet. */
+  const beam: number | null = null;
   let hover = $state<LatLon | null>(null);
   let hoverPoint = $state<MapPoint | null>(null);
+  /** The live report under the pointer, with the forecast shown. */
+  let hoverCheck = $state<ReportCheck | null>(null);
+  const REPORT_SOURCE: Record<ReportCheck["source"], string> = {
+    cluster: "DX cluster",
+    wsjtx: "your WSJT-X",
+    pskreporter: "PSK Reporter",
+  };
+  const reportAge = (s: number) => (s < 90 ? "just now" : `${Math.round(s / 60)} min ago`);
   let now = $state(new Date());
   /** Bumped when a box over the map moves or changes size, so labels are redrawn clear of it. */
   let overlayVersion = $state(0);
@@ -119,7 +181,8 @@
   let loadError = $state<string | null>(null);
 
   function recentre() {
-    view = viewCentredOn({ lat: 0, lon: defaultLon });
+    if (azimuthal) azZoom = 1;
+    else view = viewCentredOn({ lat: 0, lon: defaultLon });
   }
 
   // Centre on the default when the map opens, and again if the default itself changes (the
@@ -130,7 +193,9 @@
     untrack(recentre);
   });
 
-  const atDefault = $derived(Math.abs(view.centreLon - defaultLon) < 0.5 && view.zoom < 1.01);
+  const atDefault = $derived(
+    azimuthal ? azZoom < 1.01 : Math.abs(view.centreLon - defaultLon) < 0.5 && view.zoom < 1.01,
+  );
 
   function makeDefault() {
     mapPrefs.setCentre({ kind: "longitude", lon: Math.round(view.centreLon * 10) / 10 });
@@ -336,6 +401,18 @@
         if (reports.some((r) => r.sequence === report.sequence)) return;
         reports = [report, ...reports];
       },
+      onAurora: (forecast) => {
+        if (mapPrefs.layers.aurora) aurora = forecast;
+      },
+      onDrap: (map) => {
+        if (mapPrefs.layers.drap) drap = map;
+      },
+      onIonosondes: (set) => {
+        if (mapPrefs.layers.ionosondes) ionosondes = set;
+      },
+      onMuf: (map) => {
+        if (mapPrefs.layers.muf && mufHours === 0) muf = map;
+      },
     });
     // The greyline moves a quarter of a degree a minute; redraw it, and age out spots and
     // stations no longer heard.
@@ -429,7 +506,9 @@
     { id: "off", label: "Off" },
     { id: "live", label: "Live reports" },
     { id: "log", label: "From my log" },
+    { id: "forecast", label: "Forecast" },
   ];
+  const SIGNAL_LABEL: Record<ForecastSignal, string> = { ssb: "SSB", cw: "CW", ft8: "FT8" };
   const PROP_SOURCES: { id: PathSource; label: string; title: string }[] = [
     { id: "cluster", label: "Cluster", title: "DX cluster spots: the spotter heard the DX station" },
     { id: "wsjtx", label: "WSJT-X", title: "Stations you decoded, and QSOs you can see between other stations" },
@@ -577,6 +656,131 @@
   const signed = (db: number) => `${db > 0 ? "+" : ""}${db} dB`;
 
   // ------------------------------------------------------------------------------------------
+  // Aurora: NOAA's forecast, kept current by the server
+
+  let aurora = $state.raw<AuroraMap | null>(null);
+
+  $effect(() => {
+    if (!app.connected || !mapPrefs.layers.aurora) return;
+    const api = app.api;
+    untrack(() => {
+      api
+        .getAurora()
+        .then((a) => {
+          if (api === app.api) aurora = a;
+        })
+        .catch(failed);
+    });
+  });
+
+  /** "20:31 UTC", the time the forecast is for. */
+  const auroraTime = $derived.by(() => {
+    const t = aurora?.forecast ? new Date(aurora.forecast) : null;
+    return t && !Number.isNaN(t.getTime()) ? `${t.toISOString().slice(11, 16)} UTC` : null;
+  });
+  const auroraHere = $derived(
+    mapPrefs.layers.aurora && aurora && hover ? auroraAt(aurora, hover.lat, hover.lon) : 0,
+  );
+
+  // ------------------------------------------------------------------------------------------
+  // Forecasts and readings: the MUF map, absorption, ionosondes, and the forecast for one
+  // band set against live reports
+
+  let drap = $state.raw<DrapMap | null>(null);
+  let ionosondes = $state.raw<IonosondeSet | null>(null);
+  /** Only stations with a current reading are shown: the list keeps silent ones too. */
+  const liveIonosondes = $derived(ionosondes ? currentIonosondes(ionosondes.stations, now.getTime()) : []);
+  let muf = $state.raw<MufMap | null>(null);
+  let coverage = $state.raw<CoverageMap | null>(null);
+  /** Reports on the forecast band, for setting the forecast against. */
+  let checkPaths = $state.raw<PropPath[]>([]);
+  const forecastOn = $derived(mapPrefs.prop.mode === "forecast");
+  /** The MUF map follows the forecast's hours ahead when the forecast is shown. */
+  const mufHours = $derived(forecastOn ? mapPrefs.prop.hours : 0);
+
+  /** Fetches something while a layer is on, and again every so often. */
+  function keepFetching(on: () => boolean, fetch: () => Promise<void>, everyMs: number) {
+    $effect(() => {
+      if (!app.connected || !on()) return;
+      untrack(() => void fetch().catch(failed));
+      const timer = setInterval(() => void fetch().catch(failed), everyMs);
+      return () => clearInterval(timer);
+    });
+  }
+  keepFetching(() => mapPrefs.layers.drap, async () => {
+    const api = app.api;
+    const map = await api.getDrap();
+    if (api === app.api) drap = map;
+  }, 5 * 60_000);
+  keepFetching(() => mapPrefs.layers.ionosondes, async () => {
+    const api = app.api;
+    const set = await api.getIonosondes();
+    if (api === app.api) ionosondes = set;
+  }, 10 * 60_000);
+  keepFetching(() => mapPrefs.layers.muf && (void mufHours, true), async () => {
+    const api = app.api;
+    const map = await api.getMufForecast(mufHours);
+    if (api === app.api) muf = map;
+  }, 10 * 60_000);
+  keepFetching(
+    () => forecastOn && home !== null && (void [mapPrefs.prop.forecastBand, mapPrefs.prop.signal, mapPrefs.prop.hours], true),
+    async () => {
+      const api = app.api;
+      const { forecastBand, signal, hours } = mapPrefs.prop;
+      const map = await api.getCoverage(forecastBand, signal, hours);
+      if (api === app.api) coverage = map;
+    },
+    10 * 60_000,
+  );
+  // Live reports only count against the forecast for now.
+  keepFetching(
+    () => forecastOn && mapPrefs.layers.reports && mapPrefs.prop.hours === 0 && (void mapPrefs.prop.forecastBand, true),
+    async () => {
+      const api = app.api;
+      const list = await api.getPropPaths({ bands: [mapPrefs.prop.forecastBand], minutes: 30 });
+      if (api === app.api) checkPaths = list;
+    },
+    60_000,
+  );
+  $effect(() => {
+    if (!forecastOn) {
+      coverage = null;
+      checkPaths = [];
+    }
+  });
+
+  const comparison = $derived(
+    forecastOn && mapPrefs.layers.reports && coverage && home && mapPrefs.prop.hours === 0
+      ? compareWithReports(coverage.grid, checkPaths, home, coverage.band)
+      : null,
+  );
+
+  const mufHere = $derived(mapPrefs.layers.muf && muf && hover ? gridAt(muf.grid, hover.lat, hover.lon) : null);
+  const drapHere = $derived(
+    mapPrefs.layers.drap && drap?.grid && hover ? gridAt(drap.grid, hover.lat, hover.lon) : null,
+  );
+  const coverageHere = $derived(forecastOn && coverage && hover ? gridAt(coverage.grid, hover.lat, hover.lon) : null);
+  /** The nearest ionosonde to the pointer, within 400 km. */
+  const ionosondeHere = $derived.by<Ionosonde | null>(() => {
+    if (!mapPrefs.layers.ionosondes || !ionosondes || !hover) return null;
+    let best: Ionosonde | null = null;
+    let bestKm = 400;
+    for (const s of liveIonosondes) {
+      const d = pathBetween(hover, s).shortKm;
+      if (d < bestKm) [best, bestKm] = [s, d];
+    }
+    return best;
+  });
+  const ago = (iso: string) => {
+    const t = Date.parse(iso.endsWith("Z") ? iso : `${iso}Z`);
+    if (Number.isNaN(t)) return "";
+    const m = Math.max(0, Math.round((now.getTime() - t) / 60_000));
+    return m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
+  };
+  const hoursLabel = (h: number) => (h === 0 ? "Now" : `+${h} h`);
+  const utc = (iso: string) => `${iso.slice(11, 16)} UTC`;
+
+  // ------------------------------------------------------------------------------------------
   // Readout
 
   const sun = $derived(subsolarPoint(now));
@@ -694,7 +898,41 @@
           {#each PROP_MODES as m (m.id)}<option value={m.id}>{m.label}</option>{/each}
         </select>
       </label>
-      {#if propOn}
+      {#if forecastOn}
+        <label>
+          <span class="visually-hidden">Forecast band</span>
+          <select
+            class="compact"
+            value={mapPrefs.prop.forecastBand}
+            onchange={(e) => mapPrefs.setProp({ forecastBand: e.currentTarget.value })}
+            title="The band to forecast"
+          >
+            {#each FORECAST_BANDS as b (b)}<option value={b}>{b}</option>{/each}
+          </select>
+        </label>
+        <label>
+          <span class="visually-hidden">Kind of signal</span>
+          <select
+            class="compact"
+            value={mapPrefs.prop.signal}
+            onchange={(e) => mapPrefs.setProp({ signal: e.currentTarget.value as ForecastSignal })}
+            title="The kind of signal: FT8 gets through when SSB can't"
+          >
+            {#each FORECAST_SIGNALS as m (m)}<option value={m}>{SIGNAL_LABEL[m]}</option>{/each}
+          </select>
+        </label>
+        <label>
+          <span class="visually-hidden">Hours ahead</span>
+          <select
+            class="compact"
+            value={mapPrefs.prop.hours}
+            onchange={(e) => mapPrefs.setProp({ hours: Number(e.currentTarget.value) })}
+            title="Now, or hours ahead. Live reports are set against the forecast for now."
+          >
+            {#each FORECAST_HOURS as h (h)}<option value={h}>{hoursLabel(h)}</option>{/each}
+          </select>
+        </label>
+      {:else if propOn}
         <div class="band-strip" role="group" aria-label="Propagation bands">
           <button
             class="all"
@@ -769,27 +1007,59 @@
       {/if}
     </div>
     <div class="head-actions">
+      <div class="segmented projection" role="group" aria-label="Projection">
+        <button
+          class="icon"
+          aria-pressed={mapPrefs.projection === "mercator"}
+          aria-label="Mercator map"
+          onclick={() => mapPrefs.setProjection("mercator")}
+          title="Mercator: the familiar flat map. Drag to move it, scroll to zoom."
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true"
+            ><rect x="1.5" y="3" width="13" height="10" rx="1" /><path d="M1.5 8h13M6 3v10M10 3v10" /></svg
+          >
+        </button>
+        <button
+          class="icon"
+          aria-pressed={mapPrefs.projection === "azimuthal"}
+          aria-label="Azimuthal map, centred on your station"
+          onclick={() => {
+            mapPrefs.setProjection("azimuthal");
+            azZoom = 1;
+          }}
+          disabled={!home}
+          title={home
+            ? "Azimuthal: centred on your station, with every place at its true distance and beam heading. Great circles from you are straight lines; the edge is the far side of the world."
+            : "Azimuthal: needs your grid square in Settings, to centre the map on your station"}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true"
+            ><circle cx="8" cy="8" r="6.5" /><circle cx="8" cy="8" r="3.2" /><path d="M8 1.5v13M1.5 8h13" /></svg
+          >
+        </button>
+      </div>
       <button
         class="icon"
         onclick={recentre}
         disabled={atDefault}
-        title="Re-centre: back to the default centre (Home key)"
-        aria-label="Re-centre"
+        title={azimuthal ? "Whole world: zoom back out (Home key)" : "Re-centre: back to the default centre (Home key)"}
+        aria-label={azimuthal ? "Whole world" : "Re-centre"}
       >
         <svg viewBox="0 0 16 16" aria-hidden="true"
           ><circle cx="8" cy="8" r="4.5" /><path d="M8 1v3M8 12v3M1 8h3M12 8h3" /><circle cx="8" cy="8" r="1" class="fill" /></svg
         >
       </button>
-      <button
-        class="icon"
-        onclick={makeDefault}
-        title="Set default: open the map centred here ({formatLongitude(view.centreLon)}) from now on. Settings can switch back to your station's longitude."
-        aria-label="Set default centre"
-      >
-        <svg viewBox="0 0 16 16" aria-hidden="true"
-          ><path d="M8 15s4.5-4.6 4.5-8.2A4.5 4.5 0 0 0 3.5 6.8C3.5 10.4 8 15 8 15z" /><circle cx="8" cy="6.8" r="1.6" /></svg
+      {#if !azimuthal}
+        <button
+          class="icon"
+          onclick={makeDefault}
+          title="Set default: open the map centred here ({formatLongitude(view.centreLon)}) from now on. Settings can switch back to your station's longitude."
+          aria-label="Set default centre"
         >
-      </button>
+          <svg viewBox="0 0 16 16" aria-hidden="true"
+            ><path d="M8 15s4.5-4.6 4.5-8.2A4.5 4.5 0 0 0 3.5 6.8C3.5 10.4 8 15 8 15z" /><circle cx="8" cy="6.8" r="1.6" /></svg
+          >
+        </button>
+      {/if}
       <button
         class="icon"
         onclick={() => mapPrefs.setControls(mapPrefs.controls === "side" ? "top" : "side")}
@@ -851,6 +1121,7 @@
       onrecentre={recentre}
       clickable={(p) => p.source === "wsjtx"}
       onpointclick={(p) => void app.callInWsjtx(p.call)}
+      onpointmenu={(p, e) => propCard.openMenu(e, { call: p.call, heard: mapPosition(p) })}
       {working}
       {calling}
       {overlayVersion}
@@ -858,6 +1129,18 @@
       bind:hoverArea
       {heat}
       bind:hoverHeat
+      projection={azimuthal ? "azimuthal" : "mercator"}
+      bind:azZoom
+      {beam}
+      aurora={mapPrefs.layers.aurora ? aurora : null}
+      absorption={mapPrefs.layers.drap ? (drap?.grid ?? null) : null}
+      coverage={forecastOn ? (coverage?.grid ?? null) : null}
+      muf={mapPrefs.layers.muf ? (muf?.grid ?? null) : null}
+      ionosondes={mapPrefs.layers.ionosondes ? liveIonosondes : []}
+      checks={comparison?.checks ?? []}
+      bind:hoverCheck
+      oncheckmenu={(c, e) =>
+        propCard.openMenu(e, { call: c.call, heard: { lat: c.lat, lon: c.lon, source: "grid" }, band: coverage?.band, mode: c.mode })}
     />
 
     {#if app.working}
@@ -870,13 +1153,25 @@
         {:else if !working}
           <span class="muted">(position not known)</span>
         {/if}
-        <StopTx compact />
       </div>
     {/if}
 
     <div class="map-readout" aria-live="off" data-map-overlay>
       {#if readout}
-        {#if hoverPoint}
+        {#if hoverCheck && !hoverPoint}
+          {@const c = hoverCheck}
+          <span class="mono point-call">{c.call}</span>
+          <span
+            >{c.farHeard ? "heard" : "was heard by"} <span class="mono">{c.near}</span>{#if c.snr !== null}&nbsp;<span class="mono">{signed(c.snr)}</span>{/if}{#if c.mode},
+              {c.mode}{/if}, {reportAge(c.age)}, {REPORT_SOURCE[c.source]}</span
+          >
+          <span class="forecast-readout"
+            ><span class="swatch check" class:agreed={c.agreed} class:missed={!c.agreed} aria-hidden="true"></span>Forecast {Math.round(c.predicted)}%: {c.agreed
+              ? "agrees"
+              : "had it closed"}</span
+          >
+          <span class="muted">Right-click for its propagation card</span>
+        {:else if hoverPoint}
           <span class="mono point-call">{hoverPoint.call}</span>
           <span>{hoverPoint.detail}</span>
           {#if hoverPoint.approximate}<span class="muted">(placed by country)</span>{/if}
@@ -885,6 +1180,33 @@
           <span class="mono locator">{readout.locator}</span>
           <span class="mono">{formatLatLon(readout.at)}</span>
           {#if hoverArea}<span class="shade-readout">{hoverArea}</span>{/if}
+          {#if auroraHere > 0}
+            <span class="aurora-readout" title="NOAA's forecast chance of seeing aurora overhead here"
+              ><span class="swatch aurora" class:likely={auroraHere >= AURORA_LIKELY} aria-hidden="true"></span>Aurora {auroraHere}%</span
+            >
+          {/if}
+          {#if coverageHere !== null && coverage}
+            <span class="forecast-readout" title="The forecast chance of a usable {SIGNAL_LABEL[coverage.mode]} signal on {coverage.band} from your station to here"
+              ><span class="swatch coverage" aria-hidden="true"></span>{coverage.band} {SIGNAL_LABEL[coverage.mode]}
+              {Math.round(coverageHere)}%, {chanceWords(coverageHere)}</span
+            >
+          {/if}
+          {#if mufHere !== null}
+            <span title="The highest frequency reaching 3000 km in one hop from here (MUF 3000)"
+              >MUF <span class="mono">{mufHere.toFixed(1)} MHz</span></span
+            >
+          {/if}
+          {#if drapHere !== null && drapHere >= 1}
+            <span class="absorption-readout" title="NOAA D-RAP: frequencies up to this lose at least 1 dB to absorption here"
+              ><span class="swatch absorption" aria-hidden="true"></span>Absorbing up to <span class="mono">{drapHere.toFixed(1)} MHz</span></span
+            >
+          {/if}
+          {#if ionosondeHere}
+            <span title="The ionosonde's latest reading: foF2 is the highest frequency returned straight up"
+              >{ionosondeHere.name}: foF2 <span class="mono">{ionosondeHere.fof2?.toFixed(1) ?? "–"}</span>{#if ionosondeHere.muf3000}, MUF
+                <span class="mono">{ionosondeHere.muf3000.toFixed(1)}</span>{/if} MHz, {ago(ionosondeHere.time)}</span
+            >
+          {/if}
           {#if hoverBands.length}
             <span class="heat-readout" title={mapPrefs.prop.mode === "log" ? "QSOs here at this hour and season" : "Reports here, and the best signal"}>
               {#each hoverBands as b (b.band)}
@@ -906,13 +1228,18 @@
         {/if}
       {:else}
         <span class="muted">
-          Sun overhead at <span class="mono">{formatLatLon(sun, 1)}</span>. Drag to move, scroll to zoom, point at a
-          station for details.
+          Sun overhead at <span class="mono">{formatLatLon(sun, 1)}</span>.
+          {#if azimuthal}
+            Your station is in the middle: bearings are round the edge. Scroll to zoom, point at a station for
+            details.
+          {:else}
+            Drag to move, scroll to zoom, point at a station for details.
+          {/if}
         </span>
       {/if}
     </div>
 
-    {#if points.length > 0 || unplaced > 0 || working || calling.length > 0 || shading || propOn}
+    {#if points.length > 0 || unplaced > 0 || working || calling.length > 0 || shading || propOn || mapPrefs.layers.aurora || mapPrefs.layers.muf || mapPrefs.layers.drap || mapPrefs.layers.ionosondes || beam !== null}
       <MapKey onmoved={() => (overlayVersion += 1)}>
         {#if shading && awardMap}
           <li class="shade-head">{shadeTitle}</li>
@@ -930,7 +1257,41 @@
           {/if}
           <li class="shade-gap" aria-hidden="true"></li>
         {/if}
-        {#if propOn}
+        {#if forecastOn}
+          <li class="shade-head">
+            Forecast: {mapPrefs.prop.forecastBand} {SIGNAL_LABEL[mapPrefs.prop.signal]}{coverage ? `, ${utc(coverage.time)}` : ""}
+          </li>
+          {#if !home}
+            <li class="muted">Set your grid square in Settings to forecast from your station</li>
+          {:else if coverage}
+            <li><span class="swatch coverage"></span>Stronger: a usable signal more days of the month</li>
+            <li class="muted">
+              Model for a 100 W station: sunspot number {Math.round(coverage.r12)}{coverage.corrected_by > 0
+                ? `, corrected by ${coverage.corrected_by} ionosonde${coverage.corrected_by === 1 ? "" : "s"}`
+                : ""}
+            </li>
+            {#if mapPrefs.prop.hours === 0 && mapPrefs.layers.reports}
+              <li class="shade-head">Against live reports</li>
+              {#if comparison && comparison.share !== null}
+                <li>
+                  <span class="swatch check agreed"></span>{comparison.agreed} of {comparison.checks.length} heard where forecast open ({Math.round(
+                    comparison.share * 100,
+                  )}%)
+                </li>
+                <li><span class="swatch check missed"></span>Heard where the forecast had it closed</li>
+                <li class="muted">Stations within 1,000 km of you, last 30 min</li>
+              {:else}
+                <li class="muted">No reports yet on {mapPrefs.prop.forecastBand} from near you in the last 30 minutes</li>
+              {/if}
+            {/if}
+          {:else}
+            <li class="muted">Working out the forecast…</li>
+          {/if}
+          <li>
+            <button class="link help-link" onclick={() => openExternal(VOACAP_URL)}>More detail: VOACAP Online</button>
+          </li>
+          <li class="shade-gap" aria-hidden="true"></li>
+        {:else if propOn}
           <li class="shade-head">
             {mapPrefs.prop.mode === "live"
               ? `Heard in the last ${windowLabel(mapPrefs.prop.minutes)}`
@@ -961,6 +1322,67 @@
           {/if}
           <li class="shade-gap" aria-hidden="true"></li>
         {/if}
+        {#if mapPrefs.layers.aurora}
+          <li class="shade-head">Aurora{auroraTime ? ` forecast for ${auroraTime}` : ""}</li>
+          {#if aurora && aurora.cells.length > 0}
+            <li><span class="swatch aurora"></span>Possible (3% or more)</li>
+            <li><span class="swatch aurora likely"></span>Likely overhead ({AURORA_LIKELY}% or more): striped</li>
+            <li class="muted">Brighter towards the middle; strongest {Math.max(aurora.north_max, aurora.south_max)}%</li>
+          {:else if aurora?.error}
+            <li class="muted">Can't fetch the forecast: {aurora.error}</li>
+          {:else}
+            <li class="muted">{aurora ? "None forecast" : "Fetching the forecast…"}</li>
+          {/if}
+          <li class="credit">Aurora forecast: NOAA SWPC (OVATION)</li>
+          <li class="shade-gap" aria-hidden="true"></li>
+        {/if}
+        {#if mapPrefs.layers.muf}
+          <li class="shade-head">MUF (3000 km){muf ? `, ${utc(muf.time)}` : ""}</li>
+          {#if muf}
+            <li><span class="swatch muf-line"></span>Line at each band's bottom edge: inside it, that band reaches 3000 km</li>
+            <li class="muted">
+              Built-in model, sunspot number {Math.round(muf.r12)}{muf.corrected_by > 0
+                ? `, corrected by ${muf.corrected_by} ionosonde${muf.corrected_by === 1 ? "" : "s"}`
+                : ""}; highest {Math.round(Math.max(...muf.grid.values))} MHz
+            </li>
+          {:else}
+            <li class="muted">Working out the map…</li>
+          {/if}
+          <li class="shade-gap" aria-hidden="true"></li>
+        {/if}
+        {#if mapPrefs.layers.drap}
+          <li class="shade-head">Absorption{drap?.valid_at ? `, ${drap.valid_at}` : ""}</li>
+          {#if drap?.grid}
+            <li><span class="swatch absorption"></span>Stronger: absorbing higher (1 to 20 MHz and up)</li>
+            {#if drap.xray}<li class="muted">X-rays: {drap.xray}</li>{/if}
+            {#if drap.proton}<li class="muted">Protons: {drap.proton}</li>{/if}
+            {#if drap.recovery && drap.max >= 5}<li class="muted">Recovery: {drap.recovery}</li>{/if}
+          {:else if drap?.error}
+            <li class="muted">Can't fetch the map: {drap.error}</li>
+          {:else}
+            <li class="muted">Fetching the map…</li>
+          {/if}
+          <li class="credit">Absorption: NOAA SWPC (D-RAP)</li>
+          <li class="shade-gap" aria-hidden="true"></li>
+        {/if}
+        {#if mapPrefs.layers.ionosondes}
+          <li class="shade-head">Ionosondes</li>
+          {#if ionosondes && liveIonosondes.length > 0}
+            <li><span class="swatch ionosonde"></span>Latest foF2 (MHz) beside each</li>
+            <li class="muted">
+              {liveIonosondes.length} reporting in the last {IONOSONDE_MAX_AGE_MIN} min{#if ionosondes.stations.length > liveIonosondes.length};
+                {ionosondes.stations.length - liveIonosondes.length} silent, not shown{/if}
+            </li>
+          {:else if ionosondes && ionosondes.stations.length > 0}
+            <li class="muted">None has reported in the last {IONOSONDE_MAX_AGE_MIN} minutes</li>
+          {:else if ionosondes?.error}
+            <li class="muted">Can't fetch the readings: {ionosondes.error}</li>
+          {:else}
+            <li class="muted">Fetching the readings…</li>
+          {/if}
+          <li class="credit">Ionosonde data: GIRO and station operators, via KC2G</li>
+          <li class="shade-gap" aria-hidden="true"></li>
+        {/if}
         {#if mapPrefs.sources.cluster || mapPrefs.sources.wsjtx}
           <li><span class="swatch tier tier-dxcc"></span>New country (largest)</li>
           <li><span class="swatch tier tier-dxcc-unconfirmed"></span>Unconfirmed country</li>
@@ -981,6 +1403,9 @@
         {/if}
         {#if working}
           <li><span class="swatch working-path"></span>Bold path: the station you are working</li>
+        {/if}
+        {#if beam !== null}
+          <li><span class="swatch beam"></span>Where the beam points</li>
         {/if}
         {#if anyApproximate}
           <li><span class="swatch approximate"></span>Dashed ring: placed by country only</li>

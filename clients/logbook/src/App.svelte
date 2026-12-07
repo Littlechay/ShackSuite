@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { bandForFreq, expireCallers, noteCaller, subscribeEvents, utcDate, utcTime, type Position } from "@shacksuite/ui";
+  import { bandForFreq, expireCallers, noteCaller, spotWithin, subscribeEvents, utcDate, utcTime, type Position } from "@shacksuite/ui";
   import { alertForStation, playCallAlert } from "./lib/alerts.svelte";
   import { ptt } from "./lib/ptt.svelte";
   import RadioView from "./lib/RadioView.svelte";
@@ -12,12 +12,14 @@
   import SettingsView from "./lib/SettingsView.svelte";
   import ClusterView from "./lib/ClusterView.svelte";
   import WsjtxView from "./lib/WsjtxView.svelte";
-  import StopTx from "./lib/StopTx.svelte";
+  import TxBar from "./lib/TxBar.svelte";
   import MapView from "./lib/MapView.svelte";
   import HelpView from "./lib/HelpView.svelte";
   import { chapterForTab } from "./lib/help/chapters";
   import type { TabId } from "./lib/state.svelte";
   import OpsPanel from "./lib/OpsPanel.svelte";
+  import StationMenu from "./lib/StationMenu.svelte";
+  import PropagationCard from "./lib/PropagationCard.svelte";
   import { layout, wideEnough } from "./lib/layoutPrefs.svelte";
   import { position } from "./lib/position.svelte";
   import { batched } from "./lib/batch";
@@ -92,7 +94,10 @@
     subscribeEvents(app.serverUrl, {
       onQsoLogged: (q) => {
         app.bumpLog();
-        if (q.callsign) app.wsLogged = { call: q.callsign.toUpperCase(), at: Date.now() };
+        if (q.callsign) {
+          app.wsLogged = { call: q.callsign.toUpperCase(), at: Date.now() };
+          app.noteFinished(q.callsign);
+        }
         const what = [q.band, q.mode].filter(Boolean).join(" ");
         app.showNotice(`${q.added ? "Logged" : "Updated"} ${q.callsign ?? "a QSO"}${what ? ` (${what})` : ""} from WSJT-X`);
       },
@@ -110,15 +115,19 @@
         if (state.link !== "connected") ptt.release();
       },
       onWsjtxStatus: (link) => {
+        const before = app.working;
         app.wsjtx = link;
+        // Moving on from a station ends that contact: its last messages aren't a call.
+        if (before && before !== app.working) app.noteFinished(before);
         // Answering a caller makes it the DX call: it's no longer news.
-        app.callers = expireCallers(app.callers, app.working);
+        app.callers = expireCallers(app.callers, app.working, Date.now(), app.finishedCalls());
       },
       onWsjtxDecode: (decode) => {
-        const r = noteCaller(app.callers, decode, app.working);
+        const r = noteCaller(app.callers, decode, app.working, Date.now(), app.finishedCalls());
         if (r.callers.length > 0 || app.callers.length > 0) {
           app.callers = r.callers;
-          if (r.isNew) playCallAlert();
+          // No sound during a contact; the card waits until it is over.
+          if (r.isNew && !app.inQso) playCallAlert();
         }
         // A new country, another country need or a watched station, heard: not one calling
         // us (that has its own sound), the one being worked, or ourselves.
@@ -136,6 +145,8 @@
         }
       },
       onSpot: (spot) => {
+        // Spots listed for sh/dx are history, not news: only recent ones sound an alert.
+        if (!spotWithin(spot, 10)) return;
         alertForStation({ call: spot.dx_call, band: spot.band, tier: spot.tier, watch: spot.watch });
       },
     }),
@@ -175,7 +186,7 @@
     const clock = setInterval(() => {
       now = new Date();
       if (app.callers.length > 0) {
-        const left = expireCallers(app.callers, app.working);
+        const left = expireCallers(app.callers, app.working, Date.now(), app.finishedCalls());
         if (left.length !== app.callers.length) app.callers = left;
       }
     }, 1000);
@@ -213,8 +224,8 @@
   </div>
 
   <div class="status">
-    <!-- With the operating panel shown, the radio, Stop TX and the clock are there instead. -->
-    {#if !layout.panel}<StopTx compact />{/if}
+    <!-- With the operating panel shown, the radio and the clock are there instead. Stop TX is in
+         the transmit strip below, on every screen. -->
     {#if !layout.panel && app.rig && app.rig.link !== "off"}
       <button
         class="rig-readout"
@@ -265,21 +276,12 @@
   </div>
 </header>
 
-<div class="workspace" class:across={panelAcross}>
-{#if layout.panel && panelFirst}<OpsPanel shape={panelAcross ? "across" : "side"} />{/if}
-<main class:fill={FILL_TABS.includes(app.tab)}>
-  {#if app.connection.state === "down"}
-    <div class="banner error" role="alert">
-      {app.connection.message}
-      <span class="hint">Start it with <code>cargo run -p shack-server</code>, or change the address in Settings.</span>
-    </div>
-  {/if}
+<TxBar />
 
-  {#if app.notice}
-    <div class="banner {app.noticeIsError ? 'error' : 'ok'}" role={app.noticeIsError ? "alert" : "status"}>{app.notice}</div>
-  {/if}
-
-  {#if app.callers.length > 0}
+<!-- Short messages float over the screen, so nothing moves when one comes or goes. -->
+<div class="toasts" aria-live="polite">
+  <!-- Stations calling you, while no contact is going on: during one, they wait. -->
+  {#if app.callers.length > 0 && !app.inQso}
     <div class="caller-alert" role="alert" aria-label="Stations calling you">
       {#each app.callers.slice(0, 3) as c (c.call)}
         <div class="caller">
@@ -301,6 +303,23 @@
       {#if app.callers.length > 3}
         <div class="muted caller-more">and {app.callers.length - 3} more</div>
       {/if}
+    </div>
+  {/if}
+  {#if app.notice}
+    <div class="toast {app.noticeIsError ? 'error' : 'ok'}" role={app.noticeIsError ? "alert" : "status"}>
+      <span class="toast-text">{app.notice}</span>
+      <button class="dismiss" onclick={() => (app.notice = null)} aria-label="Dismiss the message">×</button>
+    </div>
+  {/if}
+</div>
+
+<div class="workspace" class:across={panelAcross}>
+{#if layout.panel && panelFirst}<OpsPanel shape={panelAcross ? "across" : "side"} />{/if}
+<main class:fill={FILL_TABS.includes(app.tab)}>
+  {#if app.connection.state === "down"}
+    <div class="banner error" role="alert">
+      {app.connection.message}
+      <span class="hint">Start it with <code>cargo run -p shack-server</code>, or change the address in Settings.</span>
     </div>
   {/if}
 
@@ -326,3 +345,7 @@
 </main>
 {#if layout.panel && !panelFirst}<OpsPanel shape={panelAcross ? "across" : "side"} />{/if}
 </div>
+
+<!-- Over every screen: the menu a right-click on a station opens, and the card it leads to. -->
+<PropagationCard />
+<StationMenu />

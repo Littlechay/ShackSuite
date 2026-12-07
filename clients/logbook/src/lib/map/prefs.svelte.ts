@@ -23,7 +23,21 @@ export interface MapLayers {
   rings: boolean;
   /** Great-circle paths from the station to cluster spots and stations heard. */
   paths: boolean;
+  /** NOAA's aurora forecast: where aurora may be seen in the next half hour or so. */
+  aurora: boolean;
+  /** The MUF for a 3000 km hop, from the built-in model and ionosondes, as lines at the
+   *  bottom of each band. */
+  muf: boolean;
+  /** NOAA's D-region absorption map: where flares and proton events are eating HF. */
+  drap: boolean;
+  /** Ionosondes and their latest foF2. */
+  ionosondes: boolean;
+  /** With the forecast shown for now: live reports set against it. */
+  reports: boolean;
 }
+
+/** Mercator (the familiar flat map), or azimuthal equidistant centred on the station. */
+export type Projection = "mercator" | "azimuthal";
 
 /** What is plotted. Any combination can be shown at once. */
 export interface MapSources {
@@ -60,9 +74,16 @@ export interface ShadeView {
   mode: string;
 }
 
-/** The propagation layer: off, what stations are hearing now, or what the log worked at
- *  this hour and season in past years. */
-export type PropMode = "off" | "live" | "log";
+/** The propagation layer: off, what stations are hearing now, what the log worked at this
+ *  hour and season in past years, or the built-in model's forecast for one band, set
+ *  against what stations near you are being heard. */
+export type PropMode = "off" | "live" | "log" | "forecast";
+
+/** The kinds of signal the forecast allows for. */
+export type ForecastSignal = "ssb" | "cw" | "ft8";
+export const FORECAST_SIGNALS: ForecastSignal[] = ["ssb", "cw", "ft8"];
+/** How far ahead the forecast can be shown, in hours. */
+export const FORECAST_HOURS = [0, 1, 2, 3, 6, 12] as const;
 
 /** What the propagation layer shows: which bands (none for all), how far back reports
  *  count (minutes) and which sources (none for all). */
@@ -71,6 +92,10 @@ export interface PropView {
   bands: string[];
   minutes: number;
   sources: PathSource[];
+  /** The forecast: one band, a kind of signal, and how many hours ahead. */
+  forecastBand: string;
+  signal: ForecastSignal;
+  hours: number;
 }
 
 export const PROP_MINUTES = [15, 30, 60, 120, 180] as const;
@@ -80,6 +105,7 @@ export const PROP_MINUTES = [15, 30, 60, 120, 180] as const;
 export type ControlsPlace = "top" | "side";
 
 interface Stored {
+  projection: Projection;
   controls: ControlsPlace;
   centre: DefaultCentre;
   layers: MapLayers;
@@ -90,23 +116,43 @@ interface Stored {
 }
 
 const DEFAULTS: Stored = {
+  projection: "mercator",
   controls: "top",
   centre: { kind: "station" },
-  layers: { greyline: true, grid: false, rings: false, paths: true },
+  layers: {
+    greyline: true,
+    grid: false,
+    rings: false,
+    paths: true,
+    aurora: false,
+    muf: false,
+    drap: false,
+    ionosondes: false,
+    reports: true,
+  },
   sources: { cluster: true, wsjtx: false, log: false, pskreporter: false },
   psk: { band: "", minutes: 30 },
   shade: { kind: "none", band: "", mode: "" },
-  prop: { mode: "off", bands: [], minutes: 30, sources: [] },
+  prop: { mode: "off", bands: [], minutes: 30, sources: [], forecastBand: "20m", signal: "ssb", hours: 0 },
 };
 
 const SOURCES: PathSource[] = ["cluster", "wsjtx", "pskreporter"];
 
+const FORECAST_BAND_LIST = ["160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m"];
+
 function loadProp(raw: Partial<PropView> | undefined): PropView {
-  const mode: PropMode = raw?.mode === "live" || raw?.mode === "log" ? raw.mode : "off";
+  const mode: PropMode =
+    raw?.mode === "live" || raw?.mode === "log" || raw?.mode === "forecast" ? raw.mode : "off";
+  const forecastBand =
+    typeof raw?.forecastBand === "string" && FORECAST_BAND_LIST.includes(raw.forecastBand) ? raw.forecastBand : "20m";
+  const signal: ForecastSignal = FORECAST_SIGNALS.includes(raw?.signal as ForecastSignal)
+    ? (raw!.signal as ForecastSignal)
+    : "ssb";
+  const hours = (FORECAST_HOURS as readonly number[]).includes(raw?.hours ?? -1) ? raw!.hours! : 0;
   const bands = Array.isArray(raw?.bands) ? raw.bands.filter((b): b is string => typeof b === "string") : [];
   const minutes = (PROP_MINUTES as readonly number[]).includes(raw?.minutes ?? 0) ? raw!.minutes! : 30;
   const sources = Array.isArray(raw?.sources) ? raw.sources.filter((s) => SOURCES.includes(s)) : [];
-  return { mode, bands, minutes, sources };
+  return { mode, bands, minutes, sources, forecastBand, signal, hours };
 }
 
 function load(): Stored {
@@ -133,7 +179,17 @@ function load(): Stored {
       band: typeof parsed.shade?.band === "string" ? parsed.shade.band : "",
       mode: typeof parsed.shade?.mode === "string" ? parsed.shade.mode : "",
     };
-    return { controls, centre, layers: { ...DEFAULTS.layers, ...layers }, sources, psk, shade, prop: loadProp(parsed.prop) };
+    const projection: Projection = parsed.projection === "azimuthal" ? "azimuthal" : "mercator";
+    return {
+      projection,
+      controls,
+      centre,
+      layers: { ...DEFAULTS.layers, ...layers },
+      sources,
+      psk,
+      shade,
+      prop: loadProp(parsed.prop),
+    };
   } catch {
     return structuredClone(DEFAULTS);
   }
@@ -141,6 +197,7 @@ function load(): Stored {
 
 class MapPrefs {
   #initial = load();
+  projection = $state<Projection>(this.#initial.projection);
   controls = $state<ControlsPlace>(this.#initial.controls);
   centre = $state<DefaultCentre>(this.#initial.centre);
   layers = $state<MapLayers>(this.#initial.layers);
@@ -152,6 +209,7 @@ class MapPrefs {
   save(): void {
     try {
       const stored: Stored = {
+        projection: this.projection,
         controls: this.controls,
         centre: this.centre,
         layers: this.layers,
@@ -164,6 +222,11 @@ class MapPrefs {
     } catch {
       // Storage unavailable: the choice lasts until the app closes.
     }
+  }
+
+  setProjection(projection: Projection): void {
+    this.projection = projection;
+    this.save();
   }
 
   setControls(place: ControlsPlace): void {

@@ -1,16 +1,20 @@
 <!--
-  Stop buttons for WSJT-X's transmitter, shown wherever its transmit state is: while it is
-  transmitting or Enable Tx is on. Stop is its Halt Tx button; "After this one" only turns
-  Enable Tx off, so the current transmission finishes.
+  Stop buttons for WSJT-X's transmitter. Stop is its Halt Tx button; "After this one" only
+  turns Enable Tx off, so the current transmission finishes.
+
+  With `reserve`, the buttons keep their place while WSJT-X is connected but not transmitting
+  (hidden, not removed), so nothing beside them moves when transmitting starts or stops.
 -->
 <script lang="ts">
   import { app } from "./state.svelte";
 
-  let { compact = false }: { compact?: boolean } = $props();
+  let { compact = false, reserve = false }: { compact?: boolean; reserve?: boolean } = $props();
+
+  const live = $derived(app.wsjtxTx);
 </script>
 
-{#if app.wsjtxTx}
-  <span class="stop-tx">
+{#if live || (reserve && app.wsjtx?.connected)}
+  <span class="stop-tx" class:idle={!live} aria-hidden={!live} inert={!live}>
     <button
       class="danger stop-now"
       onclick={() => void app.stopWsjtx(false)}

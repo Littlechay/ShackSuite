@@ -10,6 +10,10 @@ import {
   isNeeded,
   statusPasses,
   STATUS_LABEL,
+  addSpot,
+  spotWithin,
+  CLUSTER_NODES,
+  findClusterNode,
   type Spot,
 } from "./index";
 
@@ -172,5 +176,48 @@ describe("suspectText", () => {
     expect(suspectText("not_a_callsign")).toBe("not a possible callsign");
     expect(suspectText("one_skimmer")).toBe("only one skimmer has heard it");
     expect(suspectText("other")).toBe("other");
+  });
+});
+
+describe("spots arriving live", () => {
+  const at = (id: number, time: string) => spot({ id, spot_time: time });
+
+  it("go in their place by spot time, newest first", () => {
+    let list = [at(3, "2026-12-06T21:30:00Z"), at(1, "2026-12-06T21:10:00Z")];
+    list = addSpot(list, at(4, "2026-12-06T21:31:00Z"), 10);
+    list = addSpot(list, at(5, "2026-12-06T21:20:00Z"), 10);
+    list = addSpot(list, at(6, "2026-12-06T21:00:00Z"), 10);
+    expect(list.map((s) => s.id)).toEqual([4, 3, 5, 1, 6]);
+  });
+
+  it("are not added twice, and the list is cut to its size", () => {
+    const list = [at(2, "2026-12-06T21:30:00Z"), at(1, "2026-12-06T21:10:00Z")];
+    expect(addSpot(list, at(2, "2026-12-06T21:30:00Z"), 10)).toBe(list);
+    expect(addSpot(list, at(3, "2026-12-06T21:40:00Z"), 2).map((s) => s.id)).toEqual([3, 2]);
+    expect(addSpot(list, at(3, "2026-12-06T20:00:00Z"), 2).map((s) => s.id)).toEqual([2, 1]);
+  });
+
+  it("are judged old by their spot time", () => {
+    const now = Date.parse("2026-12-06T22:00:00Z");
+    expect(spotWithin(at(1, "2026-12-06T21:30:00Z"), 60, now)).toBe(true);
+    expect(spotWithin(at(1, "2026-12-06T20:30:00Z"), 60, now)).toBe(false);
+  });
+});
+
+describe("the list of cluster nodes", () => {
+  it("has six nodes with plain addresses and real ports", () => {
+    expect(CLUSTER_NODES).toHaveLength(6);
+    for (const n of CLUSTER_NODES) {
+      expect(n.host).toMatch(/^[a-z0-9.-]+$/);
+      expect(n.port).toBeGreaterThan(0);
+      expect(n.port).toBeLessThan(65536);
+    }
+    expect(new Set(CLUSTER_NODES.map((n) => n.call)).size).toBe(6);
+  });
+
+  it("finds a listed node by its address", () => {
+    expect(findClusterNode(" DXC.NC7J.COM ", "7300")?.call).toBe("NC7J");
+    expect(findClusterNode("dxc.nc7j.com", 23)).toBeUndefined();
+    expect(findClusterNode("my.own.node", 7300)).toBeUndefined();
   });
 });

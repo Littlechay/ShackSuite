@@ -65,6 +65,18 @@ export type BandSlots = components["schemas"]["BandSlots"];
 export type SlotState = components["schemas"]["SlotState"];
 export type PastQso = components["schemas"]["PastQso"];
 export type SolarIndices = components["schemas"]["SolarIndices"];
+export type AuroraMap = components["schemas"]["AuroraMap"];
+export type DrapMap = components["schemas"]["DrapMap"];
+export type Grid = components["schemas"]["Grid"];
+export type Ionosonde = components["schemas"]["Ionosonde"];
+export type IonosondeSet = components["schemas"]["IonosondeSet"];
+export type MufMap = components["schemas"]["MufMap"];
+export type PathForecast = components["schemas"]["PathForecast"];
+export type PathOutlook = components["schemas"]["PathOutlook"];
+export type BandOutlook = components["schemas"]["BandOutlook"];
+export type GreylineWindow = components["schemas"]["GreylineWindow"];
+export type CoverageMap = components["schemas"]["CoverageMap"];
+export type ForecastMode = components["schemas"]["Mode"];
 export type PropPath = components["schemas"]["PropPath"];
 export type PathEnd = components["schemas"]["PathEnd"];
 export type PathSource = components["schemas"]["PathSource"];
@@ -268,6 +280,31 @@ export function createApi(baseUrl: string, fetchImpl?: typeof fetch) {
       json<PskReport[]>(`/pskreporter/reports?max_age_minutes=${Math.round(minutes)}`),
     /** The latest sun and geomagnetic indices from NOAA SWPC. */
     getSolar: () => json<SolarIndices>("/solar"),
+    getAurora: () => json<AuroraMap>("/aurora"),
+    /** NOAA's D-region absorption map (D-RAP). */
+    getDrap: () => json<DrapMap>("/drap"),
+    /** The latest reading from each ionosonde. */
+    getIonosondes: () => json<IonosondeSet>("/ionosondes"),
+    /** The MUF(3000) map from the built-in model, `hours` (0 to 24) ahead. */
+    getMufForecast: (hours = 0) => json<MufMap>(`/forecast/muf?hours=${Math.round(hours)}`),
+    /** A path's prospects through a UTC day (`date`, today when absent), from the station
+     *  (or `from`) to `to`. */
+    getPathForecast: (
+      to: { lat: number; lon: number },
+      opts: { mode?: ForecastMode; date?: string; from?: { lat: number; lon: number } } = {},
+    ) => {
+      const q = new URLSearchParams({ lat: to.lat.toFixed(3), lon: to.lon.toFixed(3) });
+      if (opts.mode) q.set("mode", opts.mode);
+      if (opts.date) q.set("date", opts.date);
+      if (opts.from) {
+        q.set("from_lat", opts.from.lat.toFixed(3));
+        q.set("from_lon", opts.from.lon.toFixed(3));
+      }
+      return json<PathForecast>(`/forecast/path?${q}`);
+    },
+    /** The chance of a usable signal on a band from the station to everywhere. */
+    getCoverage: (band: string, mode: ForecastMode = "ssb", hours = 0) =>
+      json<CoverageMap>(`/forecast/coverage?band=${encodeURIComponent(band)}&mode=${mode}&hours=${Math.round(hours)}`),
     /** Stations reported hearing each other, newest first. */
     getPropPaths: (filter?: PathFilter) => json<PropPath[]>(`/prop/paths${pathsQuery(filter)}`),
     getPropSettings: () => json<PropSettings>("/prop/settings"),

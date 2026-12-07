@@ -15,6 +15,7 @@ or close the Logbook, and every program in the suite sees the same spots.
 
    | Setting | Notes |
    |---|---|
+   | **Node** | A list of busy, well-known nodes. Choosing one fills in the host and port for you. Choose *Another node* to type an address yourself |
    | **Node host** | The node's address, such as `dxc.example.org` |
    | **Port** | The node's telnet port; 7300 is common, and 23 or 8000 are also seen |
    | **Log in as** | The callsign to log in with. Leave it empty to use your station callsign. Add an SSID such as `-2` if you are also logged in from another program |
@@ -24,6 +25,18 @@ or close the Logbook, and every program in the suite sees the same spots.
 
 3. Choose **Connect**. The status beside the title reads *Connecting to …*, then
    *Connected to … as …*.
+
+Every node passes its spots on to the others, so whichever you choose you see the world's spots.
+If one goes quiet or is unreachable, pick another from the list. The nodes listed are:
+
+| Node | Address | Notes |
+|---|---|---|
+| VE7CC | `ve7cc.net`, port 23 | Canada, CC Cluster, with skimmer spots |
+| W3LPL | `dxc.w3lpl.net`, port 7373 | USA, AR-Cluster, with skimmer spots |
+| NC7J | `dxc.nc7j.com`, port 7300 | USA, AR-Cluster |
+| WA9PIE-2 | `dxc.wa9pie.net`, port 8000 | USA, AR-Cluster, high volume |
+| S50CLX | `s50clx.infrax.si`, port 41112 | Slovenia, DX Spider, with skimmer spots |
+| 9M2PJU-2 | `9m2pju.hamradio.my`, port 7300 | Malaysia, DX Spider |
 
 Changes to the settings apply the next time you connect. **Disconnect** closes the connection
 and stops the server trying.
@@ -36,6 +49,18 @@ Meanwhile the status reads *Reconnecting…*. A quiet connection is checked ever
 that one which has silently died is noticed.
 
 When the node replays recent spots after a reconnect, spots already stored are not shown twice.
+
+### Connected, but no spots arrive
+
+If the status says *Connected* and the node console shows the node's prompt but no lines
+beginning `DX de`, the node is not sending you spots. Nodes remember settings against your
+callsign, so one made in another program, or long ago, still applies. In the node console try:
+
+- `set/dx` to turn spot announcements back on;
+- `sh/filter` to see any spot filters you have set, and `clear/spots all` to remove them.
+
+If spots then appear, add `set/dx` to **Commands to send after logging in** so it is sent every
+time. If they still don't, try another node from the list.
 
 ## The spot list
 
@@ -81,14 +106,24 @@ Two switches at the right of the filters help when there are many spots:
 - **Table** and **Stations** switch between the list and **station cards**: one small card per
   station and band, showing the latest spot of it. Each card has the callsign and frequency, the
   country and distance from you, the band, mode and time (and how many spots of it there have
-  been), and the tier and need tags. Its left edge is coloured by tier, and needed cards are
-  tinted.
+  been), the forecast, and the tier and need tags. Its left edge is coloured by tier, and needed
+  cards are tinted.
+
+  The **forecast line** gives the chance that your signal reaches the station now, on the band and
+  mode it was spotted in, from the built-in model (see
+  [Forecast](05-map.md#forecast)): a short bar and *Forecast 83%*. **● heard** at the end means
+  the band has been heard between stations near you and stations near it in the last 30 minutes,
+  whatever the forecast says. Point at the line for the figure in words. The line is missing
+  when your grid square isn't set, the band is one the model doesn't cover (2 m and up), or the
+  station couldn't be placed.
 
 Cards can be sorted by **Most needed** (then by tier, then by how many needs), **Frequency**,
 **Furthest away** or **Most recently spotted**. The **Show** filter applies to cards too.
 
 **Click a card** to tune the radio to it (or, with no radio connected, to start a QSO);
-**double-click** to start a QSO. While the pointer is over the cards they **stay where they
+**double-click** to start a QSO. **Right-click** a card (or a row in the table) for the
+[station menu](05-map.md#the-station-menu-and-the-propagation-card): its propagation card shows
+the forecast for the path without tuning the radio. While the pointer is over the cards they **stay where they
 are**, so a card doesn't move as you reach for it; new ones are added at the end, and the order
 catches up when the pointer leaves.
 
@@ -185,5 +220,8 @@ Useful commands vary between node software (DX Spider, AR-Cluster, CC Cluster). 
 | `set/qth Nelson` | Sets your QTH on the node |
 | `sh/filter` | Shows the filters you have set on the node |
 
-The answers appear in the console. Only live spots (the lines beginning `DX de`) go into the
-spot list, so the replies to `sh/dx` are shown in the console but not added to the list.
+The answers appear in the console. The spots a node lists in answer to `sh/dx` also go into the
+spot list and the station cards, in their place by time, with the date and time the node gives.
+A spot you have already seen live is not added twice. Listed spots older than the **From the
+last** period are kept by the server but not shown, and they don't sound an alert: they are
+history, not news.

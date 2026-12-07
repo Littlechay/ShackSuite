@@ -71,21 +71,22 @@ that program's own UDP forwarding to pass the messages on.
 | *Listener is off* | **Listen for WSJT-X** is unticked |
 | A message about the port | The server couldn't listen, usually because the port is in use |
 
-While connected, a strip below shows whether WSJT-X is **Transmitting**, has **Tx enabled**
-(it will transmit next period), is **Decoding** or is **Idle**, the dial frequency and mode, the
-station you are **Working** (with its grid if known), and the message being sent. **Log…** beside
-the station you're working opens New QSO filled in with it, for when you want to log a QSO by
-hand rather than through WSJT-X.
+What WSJT-X is doing is in the transmit strip under the top bar, on every screen (see
+[The transmit strip](01-getting-started.md#the-transmit-strip)): whether it is transmitting
+(**TX**), has **Tx enabled** (it will transmit next period), is **Decoding** or is **Idle**, the dial
+frequency and mode, the station you are **Working** (with its grid if known), and the message
+being sent. **Log…** beside the station you're working puts it in the log form, for when you
+want to log a QSO by hand rather than through WSJT-X.
 
 ### Stopping a transmission
 
-While WSJT-X is transmitting, or has Tx enabled, a **Stop TX** button shows in the status strip,
-in the operating panel (or, with the panel hidden, the top bar) on every screen, and on the map
-beside *Working*:
+While WSJT-X is transmitting, or has Tx enabled, two buttons show at the right of the transmit
+strip, on every screen. Their place is kept while they are not needed, so they always appear in
+the same spot:
 
 - **Stop TX** stops at once, as WSJT-X's **Halt Tx** button does, and turns **Enable Tx** off.
-- **After this one** (in the status strip) lets the current transmission finish, then sends no
-  more: it turns **Enable Tx** off.
+- **After this one** lets the current transmission finish, then sends no more: it turns
+  **Enable Tx** off.
 
 Like calling, this needs **Accept UDP requests** ticked in WSJT-X's Settings, Reporting; WSJT-X
 doesn't say whether it acted, so check its window if it carries on.
@@ -139,6 +140,7 @@ right, above the list, help:
   | Top | The callsign, and its latest signal report in dB |
   | Second line | Its country, and the distance from you (or its locator, if your own isn't set) |
   | Third line | What it is doing (below), its audio frequency, and how long ago it was last heard |
+  | Forecast | The chance your signal reaches it now on this band, and **● heard** if the band has been heard on the path in the last 30 minutes. See [the forecast line](04-dx-cluster.md#busy-bands-compact-rows-and-station-cards) |
   | Tags | Its tier, and what it is new for |
   | Left edge | Coloured by tier; needed cards are tinted too |
 
@@ -146,10 +148,14 @@ right, above the list, help:
 
   | Shown | Message | Free to call? |
   |---|---|---|
-  | **Calling you** (highlighted) | Addressed to you | Yes |
+  | **Calling you** (highlighted) | Addressed to you, within the last three periods | Yes |
+  | **Called you** | Addressed to you, but not repeated for three periods: it has stopped | Yes |
   | **Calling CQ** | `CQ …` | Yes |
-  | **Signing off** | Ends with `RR73`, `RRR` or `73` | Yes, once it finishes |
+  | **Signing off** | Ends with `RR73`, `RRR` or `73`, to you or anyone else | Yes, once it finishes |
   | **In a QSO** (dashed edge, greyed) | Anything else: a reply or report to someone else | No |
+
+  A station you have just worked (in the last ten minutes) isn't shown as calling you: its
+  last messages to you are the contact ending.
 
   The table lists every decode, so it shows a station once for each message heard; the cards
 show each station once. A station drops off the cards after eight periods (two minutes for FT8) without a decode, and its card
@@ -176,6 +182,9 @@ on calling, and folds them away again.
 Choose **Call** on a decode, double-click the decode, or click the station's ◆ on the
 [map](05-map.md#calling-a-station-from-the-map). The Logbook asks WSJT-X to do exactly what it
 does when you double-click that decode in its own window.
+
+To look at a station without calling it, **right-click** its card or decode for the
+[station menu](05-map.md#the-station-menu-and-the-propagation-card) and its propagation card.
 
 - **If the station is calling CQ** (or QRZ), WSJT-X sets up the reply and starts transmitting
   in the next period. A message says *Asked WS to call …*.
@@ -258,8 +267,9 @@ works for spots up to 3 kHz above the usual dial frequency; others are tuned as 
 When WSJT-X decodes a message addressed to you, from someone else (`ZL2ABC K1ABC FN42`,
 `ZL2ABC K1ABC -14`), the Logbook alerts you, whatever screen you are on:
 
-- A **band across the top** reads *Calling you*, with the callsign, its message, the signal
-  report, the time and its country. Up to three callers are listed at once.
+- A **card at the top right**, floating over the screen so nothing moves, reads *Calling you*,
+  with the callsign, its message, the signal report, the time and its country. Up to three
+  callers are listed at once.
 - **Answer** replies in WSJT-X, exactly as double-clicking that message there would. WSJT-X sets
   up the reply; whether it starts transmitting by itself depends on WSJT-X's own settings (see
   [Calling a station](#calling-a-station)). **Show on map** goes to the map, and **×** dismisses
@@ -271,8 +281,19 @@ When WSJT-X decodes a message addressed to you, from someone else (`ZL2ABC K1ABC
 - In the **decode list** on this tab its messages are marked *Calling you* and stand out in bold.
 
 The alert for a station goes when you start working it (it becomes WSJT-X's DX Call), when you
-dismiss it, or two minutes after its last call. The station you are already working never sets
-it off: its messages are the QSO going on.
+dismiss it, or two minutes after its last call.
+
+**During a contact** (WSJT-X has a DX Call and Tx enabled) the card and the sound wait: a station
+that calls meanwhile is shown once the contact is over, if it called within the last two
+minutes. On the map it is ringed straight away.
+
+These never set the alert off, because they are a contact going on or ending rather than a call:
+
+- messages from the station you are working, with or without a prefix or suffix
+  (`K1ABC/P` when the DX Call is `K1ABC`);
+- messages from a station worked or logged in the last ten minutes, such as its repeated
+  *RR73* after you have moved on;
+- sign-offs: *RR73*, *RRR* and *73*.
 
 "You" means the callsign WSJT-X is using (its *My Call*), or, until WSJT-X has said, the
 station callsign in Settings. Messages from your own station never count.

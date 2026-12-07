@@ -9,11 +9,15 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 pub mod adif;
+pub mod aurora;
 pub mod awards;
 pub mod cluster;
+pub mod drap;
 pub mod dxcc;
 pub mod geo;
 pub mod history;
+pub mod ionosonde;
+pub mod ionosphere;
 pub mod merge;
 pub mod propagation;
 pub mod pskreporter;

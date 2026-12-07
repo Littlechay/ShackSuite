@@ -70,11 +70,28 @@ From left to right:
   while it is looking; a red dot and *Server not reachable* when it cannot be found. Point at it
   to see the server's address or the error.
 
+### The transmit strip
+
+A slim strip under the top bar, on every screen, shows what the transmitter is doing. It is
+always there and always the same height, so nothing on the screen moves when you start or stop
+transmitting. From the left:
+
+- **The state**: **TX** in a filled block while transmitting (with how long, when the radio is
+  connected), **Tx enabled** in an outline when WSJT-X will transmit next period, and
+  *Decoding*, *Idle* or *RX* in plain text otherwise. With nothing linked it says so.
+- **The dial frequency and mode** from WSJT-X, or the radio's when WSJT-X isn't connected.
+- **The station you are working** in WSJT-X, with its grid, and **Log…**, which puts it in the
+  log form for logging by hand.
+- **The message being sent.**
+- **Stop TX** and **After this one** at the right, while WSJT-X is transmitting or has Tx enabled.
+  See [Stopping a transmission](06-wsjtx.md#stopping-a-transmission).
+
 ### Messages
 
-Short messages appear in a band under the top bar: for example *Logged VK2ABC (20m FT8) from
-WSJT-X* when WSJT-X logs a contact. They disappear by themselves after a few seconds. Messages
-reporting a problem are shown in the error colour and stay a little longer.
+Short messages appear in a small card at the top right, floating over the screen so nothing
+moves: for example *Logged VK2ABC (20m FT8) from WSJT-X* when WSJT-X logs a contact. They
+disappear by themselves after a few seconds, or click **×** to close one sooner. Messages
+reporting a problem are marked ✕ in the error colour and stay a little longer.
 
 If the server cannot be reached, a red band under the top bar says so on every screen until it
 comes back. The Logbook checks again every five seconds, so starting the server is enough; there

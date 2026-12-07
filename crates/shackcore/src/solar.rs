@@ -6,6 +6,8 @@
 //! - `/json/solar-cycle/swpc_observed_ssn.json`: the daily sunspot number.
 //! - `/products/noaa-planetary-k-index.json`: the 3-hourly planetary K index and its ap.
 //! - `/json/goes/primary/xrays-6-hour.json`: GOES X-ray flux by the minute.
+//! - `/json/solar-cycle/predicted-solar-cycle.json`: the predicted 12-month smoothed
+//!   sunspot number, month by month, which the propagation model works from.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -29,9 +31,68 @@ pub struct SolarIndices {
     /// The latest X-ray flux as a flare class (`B5.5`, `C1.2`, `M2.0`).
     pub xray: Option<String>,
     pub xray_time: Option<String>,
+    /// The predicted 12-month smoothed sunspot number, month by month from the current one.
+    #[serde(default)]
+    pub smoothed_ssn: Vec<SmoothedSsn>,
     /// When the server last fetched them (UTC), and why the last fetch failed, if it did.
     pub fetched_at: Option<String>,
     pub error: Option<String>,
+}
+
+/// A month's predicted smoothed sunspot number.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct SmoothedSsn {
+    /// `2026-12`.
+    pub month: String,
+    pub ssn: f64,
+}
+
+impl SolarIndices {
+    /// The sunspot number the propagation model should use for a month (`2026-12`): the
+    /// predicted smoothed number; failing that, the nearest month predicted; failing that,
+    /// one worked out from today's numbers.
+    pub fn r12_for(&self, month: &str) -> f64 {
+        if let Some(m) = self.smoothed_ssn.iter().find(|m| m.month == month) {
+            return m.ssn;
+        }
+        // The table is sorted by month: before it, its first month; after it, its last.
+        let nearest = if self
+            .smoothed_ssn
+            .first()
+            .is_some_and(|m| month < m.month.as_str())
+        {
+            self.smoothed_ssn.first()
+        } else {
+            self.smoothed_ssn.last()
+        };
+        if let Some(m) = nearest {
+            return m.ssn;
+        }
+        if let Some(sfi) = self.sfi {
+            // The inverse of the usual flux–sunspot relation.
+            return ((sfi - 63.7) / 0.728).clamp(0.0, 250.0);
+        }
+        self.ssn.map_or(70.0, f64::from)
+    }
+}
+
+/// The predicted smoothed sunspot numbers, oldest month first.
+pub fn parse_predicted_cycle(json: &str) -> Result<Vec<SmoothedSsn>, String> {
+    let list: Vec<Value> = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    let mut months: Vec<SmoothedSsn> = list
+        .iter()
+        .filter_map(|e| {
+            Some(SmoothedSsn {
+                month: text(e, "time-tag")?.get(..7)?.to_owned(),
+                ssn: e.get("predicted_ssn").and_then(number)?,
+            })
+        })
+        .collect();
+    months.sort_by(|a, b| a.month.cmp(&b.month));
+    if months.is_empty() {
+        return Err("no predicted sunspot numbers in the file".into());
+    }
+    Ok(months)
 }
 
 fn text(v: &Value, key: &str) -> Option<String> {
@@ -127,6 +188,31 @@ pub fn parse_xray(json: &str) -> Result<(String, String), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn predicted_cycle_and_the_r12_used() {
+        let json = r#"[{"time-tag":"2026-12","predicted_ssn":80.9,"high_ssn":90.9},
+                       {"time-tag":"2026-11","predicted_ssn":81.5},
+                       {"time-tag":"2027-01","predicted_ssn":79.8}]"#;
+        let months = parse_predicted_cycle(json).unwrap();
+        assert_eq!(months.len(), 3);
+        assert_eq!(months[0].month, "2026-11");
+        let s = SolarIndices {
+            smoothed_ssn: months,
+            ..Default::default()
+        };
+        assert_eq!(s.r12_for("2026-12"), 80.9);
+        // Outside the table, the nearest end of it.
+        assert_eq!(s.r12_for("2031-05"), 79.8);
+        assert_eq!(s.r12_for("2020-01"), 81.5);
+        let flux_only = SolarIndices {
+            sfi: Some(136.5),
+            ..Default::default()
+        };
+        assert!((flux_only.r12_for("2026-12") - 100.0).abs() < 0.1);
+        assert_eq!(SolarIndices::default().r12_for("2026-12"), 70.0);
+        assert!(parse_predicted_cycle("[]").is_err());
+    }
 
     #[test]
     fn flux_newest_entry() {

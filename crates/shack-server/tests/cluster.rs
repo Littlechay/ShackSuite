@@ -158,6 +158,64 @@ async fn logs_in_negotiates_stores_spots_and_carries_commands() {
 }
 
 #[tokio::test]
+async fn spots_listed_for_sh_dx_are_stored_with_their_dates() {
+    let (pool, bus, handle) = setup().await;
+    let mut rx = bus.subscribe();
+    let (listener, port) = listen().await;
+
+    let node = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        let (r, mut w) = stream.into_split();
+        let mut r = BufReader::new(r);
+        w.write_all(b"login: ").await.unwrap();
+        read_line(&mut r).await;
+        let command = read_line(&mut r).await;
+        assert_eq!(command, b"sh/dx\r\n");
+        // As DX Spider answers, newest first, then its prompt.
+        w.write_all(
+            b"  14074.0 F4HSR        6-Dec-2026 2121Z FT8 JN09>JN16             <F4DJG>\r\n\
+               7001.0 K2NG         6-Dec-2026 2120Z CQ ASIA LP                <4X1GA>\r\n\
+              ZL1OSC de 9M2PJU-2  6-Dec-2026 2122Z dxspider >\r\n",
+        )
+        .await
+        .unwrap();
+        let bye = read_line(&mut r).await;
+        assert_eq!(bye, b"bye\r\n");
+    });
+
+    handle.connect(target(port, &[])).await;
+    wait_for(&mut rx, state_is(ClusterState::Connected)).await;
+    handle.send("sh/dx".into()).await.unwrap();
+
+    let first = wait_for(&mut rx, |e| match e {
+        ServerEvent::Spot(s) => Some(s.clone()),
+        _ => None,
+    })
+    .await;
+    assert_eq!(first.dx_call, "F4HSR");
+    assert_eq!(first.spotter.as_deref(), Some("F4DJG"));
+    assert_eq!(first.spot_time, "2026-12-06T21:21:00Z");
+    assert_eq!(first.mode.as_deref(), Some("FT8"));
+    let second = wait_for(&mut rx, |e| match e {
+        ServerEvent::Spot(s) => Some(s.clone()),
+        _ => None,
+    })
+    .await;
+    assert_eq!(second.dx_call, "K2NG");
+    assert_eq!(second.band.as_deref(), Some("40m"));
+
+    handle.disconnect().await;
+    wait_for(&mut rx, state_is(ClusterState::Disconnected)).await;
+    tokio::time::timeout(WAIT, node).await.unwrap().unwrap();
+
+    let stored: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM spots")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, 2, "the node's prompt is not a spot");
+}
+
+#[tokio::test]
 async fn logs_in_anyway_when_there_is_no_prompt_and_sends_login_commands() {
     let (_, bus, handle) = setup().await;
     let mut rx = bus.subscribe();

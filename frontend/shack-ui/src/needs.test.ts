@@ -90,6 +90,23 @@ describe("stationsFromDecodes", () => {
     expect(stations[1]?.distanceKm).toBeGreaterThan(8000);
     expect(stations[0]?.distanceKm).toBeNull();
   });
+
+  it("doesn't take a sign-off, a finished contact or an old call for a station calling", () => {
+    const at = (time: string) => ({ to_me: true, time });
+    const list = [
+      decode("ZL1OSC K1ABC 73", { call: "K1ABC" }, at("09:32:45")),
+      decode("ZL1OSC W9XYZ R-10", { call: "W9XYZ" }, at("09:32:45")),
+      decode("ZL1OSC JA1XYZ PM95", { call: "JA1XYZ" }, at("09:30:00")),
+      decode("ZL1OSC VK2AB QF56", { call: "VK2AB" }, at("09:32:45")),
+    ];
+    const stations = stationsFromDecodes(list, { now, callingSeconds: 60, finished: ["W9XYZ/P"], maxAgeSeconds: 600 });
+    expect(stations.map((s) => [s.call, s.activity])).toEqual([
+      ["K1ABC", "ending"],
+      ["W9XYZ", "ending"],
+      ["JA1XYZ", "called_you"],
+      ["VK2AB", "calling_you"],
+    ]);
+  });
 });
 
 describe("stationsFromSpots", () => {

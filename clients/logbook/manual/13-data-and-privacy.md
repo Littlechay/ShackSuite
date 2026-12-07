@@ -76,7 +76,8 @@ The Logbook itself only talks to the Shack Server on this computer. The server c
 | **QRZ.com** logbook | While upload is on | Your API key and your QSOs (over HTTPS) |
 | **PSK Reporter** live feed (mqtt.pskreporter.info) | While switched on | Your station callsign, to ask for its reports, in a connection named `ShackSuite-` and your callsign. The feed is public, so this connection is not encrypted; there is nothing secret in it |
 | **PSK Reporter** worldwide feed (the same server) | While **Worldwide** is on, on the map's propagation layer | Only which bands to follow, in a second connection named `ShackSuite-prop-` and a random number |
-| **NOAA SWPC** (services.swpc.noaa.gov) | Every 15 minutes, once the Logbook has asked for the sun figures | Nothing: four public files are fetched over HTTPS (solar flux, sunspot number, K and A indices, X-rays). The figures are public domain, from the US National Oceanic and Atmospheric Administration |
+| **NOAA SWPC** (services.swpc.noaa.gov) | Every 15 minutes, once the Logbook has asked for the sun figures; the aurora and absorption maps every 10 and 5 minutes while those map layers are on | Nothing: public files are fetched over HTTPS (solar flux, sunspot number and its prediction, K and A indices, X-rays, the aurora forecast, the D-region absorption map). The figures are public domain, from the US National Oceanic and Atmospheric Administration |
+| **KC2G** (prop.kc2g.com) | Every 10 minutes, once the map's Ionosondes or MUF layer, or a forecast, has been asked for | Nothing: one public file with the ionosondes' latest readings is fetched over HTTPS. The readings come from the GIRO network and the stations' operators |
 
 **This computer's position**, if you choose **Use this computer's position** or **Keep it up
 to date** in Settings, Station, is read from the computer's own location service and turned into

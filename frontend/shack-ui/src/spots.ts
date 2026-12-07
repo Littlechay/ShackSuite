@@ -42,6 +42,24 @@ export function spotMatches(spot: Spot, filter: SpotFilter): boolean {
   return true;
 }
 
+/** Whether a spot is from the last `minutes` minutes (by its spot time, not when it arrived:
+ *  spots a node lists for `sh/dx` can be hours old). */
+export function spotWithin(spot: Spot, minutes: number, now = Date.now()): boolean {
+  const at = Date.parse(spot.spot_time);
+  return Number.isNaN(at) || now - at <= minutes * 60_000;
+}
+
+/** Adds a spot that has just arrived to a list kept newest first, in its place by spot time
+ *  (a node's `sh/dx` answer arrives newest first, older than what is already shown). A spot
+ *  already in the list is not added twice; the list is cut to `max`. Returns a new list. */
+export function addSpot(list: readonly Spot[], spot: Spot, max: number): Spot[] {
+  if (list.some((s) => s.id === spot.id)) return list as Spot[];
+  const newer = (a: Spot, b: Spot) => a.spot_time > b.spot_time || (a.spot_time === b.spot_time && a.id > b.id);
+  const found = list.findIndex((s) => !newer(s, spot));
+  const at = found === -1 ? list.length : found;
+  return [...list.slice(0, at), spot, ...list.slice(at)].slice(0, max);
+}
+
 /** How a spot's status is shown, in the terms hunters use. */
 export const STATUS_LABEL: Record<Spot["status"], string> = {
   atno: "ATNO",

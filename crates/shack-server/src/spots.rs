@@ -86,6 +86,8 @@ pub async fn put_cluster_settings(
 /// Stores a spot the node sent, working out its band, mode and full timestamp. Returns the
 /// stored spot, or `None` if it repeats one already held.
 ///
+/// A spot listed in answer to `sh/dx` gives its date, which is used as it is.
+///
 /// A cluster spot carries only `HHMM`, so the date is today's, unless that would put the
 /// spot more than ten minutes in the future (a spot from just before midnight UTC arriving
 /// just after it), in which case it was yesterday.
@@ -97,15 +99,24 @@ pub async fn insert_spot(
         .time_hhmm
         .as_deref()
         .map(|t| format!("{}:{}", &t[..2], &t[2..]));
-    let spot_time: String = sqlx::query_scalar(
-        "SELECT CASE WHEN c > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+10 minutes') \
+    // A spot listed by `sh/dx` carries its own date.
+    let dated = match (parsed.date.as_deref(), hhmm.as_deref()) {
+        (Some(date), Some(time)) => Some(format!("{date}T{time}:00Z")),
+        _ => None,
+    };
+    let spot_time: String = if let Some(t) = dated {
+        t
+    } else {
+        sqlx::query_scalar(
+            "SELECT CASE WHEN c > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+10 minutes') \
                 THEN strftime('%Y-%m-%dT%H:%M:%SZ', c, '-1 day') ELSE c END \
          FROM (SELECT strftime('%Y-%m-%dT', 'now') \
                       || COALESCE(?1, strftime('%H:%M', 'now')) || ':00Z' AS c)",
-    )
-    .bind(hhmm)
-    .fetch_one(pool)
-    .await?;
+        )
+        .bind(hhmm)
+        .fetch_one(pool)
+        .await?
+    };
 
     let comment = (!parsed.comment.is_empty()).then_some(parsed.comment.as_str());
     let result = sqlx::query(

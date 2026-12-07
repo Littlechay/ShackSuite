@@ -34,6 +34,18 @@
   --map-grid: rgba(255, 180, 84, 0.42);
   --map-grid-label: #ffc478;
   --map-ring: #8fc3ef;
+  /* The aurora forecast: a teal glow, striped where aurora is likely to be seen, so it
+     differs in pattern from the propagation glows. The bearing ring of the azimuthal map. */
+  --map-aurora: #3ff0c8;
+  --map-compass: #9fb4c6;
+  /* Propagation forecasts and readings. Each field is one colour whose strength shows the
+     amount (the figure is in the readout and on the contour lines), so it reads the same
+     with any kind of colour vision. Absorption is warm, coverage cool, MUF lines gold;
+     ionosondes are hollow circles with a dot. */
+  --map-muf: #ffd166;
+  --map-absorption: #ff6b5e;
+  --map-coverage: #4cc9f0;
+  --map-ionosonde: #f0e6ff;
   /* Every map mark and label sits on a ring of this colour, so it always has the same
      background to stand out against, over land, sea or night. */
   --map-halo: #0a121c;
@@ -107,6 +119,12 @@
   --map-grid: rgba(178, 94, 0, 0.45);
   --map-grid-label: #8a4600;
   --map-ring: #1f5f99;
+  --map-aurora: #006652;
+  --map-compass: #4a5d6d;
+  --map-muf: #7a4300;
+  --map-absorption: #8f0f14;
+  --map-coverage: #00467f;
+  --map-ionosonde: #4b1f78;
   --map-halo: #ffffff;
   /* Brighter than the status text colours: marks need 3:1, not 4.5:1, which leaves room
      to keep them further apart. */
@@ -421,7 +439,6 @@ label.check input { width: auto; }
 .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
 button.danger { background: var(--bad); border-color: var(--bad); color: var(--bg); }
 .error-text { color: var(--bad); }
-.now { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 8px 0; padding: 8px 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); }
 .log th.num { text-align: right; }
 
 /* World map */
@@ -433,6 +450,9 @@ button.danger { background: var(--bad); border-color: var(--bad); color: var(--b
 .world-map { position: absolute; inset: 0; }
 .world-map { cursor: grab; touch-action: none; }
 .world-map.dragging { cursor: grabbing; }
+/* The azimuthal map stays centred on the station: nothing to drag. */
+.world-map.azimuthal { cursor: crosshair; }
+.aurora-readout { display: inline-flex; align-items: center; gap: 5px; }
 .world-map.pointing:not(.dragging) { cursor: pointer; }
 .world-map:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .world-map canvas { display: block; width: 100%; height: 100%; }
@@ -599,7 +619,11 @@ kbd { font-family: var(--mono); font-size: 0.85em; display: inline-block; min-wi
 .credit-line { font-size: 12px; margin-top: 4px; }
 
 /* A station calling you in WSJT-X */
-.caller-alert { border: 2px solid var(--accent); border-radius: var(--radius); background: var(--panel); margin-bottom: 12px; padding: 4px 10px; }
+.caller-alert {
+  pointer-events: auto; width: 100%; box-sizing: border-box;
+  border: 2px solid var(--accent); border-radius: var(--radius); background: var(--panel);
+  padding: 4px 10px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.22);
+}
 .caller { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 0; }
 .caller + .caller { border-top: 1px solid var(--line); }
 .caller .grow { flex: 1; }
@@ -627,6 +651,7 @@ tr.working td { font-weight: 600; }
 .rig-readout.down { color: var(--muted); }
 .rig-readout.tx { border-color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); }
 .tx-badge { color: var(--bad); font-weight: 800; letter-spacing: 0.06em; }
+.tx-badge.off { visibility: hidden; }
 
 /* The Radio screen */
 .radio-panel .status-line { font-size: 13.5px; }
@@ -693,8 +718,16 @@ tr.working td { font-weight: 600; }
 .log.compact .tag, .log.compact .tier-tag, .log.compact .need { font-size: 11px; line-height: 1.35; }
 
 /* View controls above a list */
-.filters label.inline { white-space: nowrap; }
+.filters label.inline { white-space: nowrap; margin-top: 0; min-width: 0; }
+/* A select is as wide as its longest choice; capped here, so a long choice (shown in full when
+   the list is open) doesn't push the row onto two lines. */
+.filters select { width: auto; max-width: 12em; min-width: 6em; text-overflow: ellipsis; }
 .view-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-left: auto; }
+/* WSJT-X: Show, Doing, Sort by and the view switch on one line; they only wrap in a window
+   too narrow for them. */
+.filters.one-line { gap: 6px 14px; }
+.filters.one-line .view-controls { flex-wrap: nowrap; }
+.filters.one-line label.inline { flex: 0 1 auto; }
 .segmented button { border: none; border-radius: 0; padding: 4px 12px; font-size: 12.5px; background: var(--panel-2); color: var(--muted); }
 .segmented button + button { border-left: 1px solid var(--line); }
 .segmented button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
@@ -725,11 +758,73 @@ label.check.inline-check input { width: auto; }
    two; rows of cards are all the height of their tallest card anyway. */
 .card .need-tags { min-height: calc(2 * 1.45em + 3px); }
 .cards > [role="listitem"] { display: flex; }
-.stop-tx { display: inline-flex; gap: 6px; align-items: center; }
-.stop-tx button { padding: 3px 10px; font-size: 12.5px; font-weight: 700; }
-.status .stop-tx button.stop-now { animation: stop-pulse 1.2s ease-in-out infinite; }
+.stop-tx { display: inline-flex; gap: 6px; align-items: center; flex: none; }
+.stop-tx button { padding: 2px 10px; font-size: 12.5px; font-weight: 700; }
+/* Kept in place but not shown while not transmitting, so the strip doesn't shift. */
+.stop-tx.idle { visibility: hidden; }
+
+/* Messages float at the top right, under the transmit strip, over whatever is there. */
+.toasts {
+  position: fixed; top: 88px; right: 16px; z-index: 40;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+  width: min(520px, calc(100vw - 32px)); pointer-events: none;
+}
+.toast {
+  pointer-events: auto; max-width: 100%; box-sizing: border-box; display: flex; align-items: flex-start; gap: 10px;
+  padding: 8px 8px 8px 12px; font-size: 13px; line-height: 1.4;
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--line); border-left: 4px solid var(--ok); border-radius: var(--radius);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+.toast.error { border-left-color: var(--bad); }
+.toast.ok .toast-text::before { content: "✓\00a0" / ""; color: var(--ok); font-weight: 700; }
+.toast.error .toast-text::before { content: "✕\00a0" / ""; color: var(--bad); font-weight: 700; }
+.toast .dismiss { border: none; background: none; padding: 0 4px; font-size: 16px; line-height: 1; color: var(--muted); }
+.toast .dismiss:hover { color: var(--text); }
+@media (prefers-reduced-motion: no-preference) {
+  .toast { animation: toast-in 0.18s ease-out; }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(-6px); } }
+}
+
+/* The transmit strip: one line, always there, always this height. */
+.tx-bar {
+  flex: none;
+  height: 32px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 16px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--line);
+  box-shadow: inset 4px 0 0 transparent;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  min-width: 0;
+}
+.tx-bar > * { flex: none; }
+.tx-bar .tx-message { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.tx-bar .tx-idle { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tx-bar .tx-log { padding: 1px 10px; font-size: 12.5px; }
+.tx-bar .tx-working, .tx-bar .tx-where { overflow: hidden; text-overflow: ellipsis; }
+/* The state differs in shape as well as colour: a filled block transmitting, an outline with
+   Tx enabled, plain words otherwise. */
+.tx-state { display: inline-flex; align-items: center; gap: 6px; min-width: 7.5em; color: var(--muted); font-weight: 600; }
+.tx-pill { border: 1.5px solid transparent; border-radius: 4px; padding: 0 7px; line-height: 19px; }
+.tx-bar.rx .tx-pill { padding-left: 0; }
+.tx-bar.armed .tx-pill { border-color: var(--warn); color: var(--warn); }
+.tx-bar.tx .tx-pill { background: var(--bad); border-color: var(--bad); color: var(--bg); font-weight: 800; letter-spacing: 0.08em; }
+.tx-bar.tx .tx-time { color: var(--bad); font-weight: 700; }
+.tx-bar.tx { box-shadow: inset 4px 0 0 var(--bad); background: color-mix(in srgb, var(--bad) 9%, var(--panel-2)); }
+.tx-bar.armed { box-shadow: inset 4px 0 0 var(--warn); }
+.tx-bar.tx .stop-now { animation: stop-pulse 1.2s ease-in-out infinite; }
 @keyframes stop-pulse { 50% { filter: brightness(1.25); } }
-@media (prefers-reduced-motion: reduce) { .status .stop-tx button.stop-now { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tx-bar.tx .stop-now { animation: none; } }
+/* Narrow windows: the message goes first, then the frequency (the panel and top bar have it). */
+@media (max-width: 900px) {
+  .tx-bar .tx-where { display: none; }
+}
 .card.busy { border-style: dashed; }
 .card.busy .call, .card.busy .snr { color: var(--muted); }
 .card.old { border-style: dotted; }
@@ -839,6 +934,20 @@ details.menu .menu-body hr { border: none; border-top: 1px solid var(--line); ma
 .map-toolbar button.compact, .map-toolbar select.compact { padding: 3px 8px; font-size: 12.5px; }
 .swatch.band { background: var(--band); width: 11px; height: 11px; box-shadow: 0 0 0 1.5px var(--map-halo); }
 .swatch.prop-link { width: 16px; height: 2px; border-radius: 1px; background: var(--muted); }
+/* The aurora: faint, then striped like curtains where it is likely to be seen. */
+.swatch.aurora { width: 14px; height: 10px; border-radius: 2px; background: color-mix(in srgb, var(--map-aurora) 30%, transparent); }
+.swatch.aurora.likely { background: repeating-linear-gradient(90deg, var(--map-aurora) 0 2px, color-mix(in srgb, var(--map-aurora) 35%, transparent) 2px 4px); }
+/* Forecast layers: fills by strength, the MUF lines, ionosondes and the live-report checks. */
+.swatch.coverage { width: 14px; height: 10px; border-radius: 2px; background: linear-gradient(90deg, color-mix(in srgb, var(--map-coverage) 12%, transparent), color-mix(in srgb, var(--map-coverage) 60%, transparent)); border: 1px solid color-mix(in srgb, var(--map-coverage) 60%, transparent); }
+.swatch.absorption { width: 14px; height: 10px; border-radius: 2px; background: linear-gradient(90deg, color-mix(in srgb, var(--map-absorption) 12%, transparent), color-mix(in srgb, var(--map-absorption) 60%, transparent)); border: 1px solid color-mix(in srgb, var(--map-absorption) 60%, transparent); }
+.swatch.muf-line { width: 14px; height: 0; border-top: 2px solid var(--map-muf); align-self: center; }
+.swatch.ionosonde { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--map-ionosonde); background: radial-gradient(circle, var(--map-ionosonde) 0 1.6px, var(--map-halo) 1.8px); }
+.swatch.check { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--map-psk); box-shadow: 0 0 0 1.5px var(--map-halo); }
+.swatch.check.agreed { background: var(--map-psk); }
+.swatch.check.missed { background: linear-gradient(45deg, transparent 42%, var(--map-psk) 42% 58%, transparent 58%), linear-gradient(-45deg, transparent 42%, var(--map-psk) 42% 58%, transparent 58%); }
+.forecast-readout, .absorption-readout { display: inline-flex; align-items: center; gap: 5px; }
+/* The beam: a wedge from the station, as the rotator points. */
+.swatch.beam { width: 14px; height: 10px; border-radius: 0; background: color-mix(in srgb, var(--accent) 30%, transparent); clip-path: polygon(0 50%, 100% 0, 100% 100%); }
 .swatch.prop-link.qso { height: 3px; outline: 1.5px solid var(--map-halo); background: var(--text); }
 .heat-readout { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; }
 .heat-band { display: inline-flex; align-items: center; gap: 4px; }
@@ -861,14 +970,33 @@ details.menu .menu-body hr { border: none; border-top: 1px solid var(--line); ma
 }
 .ops-panel.side { width: clamp(300px, 21vw, 380px); flex-direction: column; border-left: 1px solid var(--line); }
 .workspace > .ops-panel.side:first-child { border-left: none; border-right: 1px solid var(--line); }
+/* Across the window, the meter doesn't set the radio column's width: its reading is longer
+   while transmitting (TX 0:28 · PO 50% · SWR 1.2), and the column would widen and push the
+   panel past the window. The frequency line sets the width, and the reading is cut short. */
+.ops-panel.across .ops-meter { width: 0; min-width: 100%; }
 .ops-panel.across {
   max-height: 42vh;
   display: grid;
-  grid-template-columns: auto auto minmax(420px, 2fr) minmax(300px, 1.4fr);
+  /* Award progress (the check against the log) | the log form | the time over the radio.
+     The check is left of the form, as on New QSO. */
+  grid-template-columns: minmax(240px, 1.3fr) minmax(340px, 2fr) auto;
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "check form clock"
+    "check form radio";
   align-items: start;
   border-top: 1px solid var(--line);
 }
 .workspace > .ops-panel.across:first-child { border-top: none; border-bottom: 1px solid var(--line); }
+.ops-panel.across .ops-check { grid-area: check; }
+.ops-panel.across .ops-form { grid-area: form; }
+.ops-panel.across .ops-clock { grid-area: clock; }
+.ops-panel.across .ops-radio { grid-area: radio; }
+/* Narrower windows: the check and the form give up width first, so the strip never needs
+   scrolling sideways. */
+@media (max-width: 1150px) {
+  .ops-panel.across { grid-template-columns: minmax(200px, 1fr) minmax(300px, 1.6fr) auto; }
+}
 .ops-panel .small { font-size: 12px; margin: 0; }
 .ops-panel .big { font-size: 22px; font-weight: 600; letter-spacing: 0.01em; }
 .ops-clock .utc { display: flex; align-items: baseline; gap: 6px; }
@@ -888,7 +1016,7 @@ details.menu .menu-body hr { border: none; border-top: 1px solid var(--line); ma
 .ops-meter.tx .fill { background: var(--bad); }
 .ops-meter.tx .mono { color: var(--bad); font-weight: 600; }
 .ops-meter.empty .mono { color: var(--muted); }
-.ops-meter .mono { white-space: nowrap; }
+.ops-meter .mono { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (prefers-reduced-motion: reduce) { .ops-meter .fill { transition: none; } }
 .ops-form {
   display: grid;
@@ -909,7 +1037,9 @@ details.menu .menu-body hr { border: none; border-top: 1px solid var(--line); ma
 .ops-conditions .time { margin-left: auto; color: var(--muted); font-size: 12.5px; }
 .ops-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ops-actions .follow { font-size: 12px; margin-left: auto; }
-.ops-messages:empty { display: none; }
+/* One line is always kept for the note under the form (working in WSJT-X, logged, a problem),
+   so the panel doesn't grow when one appears. */
+.ops-messages { min-height: calc(12px * 1.45); }
 .ops-check .hint { line-height: 1.4; }
 .ops-check .qrz-line { margin-top: 6px; }
 .panel-toggle { padding: 3px 10px; font-size: 12.5px; }
@@ -917,6 +1047,36 @@ details.menu .menu-body hr { border: none; border-top: 1px solid var(--line); ma
 
 /* A station against the log */
 .station-check { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+/* The path forecast in the station card: the best bands now, and the day's chart. Each cell
+   is as strong as the chance of a usable signal (the figure is in its tooltip); the current
+   hour is outlined, and a dot marks a band heard on the path in the last half hour. */
+.path-forecast { display: flex; flex-direction: column; gap: 4px; }
+.pf-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.pf-title { font-weight: 600; }
+.pf-head select { width: auto; flex: none; }
+.pf-band { display: inline-flex; align-items: center; gap: 3px; }
+.pf-heard, table.pf-chart td.heard::after { width: 6px; height: 6px; border-radius: 50%; background: var(--map-psk); box-shadow: 0 0 0 1.5px var(--map-halo); }
+.pf-heard { display: inline-block; margin-left: 2px; }
+table.pf-chart { border-collapse: separate; border-spacing: 1px; font-size: 10px; width: auto; }
+table.pf-chart th, table.pf-chart td { background: none; position: static; padding: 0; }
+table.pf-chart th { font-weight: 500; color: var(--muted); text-align: left; font-variant-numeric: tabular-nums; min-width: 9px; }
+table.pf-chart th[scope="row"] { text-align: right; padding-right: 4px; }
+table.pf-chart th.now { color: var(--accent); font-weight: 700; }
+table.pf-chart td { width: 9px; height: 9px; border-radius: 1.5px; position: relative; border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  background: color-mix(in srgb, var(--map-coverage) var(--strength), transparent); }
+table.pf-chart td.now { outline: 1.5px solid var(--accent); outline-offset: 0; }
+table.pf-chart td.heard::after { content: ""; position: absolute; inset: 0; margin: auto; width: 5px; height: 5px; }
+.path-forecast.compact table.pf-chart td { width: 7px; height: 8px; }
+.pf-foot { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+/* Greyline windows: a corner notch in the day chart's cell (its shape, not only its colour,
+   marks it), the same notch beside the window's name, and a list under the chart. */
+.pf-grey { display: inline-flex; align-items: center; gap: 4px; }
+.pf-grey.open { font-weight: 600; }
+.pf-grey-mark { display: inline-block; width: 0; height: 0; border-top: 7px solid var(--accent); border-left: 7px solid transparent; flex: none; }
+table.pf-chart td.grey::before { content: ""; position: absolute; top: -1px; right: -1px; width: 0; height: 0; border-top: 5px solid var(--accent); border-left: 5px solid transparent; }
+.pf-windows { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 1px; }
+.pf-windows li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.pf-windows li.open { font-weight: 600; }
 .check-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .check-country { font-weight: 600; }
 .check-path { margin-left: auto; color: var(--muted); font-size: 12.5px; }
@@ -960,6 +1120,10 @@ details.menu .menu-indent select { font-size: 12.5px; }
 .map-toolbar button.icon { width: 28px; height: 26px; padding: 0; display: inline-grid; place-items: center; }
 .map-toolbar button.icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .map-toolbar button.icon svg .fill { fill: currentColor; stroke: none; }
+/* Mercator or azimuthal: two icons in one switch, the same height as the buttons beside it. */
+.map-toolbar .segmented.projection { flex: none; }
+.map-toolbar .segmented.projection button.icon { height: 24px; border-radius: 0; }
+.map-panel.side-controls > .map-toolbar .head-actions .segmented.projection button.icon { width: 28px; }
 .map-panel.side-controls > .map-toolbar .head-actions { flex-direction: row; }
 .map-panel.side-controls > .map-toolbar .head-actions button.icon { width: 28px; }
 /* Down the side, the menus open in place rather than over the map */
@@ -1025,13 +1189,16 @@ table.wb-table th { text-align: left; font-weight: 500; font-size: 11.5px; color
 table.wb-table td { padding: 2px 10px 2px 0; border-top: 1px solid var(--line); white-space: nowrap; }
 table.wb-table tr.same td { color: var(--text); font-weight: 600; }
 table.wb-table .wb-name { max-width: 16em; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 1250px) {
+/* New QSO: the station's slots beside the contact fields, and the radio beside the time, unless
+   the screen itself is narrow. Measured on the screen's own width, not the window's, as the
+   operating panel can take part of the window. */
+main { container: screen / inline-size; }
+@container screen (max-width: 900px) {
   .entry-top { grid-template-columns: 1fr; }
   .entry-bottom { grid-template-columns: 1fr; }
 }
 
 /* WSJT-X control: CQ, and the colours used in its Band Activity window */
-.ops-ws-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ws-control { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .ws-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; box-shadow: 0 0 0 1px var(--line); }
 /* The same colours the server sends WSJT-X (shackcore::wsjtx::highlight_for) */
@@ -1041,3 +1208,43 @@ table.wb-table .wb-name { max-width: 16em; overflow: hidden; text-overflow: elli
 .ws-swatch.award { background: rgb(110, 180, 255); }
 .ws-swatch.watch { background: rgb(150, 70, 220); }
 .where-now { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+
+/* The station menu (a right-click on a station) and the propagation card it opens. */
+.station-menu {
+  position: fixed; z-index: 60; min-width: 210px;
+  display: flex; flex-direction: column; padding: 4px;
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / 0.3);
+}
+.station-menu-head { padding: 4px 10px 6px; font-weight: 700; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.station-menu button {
+  border: none; background: none; text-align: left; padding: 6px 10px; border-radius: 4px; font-size: 13px; color: var(--text);
+}
+.station-menu button:hover, .station-menu button:focus-visible { background: color-mix(in srgb, var(--accent) 16%, transparent); outline: none; }
+.prop-card {
+  position: fixed; z-index: 35; top: 88px; right: 16px;
+  width: min(600px, calc(100vw - 32px)); max-height: calc(100vh - 110px); overflow: auto; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 10px; padding: 10px 14px 12px;
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--radius);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.3);
+}
+.prop-card-head { display: flex; align-items: baseline; gap: 10px; }
+.prop-card-head h2 { margin: 0; font-size: 15px; }
+.prop-card-head .grow { flex: 1; }
+.prop-card-head .dismiss { border: none; background: none; padding: 0 4px; font-size: 18px; line-height: 1; color: var(--muted); }
+.prop-card-head .dismiss:hover { color: var(--text); }
+.prop-card-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 8px; }
+/* The day chart has room to be bigger in the propagation card. */
+.prop-card table.pf-chart { align-self: flex-start; font-size: 11px; }
+.prop-card table.pf-chart td { width: 16px; height: 13px; }
+.prop-card table.pf-chart th { min-width: 16px; }
+
+/* The forecast line on a station card: a small meter in the forecast's colour, the chance,
+   and a dot when the band has been heard on the path in the last half hour. */
+.card .line.card-forecast { justify-content: flex-start; align-items: center; gap: 6px; font-size: 11px; }
+.card .line.card-forecast > :first-child { flex: none; }
+.cf-meter { display: inline-block; width: 34px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--map-coverage) 18%, transparent); overflow: hidden; }
+.cf-meter > span { display: block; height: 100%; background: var(--map-coverage); }
+.cf-heard { display: inline-flex; align-items: center; gap: 3px; margin-left: auto; }
+.cf-heard .pf-heard { display: inline-block; }

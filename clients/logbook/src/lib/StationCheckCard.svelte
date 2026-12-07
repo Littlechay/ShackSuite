@@ -1,15 +1,18 @@
 <script lang="ts">
   // A callsign against the log: its country and what it would add on this band and mode,
   // the distance and beam heading, the entity's band and mode slots (confirmed solid, worked
-  // hatched, as on the map), and earlier QSOs with the callsign itself.
-  import { locatorToLatLon, pathBetween, type SlotState, type StationCheck } from "@shacksuite/ui";
+  // hatched, as on the map), earlier QSOs with the callsign itself, and the propagation
+  // forecast for the path.
+  import { locatorToLatLon, pathBetween, placeStation, type Position, type SlotState, type StationCheck } from "@shacksuite/ui";
   import NeedTags from "./NeedTags.svelte";
+  import PathForecast from "./PathForecast.svelte";
   import { app } from "./state.svelte";
 
   let {
     check,
     band = "",
     grid = "",
+    heard = null,
     compact = false,
   }: {
     check: StationCheck;
@@ -17,12 +20,17 @@
     band?: string;
     /** The station's locator, if known, for a better distance than the country's middle. */
     grid?: string;
+    /** Where the screen it came from placed the station (a point on the map, a spot), if it did. */
+    heard?: Position | null;
     compact?: boolean;
   } = $props();
 
   const home = $derived(app.station?.grid_square ? locatorToLatLon(app.station.grid_square) : null);
   // Placed as the map places it (app.place), so the distance is the same on every screen.
-  const there = $derived(app.place(check.call, grid, check.entity));
+  // A position the caller already has (a point on the map) comes first.
+  const there = $derived(
+    heard ? placeStation({ heard, grid, entity: check.entity }) : app.place(check.call, grid, check.entity),
+  );
   const path = $derived(home && there ? pathBetween(home, there) : null);
   const placedBy = $derived(
     there?.by === "dxcc" ? "to the middle of its country" : there?.by === "callbook" ? "to its callbook locator" : "to its locator",
@@ -58,6 +66,9 @@
     {/if}
   </div>
   <NeedTags tier={check.tier} needs={check.needs} max={compact ? 3 : 6} short={compact} watch={check.watch} />
+  {#if home && there}
+    <PathForecast to={{ lat: there.lat, lon: there.lon }} name={check.call} {compact} />
+  {/if}
 
   {#if check.history.slots.length > 0}
     <table class="slots" aria-label="{check.entity?.name ?? check.call}: band and mode slots">

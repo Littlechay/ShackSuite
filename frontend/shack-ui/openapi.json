@@ -100,6 +100,25 @@
         }
       }
     },
+    "/api/v1/aurora": {
+      "get": {
+        "tags": [],
+        "summary": "The latest aurora forecast from NOAA SWPC's OVATION model: the chance of aurora overhead\nin each one-degree cell where it is at least 3 %. The first request starts the server\nfetching it (every 10 minutes); until the first fetch it has no cells.",
+        "operationId": "get_aurora",
+        "responses": {
+          "200": {
+            "description": "The latest forecast",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuroraMap"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/awards/map": {
       "get": {
         "tags": [],
@@ -350,6 +369,25 @@
         }
       }
     },
+    "/api/v1/drap": {
+      "get": {
+        "tags": [],
+        "summary": "The latest D-region absorption map from NOAA SWPC (D-RAP): the highest frequency losing\n1 dB to absorption, every 2° of latitude and 4° of longitude. The first request starts\nthe server fetching it (every 5 minutes); until then it has no grid.",
+        "operationId": "get_drap",
+        "responses": {
+          "200": {
+            "description": "The latest map",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrapMap"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dxcc": {
       "get": {
         "tags": [],
@@ -468,6 +506,224 @@
         }
       }
     },
+    "/api/v1/forecast/coverage": {
+      "get": {
+        "tags": [],
+        "summary": "The chance of a usable signal on one band from the station (or another place) to\neverywhere, every 2° of latitude and 4° of longitude, from the built-in model.",
+        "operationId": "get_coverage_forecast",
+        "parameters": [
+          {
+            "name": "band",
+            "in": "query",
+            "description": "The band (`20m`).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "description": "`ssb` (the default), `cw` or `ft8`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hours",
+            "in": "query",
+            "description": "Hours ahead of now (0 to 24, default 0).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "from_lat",
+            "in": "query",
+            "description": "Where from (degrees); the station's grid square when absent.",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "from_lon",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The map",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverageMap"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown band or mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No starting place given and no station grid square",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forecast/muf": {
+      "get": {
+        "tags": [],
+        "summary": "The MUF for a 3000 km hop around the world, from the built-in model corrected by the\nlatest ionosonde readings (which count for less the further ahead the forecast is).",
+        "operationId": "get_muf_forecast",
+        "parameters": [
+          {
+            "name": "hours",
+            "in": "query",
+            "description": "Hours ahead of now (0 to 24, default 0).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The map",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MufMap"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forecast/path": {
+      "get": {
+        "tags": [],
+        "summary": "A path's prospects through a UTC day, hour by hour, and now: the MUF, the LUF and the\nchance of a usable signal on each band, from the built-in model for a 100 W station, and\nthe greyline windows in the next 24 hours (or through the day asked for).",
+        "operationId": "get_path_forecast",
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "description": "Where to (degrees).",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "from_lat",
+            "in": "query",
+            "description": "Where from (degrees); the station's grid square when absent.",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "from_lon",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "description": "`ssb` (the default), `cw` or `ft8`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "description": "The UTC day (`2026-12-07`); today when absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The forecast",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PathForecast"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad place, mode or date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No starting place given and no station grid square",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/health": {
       "get": {
         "tags": [],
@@ -480,6 +736,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ionosondes": {
+      "get": {
+        "tags": [],
+        "summary": "The latest reading from each ionosonde: foF2 and the MUF for 3000 km, gathered by the\nGIRO network (through KC2G's propagation site). The first request starts the server\nfetching them (every 10 minutes).",
+        "operationId": "get_ionosondes",
+        "responses": {
+          "200": {
+            "description": "The latest readings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IonosondeSet"
                 }
               }
             }
@@ -2193,6 +2468,66 @@
   },
   "components": {
     "schemas": {
+      "AuroraMap": {
+        "type": "object",
+        "description": "The forecast as last fetched.",
+        "required": [
+          "cells",
+          "north_max",
+          "south_max"
+        ],
+        "properties": {
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              }
+            },
+            "description": "Each one-degree cell with a chance of at least [`MIN_CHANCE`] %, as\n`[longitude, latitude, chance]`: longitude −180 to 179 and latitude −90 to 90 (the\nmiddle of the cell, in whole degrees), chance 0 to 100."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fetched_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the server last fetched it (UTC), and why the last fetch failed, if it did."
+          },
+          "forecast": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The time the forecast is for (UTC, ISO 8601)."
+          },
+          "north_max": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The highest chance anywhere, north and south, for the key.",
+            "minimum": 0
+          },
+          "observed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the model's input was observed (UTC, ISO 8601), as SWPC gives it."
+          },
+          "south_max": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "AutoLookupStatus": {
         "type": "object",
         "description": "Automatic lookups of stations heard or spotted.",
@@ -2303,6 +2638,41 @@
           },
           "confirm": {
             "$ref": "#/components/schemas/ConfirmSources"
+          }
+        }
+      },
+      "BandOutlook": {
+        "type": "object",
+        "description": "One band's prospects on a path.",
+        "required": [
+          "band",
+          "reliability"
+        ],
+        "properties": {
+          "band": {
+            "type": "string"
+          },
+          "greyline": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The lift the greyline gives (dB, already in `reliability` and `snr`), when it is 1 dB\nor more."
+          },
+          "reliability": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The chance (0 to 100 %) of a usable signal.",
+            "minimum": 0
+          },
+          "snr": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The median signal-to-noise ratio (dB, in the mode's bandwidth), when the band is\nbelow the MUF."
           }
         }
       },
@@ -2819,6 +3189,45 @@
           }
         }
       },
+      "CoverageMap": {
+        "type": "object",
+        "description": "The chance of a usable signal from one place to everywhere, on one band.",
+        "required": [
+          "time",
+          "band",
+          "mode",
+          "from",
+          "r12",
+          "corrected_by",
+          "grid"
+        ],
+        "properties": {
+          "band": {
+            "type": "string"
+          },
+          "corrected_by": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "from": {
+            "$ref": "#/components/schemas/LatLon"
+          },
+          "grid": {
+            "$ref": "#/components/schemas/Grid",
+            "description": "Reliability (0 to 100 %), cell by cell."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "r12": {
+            "type": "number",
+            "format": "double"
+          },
+          "time": {
+            "type": "string"
+          }
+        }
+      },
       "Decode": {
         "type": "object",
         "description": "One decoded message.",
@@ -2913,6 +3322,70 @@
           "to_me": {
             "type": "boolean",
             "description": "The message is addressed to this station (`ZL2CH K1ABC FN42`, `ZL2CH K1ABC -12`), by\nsomeone else: a station calling or answering us. Filled in by the server."
+          }
+        }
+      },
+      "DrapMap": {
+        "type": "object",
+        "description": "The absorption map as last fetched.",
+        "required": [
+          "max"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fetched_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the server last fetched it (UTC), and why the last fetch failed, if it did."
+          },
+          "grid": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Grid",
+                "description": "The highest frequency affected by 1 dB of absorption (MHz), cell by cell."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "max": {
+            "type": "number",
+            "format": "float",
+            "description": "The highest value anywhere (MHz)."
+          },
+          "proton": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recovery": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valid_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The time the map is for, as SWPC gives it (\"2026-12-07 01:23 UTC\")."
+          },
+          "xray": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SWPC's words on the X-ray and proton levels, and how long until things recover."
           }
         }
       },
@@ -3035,6 +3508,122 @@
           "state": {
             "type": "string",
             "description": "`off`, `connecting`, `connected` or `retrying`."
+          }
+        }
+      },
+      "GreylineEnd": {
+        "type": "string",
+        "description": "One end of a path.",
+        "enum": [
+          "from",
+          "to"
+        ]
+      },
+      "GreylineWindow": {
+        "type": "object",
+        "description": "A greyline window on a path, for the forecast.",
+        "required": [
+          "band",
+          "start",
+          "peak",
+          "end",
+          "gain_db",
+          "at",
+          "event",
+          "both_ends",
+          "reliability",
+          "reliability_without"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/GreylineEnd",
+            "description": "The end whose sunrise or sunset gives the most, and which."
+          },
+          "band": {
+            "type": "string"
+          },
+          "both_ends": {
+            "type": "boolean",
+            "description": "Whether the other end is at its sunrise or sunset too (a mutual greyline)."
+          },
+          "end": {
+            "type": "string"
+          },
+          "event": {
+            "$ref": "#/components/schemas/SunEvent"
+          },
+          "gain_db": {
+            "type": "number",
+            "format": "double",
+            "description": "The lift at the peak (dB), on top of the model's usual signal."
+          },
+          "peak": {
+            "type": "string"
+          },
+          "reliability": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The chance (0 to 100 %) of a usable signal on the band at the peak, from the full\nmodel with the lift included.",
+            "minimum": 0
+          },
+          "reliability_without": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The same without the lift: the difference is what the window adds. A window on a\nband that is wide open anyway adds little.",
+            "minimum": 0
+          },
+          "start": {
+            "type": "string",
+            "description": "When it opens, peaks and closes (UTC, ISO 8601)."
+          }
+        }
+      },
+      "Grid": {
+        "type": "object",
+        "description": "A world map of one quantity, cell by cell: the value at the middle of each cell.",
+        "required": [
+          "lat0",
+          "lon0",
+          "dlat",
+          "dlon",
+          "rows",
+          "cols",
+          "values"
+        ],
+        "properties": {
+          "cols": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "dlat": {
+            "type": "number",
+            "format": "double",
+            "description": "The size of a cell (degrees)."
+          },
+          "dlon": {
+            "type": "number",
+            "format": "double"
+          },
+          "lat0": {
+            "type": "number",
+            "format": "double",
+            "description": "The latitude and longitude (degrees) of the middle of the south-west cell."
+          },
+          "lon0": {
+            "type": "number",
+            "format": "double"
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "Row by row from the south, each row west to east: `rows × cols` values."
           }
         }
       },
@@ -3242,6 +3831,98 @@
           }
         }
       },
+      "Ionosonde": {
+        "type": "object",
+        "description": "One station's latest reading.",
+        "required": [
+          "code",
+          "name",
+          "lat",
+          "lon",
+          "time"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The URSI station code (`AU930`) and name (`Austin, TX, USA`)."
+          },
+          "confidence": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The automatic scaling's confidence (0 to 100), if given."
+          },
+          "fof2": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "foF2 (MHz)."
+          },
+          "lat": {
+            "type": "number",
+            "format": "double"
+          },
+          "lon": {
+            "type": "number",
+            "format": "double",
+            "description": "Degrees east, −180 to 180."
+          },
+          "muf3000": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "MUF for a 3000 km hop (MHz)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who supplied it (`giro`, `noaa`, `ingv`)."
+          },
+          "time": {
+            "type": "string",
+            "description": "When it was measured (UTC, ISO 8601)."
+          }
+        }
+      },
+      "IonosondeSet": {
+        "type": "object",
+        "description": "The readings as last fetched.",
+        "required": [
+          "stations"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fetched_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the server last fetched them (UTC), and why the last fetch failed, if it did."
+          },
+          "stations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Ionosonde"
+            }
+          }
+        }
+      },
       "IslandMark": {
         "type": "object",
         "description": "An island group worked, placed where the first QSO with it was.",
@@ -3267,6 +3948,32 @@
             "type": "string"
           }
         }
+      },
+      "LatLon": {
+        "type": "object",
+        "description": "A place, for the responses below.",
+        "required": [
+          "lat",
+          "lon"
+        ],
+        "properties": {
+          "lat": {
+            "type": "number",
+            "format": "double"
+          },
+          "lon": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "Layer": {
+        "type": "string",
+        "description": "The layer that carries the highest frequencies on a path.",
+        "enum": [
+          "E",
+          "F2"
+        ]
       },
       "ListenerState": {
         "type": "string",
@@ -3359,6 +4066,45 @@
           }
         }
       },
+      "Mode": {
+        "type": "string",
+        "description": "What kind of signal: it sets the bandwidth and the signal-to-noise ratio needed.",
+        "enum": [
+          "ssb",
+          "cw",
+          "ft8"
+        ]
+      },
+      "MufMap": {
+        "type": "object",
+        "description": "The MUF for a 3000 km hop around the world, at a moment.",
+        "required": [
+          "time",
+          "r12",
+          "corrected_by",
+          "grid"
+        ],
+        "properties": {
+          "corrected_by": {
+            "type": "integer",
+            "description": "How many ionosonde readings corrected the median maps (none for a time well ahead).",
+            "minimum": 0
+          },
+          "grid": {
+            "$ref": "#/components/schemas/Grid",
+            "description": "MUF(3000) (MHz), cell by cell."
+          },
+          "r12": {
+            "type": "number",
+            "format": "double",
+            "description": "The smoothed sunspot number used."
+          },
+          "time": {
+            "type": "string",
+            "description": "The moment (UTC, ISO 8601)."
+          }
+        }
+      },
       "Need": {
         "type": "object",
         "description": "One thing a station would add: an award, how it is needed, and the entity, band, mode\ngroup, zone, state, square, prefix or reference concerned.",
@@ -3440,6 +4186,113 @@
             "type": "number",
             "format": "double",
             "description": "Degrees east."
+          }
+        }
+      },
+      "PathForecast": {
+        "type": "object",
+        "description": "A path's prospects through a day, and now.",
+        "required": [
+          "from",
+          "to",
+          "distance_km",
+          "bearing",
+          "mode",
+          "r12",
+          "now",
+          "hours"
+        ],
+        "properties": {
+          "bearing": {
+            "type": "number",
+            "format": "double",
+            "description": "The bearing from `from` (degrees from true north)."
+          },
+          "distance_km": {
+            "type": "number",
+            "format": "double"
+          },
+          "from": {
+            "$ref": "#/components/schemas/LatLon"
+          },
+          "greyline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GreylineWindow"
+            },
+            "description": "The greyline windows on the bands from 160 m to 17 m in the 24 hours from now (or\nthrough the UTC day asked for), soonest first: the times between whole hours when\nsunrise or sunset at one end lifts the path."
+          },
+          "hours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PathOutlook"
+            },
+            "description": "Each hour of the UTC day (00 to 23), on the hour."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "now": {
+            "$ref": "#/components/schemas/PathOutlook",
+            "description": "Now, corrected by the latest ionosonde readings."
+          },
+          "r12": {
+            "type": "number",
+            "format": "double"
+          },
+          "to": {
+            "$ref": "#/components/schemas/LatLon"
+          }
+        }
+      },
+      "PathOutlook": {
+        "type": "object",
+        "description": "A path's prospects at one moment.",
+        "required": [
+          "time",
+          "muf",
+          "layer",
+          "hops",
+          "elevation",
+          "bands"
+        ],
+        "properties": {
+          "bands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BandOutlook"
+            }
+          },
+          "elevation": {
+            "type": "number",
+            "format": "double",
+            "description": "The take-off angle (degrees)."
+          },
+          "hops": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "layer": {
+            "$ref": "#/components/schemas/Layer",
+            "description": "The layer carrying the MUF, and how many hops."
+          },
+          "luf": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The lowest frequency a usable signal is likely on (MHz), if any below the MUF."
+          },
+          "muf": {
+            "type": "number",
+            "format": "double",
+            "description": "The median MUF (MHz)."
+          },
+          "time": {
+            "type": "string",
+            "description": "When (UTC, ISO 8601)."
           }
         }
       },
@@ -4888,6 +5741,24 @@
           "confirmed"
         ]
       },
+      "SmoothedSsn": {
+        "type": "object",
+        "description": "A month's predicted smoothed sunspot number.",
+        "required": [
+          "month",
+          "ssn"
+        ],
+        "properties": {
+          "month": {
+            "type": "string",
+            "description": "`2026-12`."
+          },
+          "ssn": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "SolarIndices": {
         "type": "object",
         "description": "The indices as last fetched. Each is `None` until its file has been read.",
@@ -4942,6 +5813,13 @@
               "null"
             ],
             "description": "When the flux was measured (UTC, ISO 8601)."
+          },
+          "smoothed_ssn": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SmoothedSsn"
+            },
+            "description": "The predicted 12-month smoothed sunspot number, month by month from the current one."
           },
           "ssn": {
             "type": [
@@ -5323,6 +6201,14 @@
           }
         },
         "additionalProperties": false
+      },
+      "SunEvent": {
+        "type": "string",
+        "description": "Sunrise or sunset.",
+        "enum": [
+          "sunrise",
+          "sunset"
+        ]
       },
       "SyncFailure": {
         "type": "object",

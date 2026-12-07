@@ -41,6 +41,14 @@ pub enum ServerEvent {
     RigState(Box<RigState>),
     /// New sun and geomagnetic indices from NOAA.
     Solar(Box<shackcore::solar::SolarIndices>),
+    /// A new aurora forecast from NOAA.
+    Aurora(std::sync::Arc<shackcore::aurora::AuroraMap>),
+    /// A new D-region absorption map from NOAA.
+    Drap(std::sync::Arc<shackcore::drap::DrapMap>),
+    /// New ionosonde readings.
+    Ionosondes(std::sync::Arc<shackcore::ionosonde::IonosondeSet>),
+    /// The MUF map for now, worked out again.
+    Muf(std::sync::Arc<shackcore::ionosphere::predict::MufMap>),
     /// The server changed many QSOs at once (confirmations downloaded, countries fixed), so
     /// clients showing the log should reload it.
     LogChanged,
@@ -56,6 +64,10 @@ impl ServerEvent {
             Self::WsjtxStatus(s) => ("wsjtx_status", serde_json::to_string(s)),
             Self::WsjtxDecode(d) => ("wsjtx_decode", serde_json::to_string(d)),
             Self::Solar(s) => ("solar", serde_json::to_string(s)),
+            Self::Aurora(a) => ("aurora", serde_json::to_string(a.as_ref())),
+            Self::Drap(d) => ("drap", serde_json::to_string(d.as_ref())),
+            Self::Ionosondes(i) => ("ionosondes", serde_json::to_string(i.as_ref())),
+            Self::Muf(m) => ("muf", serde_json::to_string(m.as_ref())),
             Self::WsjtxClear => ("wsjtx_clear", Ok("{}".to_owned())),
             Self::QsoLogged(q) => ("qso_logged", serde_json::to_string(q)),
             Self::QsoUpdated(id) => ("qso_updated", Ok(format!("{{\"id\":{id}}}"))),

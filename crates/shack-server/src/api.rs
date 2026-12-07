@@ -27,8 +27,7 @@ use shackcore::qso::{LoggedStation, LoggedStationList, Qso, QsoData, QsoList};
 use shackcore::spot::{Spot, SpotList, SpotStatus, Worked};
 use shackcore::wsjtx::{
     Decode, Heard, ListenerState, QsoLoggedEvent, WsjtxCallRequest, WsjtxCallResult,
-    WsjtxConfigureRequest, WsjtxHaltRequest, WsjtxLink,
-    WsjtxSettings, WsjtxStatus,
+    WsjtxConfigureRequest, WsjtxHaltRequest, WsjtxLink, WsjtxSettings, WsjtxStatus,
 };
 
 use crate::dxcc::DxccStatus;
@@ -84,6 +83,12 @@ const MAX_PAGE_SIZE: i64 = 1000;
         lookup_dxcc,
         get_award_map,
         get_solar,
+        get_aurora,
+        get_drap,
+        get_ionosondes,
+        get_muf_forecast,
+        get_path_forecast,
+        get_coverage_forecast,
         get_prop_paths,
         get_prop_settings,
         put_prop_settings,
@@ -130,6 +135,23 @@ const MAX_PAGE_SIZE: i64 = 1000;
         AwardSettings,
         shackcore::history::AwardMap,
         shackcore::solar::SolarIndices,
+        shackcore::aurora::AuroraMap,
+        shackcore::drap::DrapMap,
+        shackcore::ionosonde::IonosondeSet,
+        shackcore::ionosonde::Ionosonde,
+        shackcore::ionosphere::Grid,
+        shackcore::ionosphere::predict::MufMap,
+        shackcore::ionosphere::predict::PathForecast,
+        shackcore::ionosphere::predict::PathOutlook,
+        shackcore::ionosphere::predict::BandOutlook,
+        shackcore::ionosphere::greyline::GreylineWindow,
+        shackcore::ionosphere::greyline::GreylineEnd,
+        shackcore::ionosphere::greyline::SunEvent,
+        shackcore::ionosphere::predict::CoverageMap,
+        shackcore::ionosphere::predict::LatLon,
+        shackcore::ionosphere::predict::Layer,
+        shackcore::ionosphere::predict::Mode,
+        shackcore::solar::SmoothedSsn,
         shackcore::propagation::PropPath,
         shackcore::propagation::PathEnd,
         shackcore::propagation::PathSource,
@@ -966,6 +988,190 @@ async fn lookup_dxcc(
 )]
 async fn get_solar(State(state): State<AppState>) -> Json<shackcore::solar::SolarIndices> {
     Json(state.solar.latest())
+}
+
+/// The latest aurora forecast from NOAA SWPC's OVATION model: the chance of aurora overhead
+/// in each one-degree cell where it is at least 3 %. The first request starts the server
+/// fetching it (every 10 minutes); until the first fetch it has no cells.
+#[utoipa::path(
+    get,
+    path = "/api/v1/aurora",
+    responses((status = 200, description = "The latest forecast", body = shackcore::aurora::AuroraMap))
+)]
+async fn get_aurora(State(state): State<AppState>) -> Json<shackcore::aurora::AuroraMap> {
+    Json((*state.aurora.latest()).clone())
+}
+
+/// The latest D-region absorption map from NOAA SWPC (D-RAP): the highest frequency losing
+/// 1 dB to absorption, every 2° of latitude and 4° of longitude. The first request starts
+/// the server fetching it (every 5 minutes); until then it has no grid.
+#[utoipa::path(
+    get,
+    path = "/api/v1/drap",
+    responses((status = 200, description = "The latest map", body = shackcore::drap::DrapMap))
+)]
+async fn get_drap(State(state): State<AppState>) -> Json<shackcore::drap::DrapMap> {
+    Json((*state.drap.latest()).clone())
+}
+
+/// The latest reading from each ionosonde: foF2 and the MUF for 3000 km, gathered by the
+/// GIRO network (through KC2G's propagation site). The first request starts the server
+/// fetching them (every 10 minutes).
+#[utoipa::path(
+    get,
+    path = "/api/v1/ionosondes",
+    responses((status = 200, description = "The latest readings", body = shackcore::ionosonde::IonosondeSet))
+)]
+async fn get_ionosondes(State(state): State<AppState>) -> Json<shackcore::ionosonde::IonosondeSet> {
+    Json((*state.ionosondes.latest()).clone())
+}
+
+/// How far ahead to forecast.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct AheadParams {
+    /// Hours ahead of now (0 to 24, default 0).
+    hours: Option<u32>,
+}
+
+/// The MUF for a 3000 km hop around the world, from the built-in model corrected by the
+/// latest ionosonde readings (which count for less the further ahead the forecast is).
+#[utoipa::path(
+    get,
+    path = "/api/v1/forecast/muf",
+    params(AheadParams),
+    responses((status = 200, description = "The map", body = shackcore::ionosphere::predict::MufMap))
+)]
+async fn get_muf_forecast(
+    State(state): State<AppState>,
+    Query(p): Query<AheadParams>,
+) -> Json<shackcore::ionosphere::predict::MufMap> {
+    Json((*state.forecast.muf(p.hours.unwrap_or(0)).await).clone())
+}
+
+fn place(
+    lat: Option<f64>,
+    lon: Option<f64>,
+    what: &str,
+) -> Result<Option<shackcore::ionosphere::predict::LatLon>, ApiError> {
+    match (lat, lon) {
+        (None, None) => Ok(None),
+        (Some(lat), Some(lon))
+            if (-90.0..=90.0).contains(&lat) && (-180.0..=360.0).contains(&lon) =>
+        {
+            Ok(Some(shackcore::ionosphere::predict::LatLon { lat, lon }))
+        }
+        _ => Err(ApiError::BadRequest(format!(
+            "{what} needs a latitude (−90 to 90) and a longitude"
+        ))),
+    }
+}
+
+fn forecast_mode(mode: Option<&str>) -> Result<shackcore::ionosphere::predict::Mode, ApiError> {
+    mode.map_or(Ok(shackcore::ionosphere::predict::Mode::default()), |m| {
+        shackcore::ionosphere::predict::Mode::parse(m)
+            .ok_or_else(|| ApiError::BadRequest(format!("unknown mode {m:?}: use ssb, cw or ft8")))
+    })
+}
+
+impl From<crate::forecast::ForecastError> for ApiError {
+    fn from(e: crate::forecast::ForecastError) -> Self {
+        match e {
+            crate::forecast::ForecastError::NoStation => ApiError::NotFound(
+                "the station's grid square is not set, so there is nowhere to forecast from".into(),
+            ),
+            crate::forecast::ForecastError::Database(e) => e.into(),
+        }
+    }
+}
+
+/// Which path to forecast.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct PathForecastParams {
+    /// Where to (degrees).
+    lat: f64,
+    lon: f64,
+    /// Where from (degrees); the station's grid square when absent.
+    from_lat: Option<f64>,
+    from_lon: Option<f64>,
+    /// `ssb` (the default), `cw` or `ft8`.
+    mode: Option<String>,
+    /// The UTC day (`2026-12-07`); today when absent.
+    date: Option<String>,
+}
+
+/// A path's prospects through a UTC day, hour by hour, and now: the MUF, the LUF and the
+/// chance of a usable signal on each band, from the built-in model for a 100 W station, and
+/// the greyline windows in the next 24 hours (or through the day asked for).
+#[utoipa::path(
+    get,
+    path = "/api/v1/forecast/path",
+    params(PathForecastParams),
+    responses(
+        (status = 200, description = "The forecast", body = shackcore::ionosphere::predict::PathForecast),
+        (status = 400, description = "Bad place, mode or date", body = ErrorResponse),
+        (status = 404, description = "No starting place given and no station grid square", body = ErrorResponse)
+    )
+)]
+async fn get_path_forecast(
+    State(state): State<AppState>,
+    Query(p): Query<PathForecastParams>,
+) -> Result<Json<shackcore::ionosphere::predict::PathForecast>, ApiError> {
+    let to = place(Some(p.lat), Some(p.lon), "the place")?.expect("both given");
+    let from = place(p.from_lat, p.from_lon, "the starting place")?;
+    let mode = forecast_mode(p.mode.as_deref())?;
+    let day = match p.date.as_deref() {
+        None | Some("") => None,
+        Some(d) => Some(
+            shackcore::ionosonde::unix_from_iso(&format!("{d}T00:00:00"))
+                .ok_or_else(|| ApiError::BadRequest(format!("{d:?} is not a date (2026-12-07)")))?,
+        ),
+    };
+    Ok(Json(state.forecast.path(from, to, mode, day).await?))
+}
+
+/// Which coverage map.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct CoverageParams {
+    /// The band (`20m`).
+    band: String,
+    /// `ssb` (the default), `cw` or `ft8`.
+    mode: Option<String>,
+    /// Hours ahead of now (0 to 24, default 0).
+    hours: Option<u32>,
+    /// Where from (degrees); the station's grid square when absent.
+    from_lat: Option<f64>,
+    from_lon: Option<f64>,
+}
+
+/// The chance of a usable signal on one band from the station (or another place) to
+/// everywhere, every 2° of latitude and 4° of longitude, from the built-in model.
+#[utoipa::path(
+    get,
+    path = "/api/v1/forecast/coverage",
+    params(CoverageParams),
+    responses(
+        (status = 200, description = "The map", body = shackcore::ionosphere::predict::CoverageMap),
+        (status = 400, description = "Unknown band or mode", body = ErrorResponse),
+        (status = 404, description = "No starting place given and no station grid square", body = ErrorResponse)
+    )
+)]
+async fn get_coverage_forecast(
+    State(state): State<AppState>,
+    Query(p): Query<CoverageParams>,
+) -> Result<Json<shackcore::ionosphere::predict::CoverageMap>, ApiError> {
+    let band = p.band.trim().to_ascii_lowercase();
+    let mhz = shackcore::ionosphere::predict::band_mhz(&band)
+        .ok_or_else(|| ApiError::BadRequest(format!("no forecast for the {band} band")))?;
+    let from = place(p.from_lat, p.from_lon, "the starting place")?;
+    let mode = forecast_mode(p.mode.as_deref())?;
+    let map = state
+        .forecast
+        .coverage(from, &band, mhz, mode, p.hours.unwrap_or(0))
+        .await?;
+    Ok(Json((*map).clone()))
 }
 
 /// Which propagation paths to give.
@@ -1880,6 +2086,12 @@ pub fn app(state: AppState) -> Router {
         .route("/dxcc/lookup", get(lookup_dxcc))
         .route("/awards/map", get(get_award_map))
         .route("/solar", get(get_solar))
+        .route("/aurora", get(get_aurora))
+        .route("/drap", get(get_drap))
+        .route("/ionosondes", get(get_ionosondes))
+        .route("/forecast/muf", get(get_muf_forecast))
+        .route("/forecast/path", get(get_path_forecast))
+        .route("/forecast/coverage", get(get_coverage_forecast))
         .route("/prop/paths", get(get_prop_paths))
         .route(
             "/prop/settings",

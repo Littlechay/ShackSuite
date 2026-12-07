@@ -2,6 +2,8 @@
   import { TIER_LABEL, NEEDED_TIERS, needText, tierClass, type Need, type Tier } from "@shacksuite/ui";
   import type { Snippet } from "svelte";
   import NeedTags from "./NeedTags.svelte";
+  import { cardForecasts } from "./cardForecast.svelte";
+  import { chanceWords } from "@shacksuite/ui";
 
   interface Props {
     call: string;
@@ -28,6 +30,10 @@
     action: string;
     onclick: () => void;
     ondblclick?: () => void;
+    /** A right-click (or the menu key): the station menu. */
+    oncontextmenu?: (e: MouseEvent) => void;
+    /** For the forecast line: the band and mode it was spotted or heard on, and where it is. */
+    path?: { band?: string | null; mode?: string | null; at?: { lat: number; lon: number } | null } | null;
   }
   let {
     call,
@@ -47,10 +53,20 @@
     action,
     onclick,
     ondblclick,
+    oncontextmenu,
+    path = null,
   }: Props = $props();
 
+  const forecast = $derived(path ? cardForecasts.get(path.band, path.mode, path.at) : null);
+  const forecastText = $derived(
+    forecast
+      ? `Forecast now: ${forecast.band} ${forecast.mode.toUpperCase()} ${Math.round(forecast.chance)}%, ${chanceWords(forecast.chance)}` +
+          (forecast.heard ? `; ${forecast.band} heard on this path in the last 30 minutes` : "")
+      : "",
+  );
+
   const label = $derived(
-    [call, suspect ? "possibly misread" : "", watch ? `watch list: ${watch}` : "", TIER_LABEL[tier], ...needs.map(needText), leftTitle || left, right].filter(Boolean).join(", "),
+    [call, suspect ? "possibly misread" : "", watch ? `watch list: ${watch}` : "", TIER_LABEL[tier], ...needs.map(needText), leftTitle || left, right, forecastText].filter(Boolean).join(", "),
   );
 </script>
 
@@ -66,6 +82,7 @@
   aria-label="{label}. {action}"
   {onclick}
   {ondblclick}
+  {oncontextmenu}
 >
   <span class="top">
     <span class="call">{call}</span>
@@ -73,5 +90,12 @@
   </span>
   <span class="line"><span title={leftTitle || undefined}>{left}</span><span>{right}</span></span>
   {#if activity}<span class="line">{@render activity()}</span>{/if}
+  {#if forecast}
+    <span class="line card-forecast" title="{forecastText}. From the built-in model, for 100 W and simple antennas; right-click for the day chart.">
+      <span class="cf-meter" aria-hidden="true"><span style="width: {Math.round(forecast.chance)}%"></span></span>
+      <span>Forecast <span class="mono">{Math.round(forecast.chance)}%</span></span>
+      {#if forecast.heard}<span class="cf-heard"><span class="pf-heard" aria-hidden="true"></span>heard</span>{/if}
+    </span>
+  {/if}
   <NeedTags {tier} {needs} max={3} short {watch} {suspect} />
 </button>

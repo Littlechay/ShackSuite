@@ -24,6 +24,9 @@ pub struct ParsedSpot {
     pub time_hhmm: Option<String>,
     /// A locator given at the end of the line (some nodes add one), if present.
     pub grid: Option<String>,
+    /// The date (`YYYY-MM-DD`, UTC), when the line gives one. Live `DX de` spots carry only a
+    /// time; the lines a node lists in answer to `sh/dx` carry the date as well.
+    pub date: Option<String>,
 }
 
 /// Parses a `DX de SPOTTER:  14074.0  DXCALL  comment  1234Z [grid]` line.
@@ -87,7 +90,84 @@ pub fn parse_spot_line(line: &str) -> Option<ParsedSpot> {
         comment,
         time_hhmm,
         grid,
+        date: None,
     })
+}
+
+/// Parses a line of a node's answer to `sh/dx` (`show/dx`), the spots it already holds:
+///
+/// ```text
+///   14074.0 F4HSR        6-Dec-2026 2121Z FT8 JN09>JN16             <F4DJG>
+/// ```
+///
+/// DX Spider, AR-Cluster and CC Cluster all list spots this way: frequency, the spotted
+/// station, the date, the time, the comment and the spotter in angle brackets. Returns `None`
+/// for anything else, so it is safe to try on every line the node sends.
+pub fn parse_show_dx_line(line: &str) -> Option<ParsedSpot> {
+    let mut tokens: Vec<&str> = line.split_whitespace().collect();
+    if tokens.len() < 5 {
+        return None;
+    }
+    let last = tokens.pop()?;
+    let spotter = last
+        .strip_prefix('<')?
+        .strip_suffix('>')?
+        .trim()
+        .to_ascii_uppercase();
+    if spotter.is_empty()
+        || spotter.len() > 20
+        || !spotter
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '#'))
+    {
+        return None;
+    }
+    let freq_khz: f64 = tokens[0].parse().ok()?;
+    if !(1.0..=3_000_000.0).contains(&freq_khz) {
+        return None;
+    }
+    let dx_call = validate::callsign(tokens[1]).ok()?;
+    let date = parse_date_token(tokens[2])?;
+    let time_hhmm = parse_time_token(tokens[3])?;
+    let comment: String = tokens[4..]
+        .join(" ")
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_COMMENT_CHARS)
+        .collect();
+    Some(ParsedSpot {
+        spotter,
+        dx_call,
+        freq_khz,
+        comment,
+        time_hhmm: Some(time_hhmm),
+        grid: None,
+        date: Some(date),
+    })
+}
+
+/// `6-Dec-2026` to `"2026-12-06"`, if it is a real date.
+fn parse_date_token(token: &str) -> Option<String> {
+    const MONTHS: [&str; 12] = [
+        "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
+    ];
+    let mut parts = token.split('-');
+    let (day, month, year) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() || !(1..=2).contains(&day.len()) || year.len() != 4 {
+        return None;
+    }
+    let day: u32 = day.parse().ok()?;
+    let year: u32 = year.parse().ok()?;
+    let month = MONTHS.iter().position(|m| m.eq_ignore_ascii_case(month))? as u32 + 1;
+    let leap = (year.is_multiple_of(4) && !year.is_multiple_of(100)) || year.is_multiple_of(400);
+    let days_in_month = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    ((1..=days_in_month).contains(&day) && (1990..=2200).contains(&year))
+        .then(|| format!("{year:04}-{month:02}-{day:02}"))
 }
 
 /// `1234Z` to `"1234"`, if it is a valid time of day.
@@ -502,6 +582,46 @@ mod tests {
         ] {
             assert_eq!(parse_spot_line(line), None, "{line:?}");
         }
+    }
+
+    #[test]
+    fn parses_the_lines_a_node_lists_for_sh_dx() {
+        // As DX Spider sends them.
+        let s = parse_show_dx_line(
+            "  14074.0 F4HSR        6-Dec-2026 2121Z FT8 JN09>JN16             <F4DJG>",
+        )
+        .unwrap();
+        assert_eq!(s.spotter, "F4DJG");
+        assert_eq!(s.dx_call, "F4HSR");
+        assert_eq!(s.freq_khz, 14074.0);
+        assert_eq!(s.comment, "FT8 JN09>JN16");
+        assert_eq!(s.time_hhmm.as_deref(), Some("2121"));
+        assert_eq!(s.date.as_deref(), Some("2026-12-06"));
+
+        // No comment, a two-digit day, a skimmer spotter.
+        let s = parse_show_dx_line("21300.0 AI7HE  16-Nov-2026 0405Z <W4MTO-#>").unwrap();
+        assert_eq!(s.comment, "");
+        assert_eq!(s.spotter, "W4MTO-#");
+        assert_eq!(s.date.as_deref(), Some("2026-11-16"));
+    }
+
+    #[test]
+    fn rejects_lines_that_are_not_sh_dx_spots() {
+        for line in [
+            "",
+            "ZL1OSC de 9M2PJU-2  6-Dec-2026 2122Z dxspider >",
+            "DX de K1ABC: 14074.0 G4XYZ FT8 1200Z",
+            "14074.0 G4XYZ 6-Dec-2026 2121Z FT8 F4DJG",
+            "14074.0 G4XYZ 31-Feb-2026 2121Z FT8 <F4DJG>",
+            "14074.0 G4XYZ 6-Dec-2026 2575Z FT8 <F4DJG>",
+            "14074.0 !!! 6-Dec-2026 2121Z FT8 <F4DJG>",
+            "notafreq G4XYZ 6-Dec-2026 2121Z <F4DJG>",
+            "14074.0 G4XYZ 6-Dec-2026 2121Z <>",
+        ] {
+            assert_eq!(parse_show_dx_line(line), None, "{line:?}");
+        }
+        // A live spot is not taken for a listed one, nor the other way round.
+        assert!(parse_spot_line("  14074.0 F4HSR 6-Dec-2026 2121Z FT8 <F4DJG>").is_none());
     }
 
     #[test]

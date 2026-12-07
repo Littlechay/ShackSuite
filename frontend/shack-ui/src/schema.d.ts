@@ -46,6 +46,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/aurora": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The latest aurora forecast from NOAA SWPC's OVATION model: the chance of aurora overhead
+         *     in each one-degree cell where it is at least 3 %. The first request starts the server
+         *     fetching it (every 10 minutes); until the first fetch it has no cells.
+         */
+        get: operations["get_aurora"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/awards/map": {
         parameters: {
             query?: never;
@@ -173,6 +194,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/drap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The latest D-region absorption map from NOAA SWPC (D-RAP): the highest frequency losing
+         *     1 dB to absorption, every 2° of latitude and 4° of longitude. The first request starts
+         *     the server fetching it (every 5 minutes); until then it has no grid.
+         */
+        get: operations["get_drap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dxcc": {
         parameters: {
             query?: never;
@@ -249,6 +291,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/forecast/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The chance of a usable signal on one band from the station (or another place) to
+         *     everywhere, every 2° of latitude and 4° of longitude, from the built-in model.
+         */
+        get: operations["get_coverage_forecast"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/forecast/muf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The MUF for a 3000 km hop around the world, from the built-in model corrected by the
+         *     latest ionosonde readings (which count for less the further ahead the forecast is).
+         */
+        get: operations["get_muf_forecast"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/forecast/path": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A path's prospects through a UTC day, hour by hour, and now: the MUF, the LUF and the
+         *     chance of a usable signal on each band, from the built-in model for a 100 W station, and
+         *     the greyline windows in the next 24 hours (or through the day asked for).
+         */
+        get: operations["get_path_forecast"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -258,6 +361,27 @@ export interface paths {
         };
         /** Reports that the server is up. */
         get: operations["health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ionosondes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The latest reading from each ionosonde: foF2 and the MUF for 3000 km, gathered by the
+         *     GIRO network (through KC2G's propagation site). The first request starts the server
+         *     fetching them (every 10 minutes).
+         */
+        get: operations["get_ionosondes"];
         put?: never;
         post?: never;
         delete?: never;
@@ -994,6 +1118,29 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description The forecast as last fetched. */
+        AuroraMap: {
+            /**
+             * @description Each one-degree cell with a chance of at least [`MIN_CHANCE`] %, as
+             *     `[longitude, latitude, chance]`: longitude −180 to 179 and latitude −90 to 90 (the
+             *     middle of the cell, in whole degrees), chance 0 to 100.
+             */
+            cells: number[][];
+            error?: string | null;
+            /** @description When the server last fetched it (UTC), and why the last fetch failed, if it did. */
+            fetched_at?: string | null;
+            /** @description The time the forecast is for (UTC, ISO 8601). */
+            forecast?: string | null;
+            /**
+             * Format: int32
+             * @description The highest chance anywhere, north and south, for the key.
+             */
+            north_max: number;
+            /** @description When the model's input was observed (UTC, ISO 8601), as SWPC gives it. */
+            observed?: string | null;
+            /** Format: int32 */
+            south_max: number;
+        };
         /** @description Automatic lookups of stations heard or spotted. */
         AutoLookupStatus: {
             /**
@@ -1035,6 +1182,27 @@ export interface components {
             /** @description The awards to show needs for. Empty shows none (only new call, worked, confirmed). */
             awards: components["schemas"]["Award"][];
             confirm: components["schemas"]["ConfirmSources"];
+        };
+        /** @description One band's prospects on a path. */
+        BandOutlook: {
+            band: string;
+            /**
+             * Format: double
+             * @description The lift the greyline gives (dB, already in `reliability` and `snr`), when it is 1 dB
+             *     or more.
+             */
+            greyline?: number | null;
+            /**
+             * Format: int32
+             * @description The chance (0 to 100 %) of a usable signal.
+             */
+            reliability: number;
+            /**
+             * Format: double
+             * @description The median signal-to-noise ratio (dB, in the mode's bandwidth), when the band is
+             *     below the MUF.
+             */
+            snr?: number | null;
         };
         /** @description One band's row of an entity's slots. */
         BandSlots: {
@@ -1233,6 +1401,18 @@ export interface components {
              */
             total: number;
         };
+        /** @description The chance of a usable signal from one place to everywhere, on one band. */
+        CoverageMap: {
+            band: string;
+            corrected_by: number;
+            from: components["schemas"]["LatLon"];
+            /** @description Reliability (0 to 100 %), cell by cell. */
+            grid: components["schemas"]["Grid"];
+            mode: components["schemas"]["Mode"];
+            /** Format: double */
+            r12: number;
+            time: string;
+        };
         /** @description One decoded message. */
         Decode: {
             /** @description The calling station's DXCC entity, when DXCC data is loaded. */
@@ -1268,6 +1448,24 @@ export interface components {
              *     someone else: a station calling or answering us. Filled in by the server.
              */
             to_me?: boolean;
+        };
+        /** @description The absorption map as last fetched. */
+        DrapMap: {
+            error?: string | null;
+            /** @description When the server last fetched it (UTC), and why the last fetch failed, if it did. */
+            fetched_at?: string | null;
+            grid?: components["schemas"]["Grid"] | null;
+            /**
+             * Format: float
+             * @description The highest value anywhere (MHz).
+             */
+            max: number;
+            proton?: string | null;
+            recovery?: string | null;
+            /** @description The time the map is for, as SWPC gives it ("2026-12-07 01:23 UTC"). */
+            valid_at?: string | null;
+            /** @description SWPC's words on the X-ray and proton levels, and how long until things recover. */
+            xray?: string | null;
         };
         /** @description What is known about the loaded `cty.dat`. */
         DxccStatus: {
@@ -1317,6 +1515,62 @@ export interface components {
             per_minute: number;
             /** @description `off`, `connecting`, `connected` or `retrying`. */
             state: string;
+        };
+        /**
+         * @description One end of a path.
+         * @enum {string}
+         */
+        GreylineEnd: "from" | "to";
+        /** @description A greyline window on a path, for the forecast. */
+        GreylineWindow: {
+            /** @description The end whose sunrise or sunset gives the most, and which. */
+            at: components["schemas"]["GreylineEnd"];
+            band: string;
+            /** @description Whether the other end is at its sunrise or sunset too (a mutual greyline). */
+            both_ends: boolean;
+            end: string;
+            event: components["schemas"]["SunEvent"];
+            /**
+             * Format: double
+             * @description The lift at the peak (dB), on top of the model's usual signal.
+             */
+            gain_db: number;
+            peak: string;
+            /**
+             * Format: int32
+             * @description The chance (0 to 100 %) of a usable signal on the band at the peak, from the full
+             *     model with the lift included.
+             */
+            reliability: number;
+            /**
+             * Format: int32
+             * @description The same without the lift: the difference is what the window adds. A window on a
+             *     band that is wide open anyway adds little.
+             */
+            reliability_without: number;
+            /** @description When it opens, peaks and closes (UTC, ISO 8601). */
+            start: string;
+        };
+        /** @description A world map of one quantity, cell by cell: the value at the middle of each cell. */
+        Grid: {
+            cols: number;
+            /**
+             * Format: double
+             * @description The size of a cell (degrees).
+             */
+            dlat: number;
+            /** Format: double */
+            dlon: number;
+            /**
+             * Format: double
+             * @description The latitude and longitude (degrees) of the middle of the south-west cell.
+             */
+            lat0: number;
+            /** Format: double */
+            lon0: number;
+            rows: number;
+            /** @description Row by row from the south, each row west to east: `rows × cols` values. */
+            values: number[];
         };
         /** @description Response body of the server health endpoint. */
         HealthResponse: {
@@ -1402,6 +1656,45 @@ export interface components {
              */
             updated: number;
         };
+        /** @description One station's latest reading. */
+        Ionosonde: {
+            /** @description The URSI station code (`AU930`) and name (`Austin, TX, USA`). */
+            code: string;
+            /**
+             * Format: double
+             * @description The automatic scaling's confidence (0 to 100), if given.
+             */
+            confidence?: number | null;
+            /**
+             * Format: double
+             * @description foF2 (MHz).
+             */
+            fof2?: number | null;
+            /** Format: double */
+            lat: number;
+            /**
+             * Format: double
+             * @description Degrees east, −180 to 180.
+             */
+            lon: number;
+            /**
+             * Format: double
+             * @description MUF for a 3000 km hop (MHz).
+             */
+            muf3000?: number | null;
+            name: string;
+            /** @description Who supplied it (`giro`, `noaa`, `ingv`). */
+            source?: string | null;
+            /** @description When it was measured (UTC, ISO 8601). */
+            time: string;
+        };
+        /** @description The readings as last fetched. */
+        IonosondeSet: {
+            error?: string | null;
+            /** @description When the server last fetched them (UTC), and why the last fetch failed, if it did. */
+            fetched_at?: string | null;
+            stations: components["schemas"]["Ionosonde"][];
+        };
         /** @description An island group worked, placed where the first QSO with it was. */
         IslandMark: {
             confirmed: boolean;
@@ -1411,6 +1704,18 @@ export interface components {
             lon: number;
             reference: string;
         };
+        /** @description A place, for the responses below. */
+        LatLon: {
+            /** Format: double */
+            lat: number;
+            /** Format: double */
+            lon: number;
+        };
+        /**
+         * @description The layer that carries the highest frequencies on a path.
+         * @enum {string}
+         */
+        Layer: "E" | "F2";
         /**
          * @description What the WSJT-X listener is doing.
          * @enum {string}
@@ -1449,6 +1754,25 @@ export interface components {
             total: number;
         };
         /**
+         * @description What kind of signal: it sets the bandwidth and the signal-to-noise ratio needed.
+         * @enum {string}
+         */
+        Mode: "ssb" | "cw" | "ft8";
+        /** @description The MUF for a 3000 km hop around the world, at a moment. */
+        MufMap: {
+            /** @description How many ionosonde readings corrected the median maps (none for a time well ahead). */
+            corrected_by: number;
+            /** @description MUF(3000) (MHz), cell by cell. */
+            grid: components["schemas"]["Grid"];
+            /**
+             * Format: double
+             * @description The smoothed sunspot number used.
+             */
+            r12: number;
+            /** @description The moment (UTC, ISO 8601). */
+            time: string;
+        };
+        /**
          * @description One thing a station would add: an award, how it is needed, and the entity, band, mode
          *     group, zone, state, square, prefix or reference concerned.
          */
@@ -1484,6 +1808,56 @@ export interface components {
              * @description Degrees east.
              */
             lon: number;
+        };
+        /** @description A path's prospects through a day, and now. */
+        PathForecast: {
+            /**
+             * Format: double
+             * @description The bearing from `from` (degrees from true north).
+             */
+            bearing: number;
+            /** Format: double */
+            distance_km: number;
+            from: components["schemas"]["LatLon"];
+            /**
+             * @description The greyline windows on the bands from 160 m to 17 m in the 24 hours from now (or
+             *     through the UTC day asked for), soonest first: the times between whole hours when
+             *     sunrise or sunset at one end lifts the path.
+             */
+            greyline?: components["schemas"]["GreylineWindow"][];
+            /** @description Each hour of the UTC day (00 to 23), on the hour. */
+            hours: components["schemas"]["PathOutlook"][];
+            mode: components["schemas"]["Mode"];
+            /** @description Now, corrected by the latest ionosonde readings. */
+            now: components["schemas"]["PathOutlook"];
+            /** Format: double */
+            r12: number;
+            to: components["schemas"]["LatLon"];
+        };
+        /** @description A path's prospects at one moment. */
+        PathOutlook: {
+            bands: components["schemas"]["BandOutlook"][];
+            /**
+             * Format: double
+             * @description The take-off angle (degrees).
+             */
+            elevation: number;
+            /** Format: int32 */
+            hops: number;
+            /** @description The layer carrying the MUF, and how many hops. */
+            layer: components["schemas"]["Layer"];
+            /**
+             * Format: double
+             * @description The lowest frequency a usable signal is likely on (MHz), if any below the MUF.
+             */
+            luf?: number | null;
+            /**
+             * Format: double
+             * @description The median MUF (MHz).
+             */
+            muf: number;
+            /** @description When (UTC, ISO 8601). */
+            time: string;
         };
         /**
          * @description Where a report came from.
@@ -2225,6 +2599,13 @@ export interface components {
          * @enum {string}
          */
         SlotState: "none" | "worked" | "confirmed";
+        /** @description A month's predicted smoothed sunspot number. */
+        SmoothedSsn: {
+            /** @description `2026-12`. */
+            month: string;
+            /** Format: double */
+            ssn: number;
+        };
         /** @description The indices as last fetched. Each is `None` until its file has been read. */
         SolarIndices: {
             /**
@@ -2248,6 +2629,8 @@ export interface components {
             sfi?: number | null;
             /** @description When the flux was measured (UTC, ISO 8601). */
             sfi_time?: string | null;
+            /** @description The predicted 12-month smoothed sunspot number, month by month from the current one. */
+            smoothed_ssn?: components["schemas"]["SmoothedSsn"][];
             /**
              * Format: int32
              * @description Sunspot number for the latest day reported.
@@ -2378,6 +2761,11 @@ export interface components {
             /** @description Time zone name, e.g. `Europe/London`. */
             timezone?: string | null;
         };
+        /**
+         * @description Sunrise or sunset.
+         * @enum {string}
+         */
+        SunEvent: "sunrise" | "sunset";
         /** @description A QSO QRZ refused. */
         SyncFailure: {
             /** @description When it was refused, ISO 8601 UTC. */
@@ -2619,6 +3007,26 @@ export interface operations {
             };
         };
     };
+    get_aurora: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest forecast */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuroraMap"];
+                };
+            };
+        };
+    };
     get_award_map: {
         parameters: {
             query?: {
@@ -2853,6 +3261,26 @@ export interface operations {
             };
         };
     };
+    get_drap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest map */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrapMap"];
+                };
+            };
+        };
+    };
     get_dxcc_status: {
         parameters: {
             query?: never;
@@ -2959,6 +3387,126 @@ export interface operations {
             };
         };
     };
+    get_coverage_forecast: {
+        parameters: {
+            query: {
+                /** @description The band (`20m`). */
+                band: string;
+                /** @description `ssb` (the default), `cw` or `ft8`. */
+                mode?: string;
+                /** @description Hours ahead of now (0 to 24, default 0). */
+                hours?: number;
+                /** @description Where from (degrees); the station's grid square when absent. */
+                from_lat?: number;
+                from_lon?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The map */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverageMap"];
+                };
+            };
+            /** @description Unknown band or mode */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No starting place given and no station grid square */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_muf_forecast: {
+        parameters: {
+            query?: {
+                /** @description Hours ahead of now (0 to 24, default 0). */
+                hours?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The map */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MufMap"];
+                };
+            };
+        };
+    };
+    get_path_forecast: {
+        parameters: {
+            query: {
+                /** @description Where to (degrees). */
+                lat: number;
+                lon: number;
+                /** @description Where from (degrees); the station's grid square when absent. */
+                from_lat?: number;
+                from_lon?: number;
+                /** @description `ssb` (the default), `cw` or `ft8`. */
+                mode?: string;
+                /** @description The UTC day (`2026-12-07`); today when absent. */
+                date?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The forecast */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PathForecast"];
+                };
+            };
+            /** @description Bad place, mode or date */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No starting place given and no station grid square */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
@@ -2975,6 +3523,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    get_ionosondes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest readings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IonosondeSet"];
                 };
             };
         };

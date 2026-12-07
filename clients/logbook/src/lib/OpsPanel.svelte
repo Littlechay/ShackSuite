@@ -16,7 +16,6 @@
   } from "@shacksuite/ui";
   import { app } from "./state.svelte";
   import { draft as d } from "./qsoDraft.svelte";
-  import StopTx from "./StopTx.svelte";
   import StationCheckCard from "./StationCheckCard.svelte";
 
   /** `side`: a column beside the screens; `across`: a strip above or below them. */
@@ -135,7 +134,8 @@
         <span class="mono big">{rig.freq_hz ? formatFreq(rig.freq_hz) : "—"}</span>
         <span class="mode">{rig.rig_mode ?? ""}</span>
         {#if rig.band}<span class="muted">{rig.band}</span>{/if}
-        {#if rig.ptt}<span class="tx-badge">TX</span>{/if}
+        <!-- Always there, hidden receiving, so the line keeps its width. -->
+        <span class="tx-badge" class:off={!rig.ptt} aria-hidden={!rig.ptt}>TX</span>
       </button>
       {#if meter}
         <div class="ops-meter" class:tx={meter.tx} class:empty={!meter.reading} title={meter.title} role="meter" aria-label={meter.title} aria-valuemin={0} aria-valuemax={1} aria-valuenow={meter.fraction}>
@@ -154,9 +154,6 @@
         {app.rig && app.rig.link !== "off" ? (app.rig.message ?? "Radio not connected") : "No radio connected"}
       </button>
     {/if}
-    <div class="ops-ws-actions">
-      <StopTx compact />
-    </div>
   </section>
 
   <!-- Esc in any field clears the QSO; Enter logs it. -->

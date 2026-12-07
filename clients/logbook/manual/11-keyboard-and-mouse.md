@@ -40,6 +40,7 @@ or <kbd>Enter</kbd> presses the button that has the focus.
 | **Tune** on a spot | Tunes the radio to it |
 | Click a station card | Tunes the radio to it, or with no radio connected starts a QSO with it |
 | Double-click a station card | Starts a QSO with that station, in the operating panel (or New QSO with the panel hidden) |
+| Right-click a spot or card, or the menu key | Opens the [station menu](05-map.md#the-station-menu-and-the-propagation-card): its propagation card, or copy the callsign |
 | Point at the station cards | Holds them in place until the pointer leaves |
 | <kbd>Tab</kbd> to a card, then <kbd>Enter</kbd> | The same as clicking it |
 | Click a mode or band chip | Shows only that mode or band; click again to remove it |
@@ -63,6 +64,7 @@ Click the map first so it has the keyboard focus.
 | Point at a station | Shows its details, path, distance and headings below the map |
 | Point anywhere else | Shows the locator, position, distance and headings |
 | Click a ◆ (WSJT-X station) | Asks WSJT-X to call it |
+| Right-click a station | Opens the [station menu](05-map.md#the-station-menu-and-the-propagation-card) |
 | Point anywhere, with shading on | Also says what is shaded there: *Japan: confirmed*, *JN78: not worked* |
 | Drag the key's handle (⠿) | Moves the key; <kbd>Tab</kbd> to the handle and use the arrow keys, <kbd>Home</kbd> puts it back |
 | Double-click the key's title | Puts the key back in its corner |
@@ -75,6 +77,7 @@ Click the map first so it has the keyboard focus.
 | Double-click a decode | Asks WSJT-X to call that station (the same as **Call**) |
 | **Stop TX** (status strip, top bar, map or operating panel) | Stops WSJT-X transmitting at once (its Halt Tx) |
 | Click a station card | Asks WSJT-X to call that station |
+| Right-click a card or decode, or the menu key | Opens the [station menu](05-map.md#the-station-menu-and-the-propagation-card), without calling the station |
 | Point at the station cards | Holds them in place until the pointer leaves |
 | <kbd>Tab</kbd> to a card, then <kbd>Enter</kbd> | The same as clicking it |
 | **Log…** beside the station you're working | Starts a QSO with it, in the operating panel (or New QSO with the panel hidden) |

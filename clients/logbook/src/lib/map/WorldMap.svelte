@@ -1,14 +1,20 @@
 <!--
-  A world map in the Mercator projection, drawn on a canvas.
+  A world map, drawn on a canvas, in one of two projections:
 
-  Drag to move it (sideways turns the globe, so any longitude can be in the middle), scroll or
-  pinch to zoom about the pointer, double-click to zoom in (Shift+double-click to zoom out).
-  With the map focused, the arrow keys move it, + and - zoom, and Home asks the parent to
-  re-centre it.
+  - Mercator: drag to move it (sideways turns the globe, so any longitude can be in the
+    middle), scroll or pinch to zoom about the pointer, double-click to zoom in
+    (Shift+double-click to zoom out). With the map focused, the arrow keys move it, + and -
+    zoom, and Home asks the parent to re-centre it.
+  - Azimuthal equidistant, centred on the station: every place at its true distance and
+    bearing from the station, so great circles from it are straight lines and a beam heading
+    reads off the bearing ring round the edge. The edge of the world is the antipode. It
+    only zooms (about the station): scroll, double-click, + and -, and Home for the whole
+    world again.
 
   Layers, drawn bottom to top: sea, graticule, land and borders, night and twilight with the
-  greyline, Maidenhead grid, distance rings, propagation heat and links, paths and points,
-  the path to the pointer, and the station.
+  greyline, the aurora forecast, Maidenhead grid, distance rings, propagation heat and links,
+  the beam, paths and points, the path to the pointer, and the station; on the azimuthal map,
+  the bearing ring round it all.
 
   Propagation heat is coloured by band (--band-160m to --band-2m): a soft glow at each end of
   every reported path, brighter for a stronger and fresher report, with a line between
@@ -33,7 +39,16 @@
 -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { geoCentroid, geoCircle, geoContains, geoGraticule, geoMercator, geoPath, type GeoPermissibleObjects } from "d3-geo";
+  import {
+    geoAzimuthalEquidistant,
+    geoCentroid,
+    geoCircle,
+    geoContains,
+    geoGraticule,
+    geoMercator,
+    geoPath,
+    type GeoPermissibleObjects,
+  } from "d3-geo";
   import {
     antipode,
     clampView,
@@ -54,6 +69,20 @@
     lonOverlap,
     type Heat,
     type HeatCell,
+    type AuroraMap,
+    AURORA_LIKELY,
+    type Grid,
+    type Ionosonde,
+    type ReportCheck,
+    contours,
+    fieldStrength,
+    MUF_LEVELS,
+    atBearing,
+    azRingRadius,
+    azRingsKm,
+    azScale,
+    clampAzZoom,
+    compassPoint,
   } from "@shacksuite/ui";
   import { loadCoarseWorld, loadDetailedWorld, type WorldShapes } from "./worldData";
   import type { MapLayers, ShadeKind } from "./prefs.svelte";
@@ -92,6 +121,8 @@
     clickable?: (point: MapPoint) => boolean;
     /** Called when a clickable point is clicked (not dragged). */
     onpointclick?: (point: MapPoint) => void;
+    /** Called on a right-click on any point: the station menu. */
+    onpointmenu?: (point: MapPoint, event: MouseEvent) => void;
     /** The station being worked in WSJT-X: drawn with a bold, moving path. */
     working?: Marked | null;
     /** Stations calling us in WSJT-X: each gets a pulsing ring. */
@@ -106,6 +137,29 @@
     heat?: Heat | null;
     /** The heat cells under the pointer. */
     hoverHeat?: HeatCell[];
+    /** Mercator, or azimuthal equidistant centred on the station (which needs `home`). */
+    projection?: "mercator" | "azimuthal";
+    /** The azimuthal map's zoom: 1 shows the whole world. */
+    azZoom?: number;
+    /** Where the beam points (degrees from true north), from the rotator, if known. */
+    beam?: number | null;
+    /** The aurora forecast, if the layer is on. */
+    aurora?: AuroraMap | null;
+    /** NOAA's D-region absorption map (highest frequency losing 1 dB), if the layer is on. */
+    absorption?: Grid | null;
+    /** The forecast chance of a usable signal on one band from the station, if shown. */
+    coverage?: Grid | null;
+    /** The MUF(3000) map, drawn as lines at the bottom of each band, if the layer is on. */
+    muf?: Grid | null;
+    /** Ionosondes and their latest readings, if the layer is on. */
+    ionosondes?: Ionosonde[];
+    /** Live reports set against the coverage forecast: filled where it agreed, hollow with
+     *  a cross where it didn't. */
+    checks?: ReportCheck[];
+    /** The live report under the pointer (bindable), when no station point is. */
+    hoverCheck?: ReportCheck | null;
+    /** Called on a right-click on a live report. */
+    oncheckmenu?: (check: ReportCheck, event: MouseEvent) => void;
   }
 
   /** What to shade, and the keys worked and confirmed (as the server's award map gives them:
@@ -140,6 +194,7 @@
     onrecentre,
     clickable = () => false,
     onpointclick,
+    onpointmenu,
     working = null,
     calling = [],
     overlayVersion = 0,
@@ -147,7 +202,23 @@
     hoverArea = $bindable(null),
     heat = null,
     hoverHeat = $bindable([]),
+    projection = "mercator",
+    azZoom = $bindable(1),
+    beam = null,
+    aurora = null,
+    absorption = null,
+    coverage = null,
+    muf = null,
+    ionosondes = [],
+    checks = [],
+    hoverCheck = $bindable(null),
+    oncheckmenu,
   }: Props = $props();
+
+  /** The azimuthal map is drawn only with a station to centre it on. */
+  const azimuthal = $derived(projection === "azimuthal" && home !== null);
+  /** How wide a beam is drawn (degrees): a typical three-element Yagi's half-power width. */
+  const BEAM_WIDTH = 60;
 
   /** People who ask for less motion get the same marks standing still. */
   let reducedMotion = $state(false);
@@ -253,7 +324,7 @@
 
   // Keep the view valid for the box (for instance after the window is made taller).
   $effect(() => {
-    if (width === 0 || height === 0) return;
+    if (width === 0 || height === 0 || azimuthal) return;
     const fixed = clampView(view, width, height);
     if (fixed.centreLon !== view.centreLon || fixed.centreY !== view.centreY || fixed.zoom !== view.zoom) {
       view = fixed;
@@ -268,13 +339,14 @@
     void [view, layers.greyline, layers.grid, layers.rings, layers.paths, home, homeLabel, points, now];
     void [width, height, coarse, detailed, moving, themeVersion, working, calling, overlayVersion];
     void [shade, entitiesCoarse, entitiesDetail, entityDots, zoneSets, regionSet, fine, heat];
+    void [azimuthal, azZoom, beam, aurora, layers.aurora, absorption, coverage, muf, ionosondes, checks];
     marksDirty = true;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
   });
   $effect(() => {
-    void [hover, hoverPoint, drag];
+    void [hover, hoverPoint, hoverCheck, drag];
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(draw);
   });
@@ -306,6 +378,13 @@
       grid: v("--map-grid"),
       gridLabel: v("--map-grid-label"),
       ring: v("--map-ring"),
+      aurora: v("--map-aurora"),
+      muf: v("--map-muf"),
+      absorption: v("--map-absorption"),
+      coverage: v("--map-coverage"),
+      ionosonde: v("--map-ionosonde"),
+      compass: v("--map-compass"),
+      bg: v("--bg"),
       halo: v("--map-halo"),
       needed: v("--map-needed"),
       newCall: v("--map-new-call"),
@@ -376,6 +455,8 @@
 
   /** Where each point was drawn last time, for finding the one under the pointer. */
   let drawn: { point: MapPoint; x: number; y: number }[] = [];
+  /** Where the live reports were last drawn, for pointing at them. */
+  let drawnChecks: { check: ReportCheck; x: number; y: number }[] = [];
 
   /** Traces a point's mark: circle for a cluster spot, diamond for WSJT-X, square for the log,
    *  triangle for a PSK Reporter receiver. */
@@ -437,20 +518,16 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const c = colours();
 
-    const scale = viewScale(view, width, height);
-    // Zoomed out on a wide screen the whole world is narrower than the box, so it is drawn
-    // again either side, as many times as it takes to fill the width.
+    const scale = currentScale();
+    // Zoomed out on a wide screen the whole (Mercator) world is narrower than the box, so it
+    // is drawn again either side, as many times as it takes to fill the width.
     const worldWidth = 2 * Math.PI * scale;
-    const copies = worldWidth >= width - 1 ? 0 : Math.ceil((width / 2 - worldWidth / 2) / worldWidth);
+    const copies = azimuthal || worldWidth >= width - 1 ? 0 : Math.ceil((width / 2 - worldWidth / 2) / worldWidth);
     const offsets: number[] = [];
     for (let k = -copies; k <= copies; k++) offsets.push(k * worldWidth);
 
     const projectionAt = (offset: number, target: CanvasRenderingContext2D = ctx) => {
-      const projection = geoMercator()
-        .rotate([-view.centreLon, 0])
-        .scale(scale)
-        .translate([width / 2 + offset, height / 2 + view.centreY * scale])
-        .precision(0.4);
+      const projection = makeProjection(offset);
       const path = geoPath(projection, target);
       const shape = (o: GeoPermissibleObjects) => {
         target.beginPath();
@@ -485,6 +562,11 @@
       themeVersion,
       world === coarse,
       useFine && moving,
+      azimuthal,
+      azZoom,
+      auroraVersion,
+      layers.aurora,
+      fieldsVersion,
     ]);
     if (!base || baseKey !== lastBaseKey) {
       base ??= document.createElement("canvas");
@@ -496,10 +578,19 @@
       {
         const ctx = backdrop;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        // Sea
+        // Sea. The azimuthal world is a disc, inside the bearing ring: outside it is the
+        // page's own background.
         const sea = ctx.createLinearGradient(0, 0, 0, height);
         sea.addColorStop(0, c.seaTop);
         sea.addColorStop(1, c.seaBottom);
+        if (azimuthal) {
+          ctx.fillStyle = c.bg;
+          ctx.fillRect(0, 0, width, height);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(azCx(), azCy(), discRadius(), 0, 2 * Math.PI);
+          ctx.clip();
+        }
         ctx.fillStyle = sea;
         ctx.fillRect(0, 0, width, height);
         for (const offset of offsets) {
@@ -517,14 +608,15 @@
           const ground = useFine && fine ? fine : world;
           if (useFine && fine && moving) {
             // West, south, east and north edges of the view, in degrees.
-            const span = (width / 2 / scale) * (180 / Math.PI);
-            const { invert } = projectionAt(offset, backdrop);
-            const top = invert([0, 0]);
-            const bottom = invert([0, height]);
-            const s = bottom?.[1] ?? -90;
-            const n = top?.[1] ?? 90;
-            const w = view.centreLon - span - offset / scale * (180 / Math.PI);
-            const e = w + 2 * span;
+            let [w, e, s, n] = visibleBounds();
+            if (!azimuthal) {
+              const span = (width / 2 / scale) * (180 / Math.PI);
+              const { invert } = projectionAt(offset, backdrop);
+              s = invert([0, height])?.[1] ?? -90;
+              n = invert([0, 0])?.[1] ?? 90;
+              w = view.centreLon - span - (offset / scale) * (180 / Math.PI);
+              e = w + 2 * span;
+            }
             const visible = fine.parts.filter(
               ({ box }) => box[1] <= n && box[3] >= s && lonOverlap(box[0], box[2], w, e),
             );
@@ -597,11 +689,53 @@
             }
           }
 
+          // The aurora forecast
+          if (layers.aurora && aurora) drawAurora(ctx, c, project, scale, dpr);
+
+          // Absorption, the coverage forecast and the MUF lines; ionosondes and the live
+          // reports set against the forecast, above them.
+          if (absorption) drawField(ctx, absorption, c.absorption, "absorption", project);
+          if (coverage) drawField(ctx, coverage, c.coverage, "coverage", project);
+          if (muf) drawMuf(ctx, c, shape, project);
+          if (ionosondes.length) drawIonosondes(ctx, c, project);
+          if (checks.length) drawChecks(ctx, c, project);
+          else drawnChecks = [];
+
           // Maidenhead grid
           if (layers.grid || shade?.kind === "squares") drawGrid(ctx, c, shape, project, scale);
 
-          // Distance rings around the station
-          if (layers.rings && home) {
+          // Distance rings around the station: on the azimuthal map always, as its scale,
+          // at round distances for the zoom; on the Mercator map when chosen.
+          if (azimuthal && home) {
+            ctx.strokeStyle = c.ring;
+            ctx.lineWidth = 1;
+            ctx.globalAlpha = 0.55;
+            ctx.setLineDash([3, 5]);
+            const radiusFor = (km: number) => (km / EARTH_RADIUS_KM) * scale;
+            const rings = azRingsKm(azZoom);
+            for (const km of rings) {
+              ctx.beginPath();
+              ctx.arc(azCx(), azCy(), radiusFor(km), 0, 2 * Math.PI);
+              ctx.stroke();
+            }
+            // Spokes every 30°: the great circles out from the station.
+            for (let b = 0; b < 360; b += 30) {
+              const [x, y] = atBearing(azCx(), azCy(), b, discRadius());
+              ctx.beginPath();
+              ctx.moveTo(azCx(), azCy());
+              ctx.lineTo(x, y);
+              ctx.stroke();
+            }
+            ctx.setLineDash([]);
+            ctx.globalAlpha = 1;
+            ctx.font = `11px ${c.sans}`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            for (const km of rings) {
+              const [x, y] = atBearing(azCx(), azCy(), 195, radiusFor(km));
+              label(ctx, km >= 1000 ? `${(km / 1000).toLocaleString()}k km` : `${km} km`, x, y, c.ring, c.halo);
+            }
+          } else if (layers.rings && home) {
             ctx.setLineDash([4, 4]);
             ctx.strokeStyle = c.ring;
             ctx.lineWidth = 1;
@@ -620,10 +754,23 @@
             }
           }
         }
+        if (azimuthal) {
+          ctx.restore();
+          drawCompass(ctx, c);
+        }
       }
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(base, 0, 0);
+    // On the azimuthal map everything else stays inside the bearing ring.
+    if (azimuthal) {
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.beginPath();
+      ctx.arc(azCx(), azCy(), discRadius(), 0, 2 * Math.PI);
+      ctx.clip();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
     if (heat) {
       const layer = heatLayer(c, offsets, projectionAt, dpr);
       if (layer) ctx.drawImage(layer, 0, 0);
@@ -646,7 +793,431 @@
     if (marksAbove) ctx.drawImage(marksAbove, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawLive(ctx, c, offsets, projectionAt, "above");
+    if (azimuthal) ctx.restore();
   }
+
+  // ------------------------------------------------------------------------------------------
+  // Projections
+
+  /** Pixels per radian: of longitude at the equator (Mercator), or of distance from the
+   *  station (azimuthal). */
+  function currentScale(): number {
+    return azimuthal ? azScale(azZoom, width, azHeight()) : viewScale(view, width, height);
+  }
+
+  /** The projection for the current view, shifted sideways by `offset` pixels (the Mercator
+   *  world repeated across a wide screen). */
+  function makeProjection(offset = 0) {
+    const scale = currentScale();
+    if (azimuthal && home) {
+      // Centred on the station, north up. Clipped just short of the antipode, which would
+      // otherwise be the whole edge of the disc at once.
+      return geoAzimuthalEquidistant()
+        .rotate([-home.lon, -home.lat])
+        .scale(scale)
+        .translate([azCx(), azCy()])
+        .clipAngle(179.9)
+        .precision(0.4);
+    }
+    return geoMercator()
+      .rotate([-view.centreLon, 0])
+      .scale(scale)
+      .translate([width / 2 + offset, height / 2 + view.centreY * scale])
+      .precision(0.4);
+  }
+
+  /** Room kept below the azimuthal map for the readout laid over the bottom of the map, so
+   *  it doesn't hide the bearing ring. */
+  const AZ_BOTTOM_ROOM = 34;
+  function azHeight(): number {
+    return Math.max(80, height - AZ_BOTTOM_ROOM);
+  }
+  /** The middle of the azimuthal map: where the station is. */
+  function azCx(): number {
+    return width / 2;
+  }
+  function azCy(): number {
+    return azHeight() / 2;
+  }
+
+  /** The azimuthal map's visible disc: the whole world, or the bearing ring once zoomed in
+   *  past it. */
+  function discRadius(): number {
+    return Math.min(Math.PI * currentScale(), azRingRadius(width, azHeight()));
+  }
+
+  /** The place under a pixel, or null off the map (outside the azimuthal disc). */
+  function placeAt(x: number, y: number): LatLon | null {
+    if (!azimuthal) return pointAt(view, width, height, x, y);
+    if (Math.hypot(x - azCx(), y - azCy()) > discRadius()) return null;
+    const at = makeProjection().invert?.([x, y]);
+    return at ? { lat: at[1], lon: ((((at[0] + 180) % 360) + 360) % 360) - 180 } : null;
+  }
+
+  /** The bearing ring round the azimuthal map: a tick every 5°, longer every 10°, figures
+   *  every 30° and the four cardinal points. */
+  function drawCompass(ctx: CanvasRenderingContext2D, c: Colours) {
+    const cx = azCx();
+    const cy = azCy();
+    const r = azRingRadius(width, azHeight());
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+    ctx.strokeStyle = c.compass;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    for (let b = 0; b < 360; b += 5) {
+      const long = b % 30 === 0 ? 9 : b % 10 === 0 ? 6 : 3;
+      const [x0, y0] = atBearing(cx, cy, b, r);
+      const [x1, y1] = atBearing(cx, cy, b, r + long);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    }
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = c.compass;
+    for (let b = 0; b < 360; b += 30) {
+      const point = compassPoint(b);
+      ctx.font = point ? `700 13px ${c.sans}` : `11px ${c.mono}`;
+      const [x, y] = atBearing(cx, cy, b, r + 19);
+      ctx.fillText(point ?? String(b).padStart(3, "0"), x, y);
+    }
+  }
+
+  /** The aurora forecast, as a soft glow: each one-degree cell a fuzzy spot, fainter for a
+   *  lower chance, so the oval shades smoothly at any zoom and brightens towards its middle.
+   *  Where aurora is likely to be seen overhead (10 % or more) it is also striped like
+   *  curtains, which tells it from the round propagation glows by pattern as well as
+   *  colour. */
+  function drawAurora(
+    ctx: CanvasRenderingContext2D,
+    c: Colours,
+    project: (p: LatLon) => [number, number] | null,
+    scale: number,
+    dpr: number,
+  ) {
+    if (!aurora) return;
+    const perDegree = (scale * Math.PI) / 180;
+    const glow = sprite(c.aurora);
+    const mask = sprite("#ffffff");
+    let likely: CanvasRenderingContext2D;
+    [auroraLikely, likely] = layerContext(auroraLikely, dpr);
+    let anyLikely = false;
+    for (const [lon, lat, chance] of aurora.cells) {
+      if (lon === undefined || lat === undefined || chance === undefined) continue;
+      const p = project({ lat, lon });
+      if (!p) continue;
+      // Each spot reaches well past its neighbours, so they blend into one glow. A degree of
+      // latitude is longer on screen towards the poles on the Mercator map, so there the
+      // spots are drawn taller than wide.
+      const stretch = azimuthal ? 1 : 1 / Math.max(0.08, Math.cos((lat * Math.PI) / 180));
+      const rx = Math.min(400, Math.max(2.5, 2.1 * perDegree));
+      const ry = Math.min(400, Math.max(2.5, 2.1 * perDegree * stretch));
+      if (p[0] < -rx || p[0] > width + rx || p[1] < -ry || p[1] > height + ry) continue;
+      ctx.globalAlpha = Math.max(0.025, Math.min(0.25, chance / 320));
+      ctx.drawImage(glow, p[0] - rx, p[1] - ry, 2 * rx, 2 * ry);
+      if (chance >= AURORA_LIKELY && !moving) {
+        anyLikely = true;
+        likely.globalAlpha = 0.5;
+        likely.drawImage(mask, p[0] - rx, p[1] - ry, 2 * rx, 2 * ry);
+      }
+    }
+    ctx.globalAlpha = 1;
+    if (anyLikely) {
+      // Keep the stripes only where the mask is.
+      likely.globalAlpha = 1;
+      likely.globalCompositeOperation = "source-in";
+      likely.fillStyle = curtains(likely, c.aurora);
+      likely.fillRect(0, 0, width, height);
+      likely.globalCompositeOperation = "source-over";
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 0.7;
+      ctx.drawImage(auroraLikely, 0, 0);
+      ctx.restore();
+    }
+  }
+
+  /** Bumped when a forecast or reading changes, so the background is drawn again. */
+  let fieldsVersion = 0;
+  $effect(() => {
+    void [absorption, coverage, muf, ionosondes, checks];
+    fieldsVersion++;
+  });
+
+  /** The most a field is drawn at (its strongest cells). */
+  const FIELD_ALPHA = { coverage: 0.5, absorption: 0.55 } as const;
+  /** The furthest north and south the Mercator map goes. */
+  const MERCATOR_LAT = 85;
+
+  /** A world grid as one colour, stronger for a higher value. On the Mercator map it is
+   *  drawn as an image, the grid's values blended smoothly between cells; on the azimuthal
+   *  map, cell by cell. */
+  function drawField(
+    ctx: CanvasRenderingContext2D,
+    grid: Grid,
+    colour: string,
+    kind: "absorption" | "coverage",
+    project: (p: LatLon) => [number, number] | null,
+  ) {
+    if (!azimuthal) {
+      const image = fieldImage(grid, colour, kind);
+      const west = project({ lat: 0, lon: grid.lon0 - grid.dlon / 2 });
+      const top = project({ lat: MERCATOR_LAT, lon: 0 });
+      const bottom = project({ lat: -MERCATOR_LAT, lon: 0 });
+      if (!image || !west || !top || !bottom) return;
+      const worldWidth = 2 * Math.PI * currentScale();
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      // The image starts at the grid's west edge, wherever that falls; drawn either side too
+      // so the world is covered across the edge.
+      for (const k of [-1, 0, 1]) {
+        ctx.drawImage(image, west[0] + k * worldWidth, top[1], worldWidth, bottom[1] - top[1]);
+      }
+      ctx.restore();
+      return;
+    }
+    drawFieldCells(ctx, grid, colour, kind, project);
+  }
+
+  /** Field images, made once per grid and colour. */
+  const fieldImages = new WeakMap<Grid, { key: string; canvas: HTMLCanvasElement }>();
+
+  /** A field as an image in Mercator space: columns evenly in longitude from the grid's
+   *  west edge round the world, rows evenly in Mercator y from 85° N to 85° S, each pixel
+   *  blended from the four nearest cells. */
+  function fieldImage(grid: Grid, colour: string, kind: "absorption" | "coverage"): HTMLCanvasElement | null {
+    const key = `${colour}/${kind}`;
+    const cached = fieldImages.get(grid);
+    if (cached?.key === key) return cached.canvas;
+    const W = grid.cols * 4;
+    const H = 360;
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const g = canvas.getContext("2d");
+    if (!g) return null;
+    g.fillStyle = colour;
+    g.fillRect(0, 0, 1, 1);
+    const [r, gr, b] = g.getImageData(0, 0, 1, 1).data;
+    const img = g.createImageData(W, H);
+    const yOf = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+    const yTop = yOf(MERCATOR_LAT);
+    const yBottom = yOf(-MERCATOR_LAT);
+    const value = (row: number, col: number) => {
+      const rr = Math.min(grid.rows - 1, Math.max(0, row));
+      const cc = ((col % grid.cols) + grid.cols) % grid.cols;
+      return grid.values[rr * grid.cols + cc] ?? 0;
+    };
+    for (let j = 0; j < H; j++) {
+      const y = yTop + ((j + 0.5) / H) * (yBottom - yTop);
+      const lat = (2 * Math.atan(Math.exp(y)) - Math.PI / 2) * (180 / Math.PI);
+      const fr = (lat - grid.lat0) / grid.dlat;
+      const r0 = Math.floor(fr);
+      const tr = fr - r0;
+      for (let i = 0; i < W; i++) {
+        // Pixel i covers longitude from the grid's west edge; the cell centres are half a
+        // cell in from it.
+        const fc = ((i + 0.5) / W) * grid.cols - 0.5;
+        const c0 = Math.floor(fc);
+        const tc = fc - c0;
+        const v =
+          (value(r0, c0) * (1 - tc) + value(r0, c0 + 1) * tc) * (1 - tr) +
+          (value(r0 + 1, c0) * (1 - tc) + value(r0 + 1, c0 + 1) * tc) * tr;
+        const a = fieldStrength(kind, v) * FIELD_ALPHA[kind];
+        const at = (j * W + i) * 4;
+        img.data[at] = r ?? 0;
+        img.data[at + 1] = gr ?? 0;
+        img.data[at + 2] = b ?? 0;
+        img.data[at + 3] = Math.round(a * 255);
+      }
+    }
+    g.putImageData(img, 0, 0);
+    fieldImages.set(grid, { key, canvas });
+    return canvas;
+  }
+
+  /** A field cell by cell, for the azimuthal map. Cells are gathered into a few steps of
+   *  strength and each step is filled at once, so neighbouring cells meet without seams. */
+  function drawFieldCells(
+    ctx: CanvasRenderingContext2D,
+    grid: Grid,
+    colour: string,
+    kind: "absorption" | "coverage",
+    project: (p: LatLon) => [number, number] | null,
+  ) {
+    const STEPS = 8;
+    const MAX_ALPHA = FIELD_ALPHA[kind];
+    const paths = Array.from({ length: STEPS }, () => new Path2D());
+    const used = new Array<boolean>(STEPS).fill(false);
+    const halfLat = grid.dlat / 2;
+    const halfLon = grid.dlon / 2;
+    // A cell wider than this on screen has been split by the edge of the world: skip it.
+    const tooWide = Math.PI * currentScale();
+    for (let r = 0; r < grid.rows; r++) {
+      const lat = grid.lat0 + r * grid.dlat;
+      const south = Math.max(-85, lat - halfLat);
+      const north = Math.min(85, lat + halfLat);
+      if (north <= south) continue;
+      for (let col = 0; col < grid.cols; col++) {
+        const value = grid.values[r * grid.cols + col] ?? 0;
+        const strength = fieldStrength(kind, value);
+        if (strength <= 0) continue;
+        const lon = grid.lon0 + col * grid.dlon;
+        const corners = [
+          project({ lat: south, lon: lon - halfLon }),
+          project({ lat: south, lon: lon + halfLon }),
+          project({ lat: north, lon: lon + halfLon }),
+          project({ lat: north, lon: lon - halfLon }),
+        ];
+        if (corners.some((p) => !p)) continue;
+        const xs = corners.map((p) => p![0]);
+        const ys = corners.map((p) => p![1]);
+        if (Math.max(...xs) - Math.min(...xs) > tooWide) continue;
+        if (Math.max(...xs) < 0 || Math.min(...xs) > width || Math.max(...ys) < 0 || Math.min(...ys) > height) continue;
+        const step = Math.min(STEPS - 1, Math.floor(strength * STEPS));
+        const path = paths[step]!;
+        path.moveTo(xs[0]!, ys[0]!);
+        for (let i = 1; i < 4; i++) path.lineTo(xs[i]!, ys[i]!);
+        path.closePath();
+        used[step] = true;
+      }
+    }
+    ctx.fillStyle = colour;
+    for (let i = 0; i < STEPS; i++) {
+      if (!used[i]) continue;
+      ctx.globalAlpha = (MAX_ALPHA * (i + 1)) / STEPS;
+      ctx.fill(paths[i]!);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** The MUF(3000) contour lines, worked out once per map. */
+  const mufLines = $derived(muf ? contours(muf, MUF_LEVELS.map((l) => l.mhz)) : []);
+
+  /** The MUF map: a line at the bottom of each band, labelled with the band, every so often
+   *  along it. Inside a line, that band reaches 3000 km in one hop. */
+  function drawMuf(
+    ctx: CanvasRenderingContext2D,
+    c: Colours,
+    shape: (o: GeoPermissibleObjects) => void,
+    project: (p: LatLon) => [number, number] | null,
+  ) {
+    ctx.lineJoin = "round";
+    const labelled: [number, number][] = [];
+    ctx.font = `600 10.5px ${c.sans}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const [i, line] of mufLines.entries()) {
+      if (line.segments.length === 0) continue;
+      const band = MUF_LEVELS[i]?.band ?? "";
+      // Set for every line: drawing a label leaves the halo colour behind.
+      ctx.strokeStyle = c.muf;
+      ctx.globalAlpha = 0.85;
+      ctx.lineWidth = band === "20m" || band === "10m" ? 1.6 : 1;
+      shape({ type: "MultiLineString", coordinates: line.segments });
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      // Labels at least 180 px from each other, a few per line.
+      let placed = 0;
+      for (let k = 0; k < line.segments.length && placed < 6; k += 7) {
+        const [[x1, y1], [x2, y2]] = line.segments[k]!;
+        const at = project({ lat: (y1 + y2) / 2, lon: (x1 + x2) / 2 });
+        if (!at || at[0] < 20 || at[0] > width - 20 || at[1] < 12 || at[1] > height - 12) continue;
+        if (labelled.some(([x, y]) => Math.hypot(x - at[0], y - at[1]) < 180)) continue;
+        label(ctx, band, at[0], at[1], c.muf, c.halo);
+        labelled.push(at);
+        placed++;
+      }
+    }
+  }
+
+  /** Ionosondes: a ring with a dot, and the latest foF2 beside it. The map is given only
+   *  those with a current reading. */
+  function drawIonosondes(ctx: CanvasRenderingContext2D, c: Colours, project: (p: LatLon) => [number, number] | null) {
+    ctx.font = `10.5px ${c.mono}`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    for (const s of ionosondes) {
+      const at = project({ lat: s.lat, lon: s.lon });
+      if (!at || at[0] < -10 || at[0] > width + 10 || at[1] < -10 || at[1] > height + 10) continue;
+      ctx.beginPath();
+      ctx.arc(at[0], at[1], 5, 0, 2 * Math.PI);
+      ctx.fillStyle = c.halo;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = c.ionosonde;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(at[0], at[1], 1.6, 0, 2 * Math.PI);
+      ctx.fillStyle = c.ionosonde;
+      ctx.fill();
+      if (s.fof2 != null) label(ctx, s.fof2.toFixed(1), at[0] + 8, at[1], c.ionosonde, c.halo);
+    }
+  }
+
+  /** Live reports set against the forecast: a filled dot where the forecast had the band
+   *  open, a hollow ring with a cross where it didn't. Shape as well as fill tells them
+   *  apart. */
+  function drawChecks(ctx: CanvasRenderingContext2D, c: Colours, project: (p: LatLon) => [number, number] | null) {
+    drawnChecks = [];
+    for (const check of checks) {
+      const at = project({ lat: check.lat, lon: check.lon });
+      if (!at || at[0] < -10 || at[0] > width + 10 || at[1] < -10 || at[1] > height + 10) continue;
+      const [x, y] = at;
+      drawnChecks.push({ check, x, y });
+      ctx.beginPath();
+      ctx.arc(x, y, 5.5, 0, 2 * Math.PI);
+      ctx.fillStyle = c.halo;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x, y, 3.8, 0, 2 * Math.PI);
+      if (check.agreed) {
+        ctx.fillStyle = c.psk;
+        ctx.fill();
+      } else {
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = c.psk;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x - 2.2, y - 2.2);
+        ctx.lineTo(x + 2.2, y + 2.2);
+        ctx.moveTo(x + 2.2, y - 2.2);
+        ctx.lineTo(x - 2.2, y + 2.2);
+        ctx.stroke();
+      }
+    }
+  }
+
+  /** Where the striped part of the aurora is drawn before it is laid on the map. */
+  let auroraLikely: HTMLCanvasElement | null = null;
+
+  let curtainCache: { pattern: CanvasPattern; colour: string } | null = null;
+  /** Upright stripes, two pixels on and two off. */
+  function curtains(ctx: CanvasRenderingContext2D, colour: string): CanvasPattern | string {
+    if (curtainCache?.colour === colour) return curtainCache.pattern;
+    const tile = document.createElement("canvas");
+    tile.width = 4;
+    tile.height = 4;
+    const t = tile.getContext("2d");
+    if (!t) return colour;
+    t.fillStyle = colour;
+    t.fillRect(0, 0, 2, 4);
+    const pattern = ctx.createPattern(tile, "repeat");
+    if (!pattern) return colour;
+    curtainCache = { pattern, colour };
+    return pattern;
+  }
+
+  /** Bumped when a new aurora forecast arrives, so the background is drawn again. */
+  let auroraVersion = 0;
+  $effect(() => {
+    void aurora;
+    auroraVersion++;
+  });
 
   type ProjectionAt = (
     offset: number,
@@ -870,6 +1441,7 @@
         ctx.lineDashOffset = 0;
         ctx.lineCap = "butt";
       }
+      if (home && beam !== null && Number.isFinite(beam)) drawBeam(ctx, c, shape, project, home, beam);
 
         continue;
       }
@@ -899,8 +1471,18 @@
           ctx.stroke();
         }
       }
+      if (hoverCheck && !hoverPoint) {
+        const p = project(hoverCheck);
+        if (p) {
+          ctx.beginPath();
+          ctx.arc(p[0], p[1], 8, 0, 2 * Math.PI);
+          ctx.strokeStyle = c.text;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
       // The path from the station to the point under the pointer, or to the pointer itself
-      const target = hoverPoint ?? hover;
+      const target = hoverPoint ?? hoverCheck ?? hover;
       if (home && target && !drag) {
         shape({ type: "LineString", coordinates: [[home.lon, home.lat], [target.lon, target.lat]] });
         ctx.setLineDash([6, 4]);
@@ -910,6 +1492,68 @@
         ctx.setLineDash([]);
       }
     }
+  }
+
+  /** Where the beam points: on the azimuthal map a wedge as wide as the beam, out from the
+   *  station to the edge; on the Mercator map the great circle along its heading. Labelled
+   *  with the heading. */
+  function drawBeam(
+    ctx: CanvasRenderingContext2D,
+    c: Colours,
+    shape: (o: GeoPermissibleObjects) => void,
+    project: (p: LatLon) => [number, number] | null,
+    from: LatLon,
+    heading: number,
+  ) {
+    const text = `Beam ${String(Math.round(((heading % 360) + 360) % 360)).padStart(3, "0")}°`;
+    ctx.font = `700 12px ${c.sans}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    if (azimuthal) {
+      const cx = azCx();
+      const cy = azCy();
+      const r = discRadius();
+      const toAngle = (b: number) => ((b - 90) * Math.PI) / 180;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, toAngle(heading - BEAM_WIDTH / 2), toAngle(heading + BEAM_WIDTH / 2));
+      ctx.closePath();
+      ctx.globalAlpha = 0.16;
+      ctx.fillStyle = c.accent;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      const [x, y] = atBearing(cx, cy, heading, r);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(x, y);
+      ctx.strokeStyle = c.halo;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.strokeStyle = c.accent;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      const [lx, ly] = atBearing(cx, cy, heading, Math.min(r * 0.62, 160));
+      label(ctx, text, lx, ly, c.accent, c.halo);
+      return;
+    }
+    // Every 500 km round to just short of the antipode, so the line follows the great
+    // circle the whole way.
+    const coordinates: [number, number][] = [];
+    for (let km = 0; km <= 19_500; km += 500) {
+      const p = destination(from, heading, km);
+      coordinates.push([p.lon, p.lat]);
+    }
+    shape({ type: "LineString", coordinates });
+    ctx.strokeStyle = c.halo;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = c.accent;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([10, 6]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const p = project(destination(from, heading, 1500));
+    if (p) label(ctx, text, p[0], p[1], c.accent, c.halo);
   }
 
   // ------------------------------------------------------------------------------------------
@@ -969,7 +1613,7 @@
     dpr: number,
   ): HTMLCanvasElement | null {
     if (!heat) return null;
-    const key = JSON.stringify([canvas.width, canvas.height, view, themeVersion, moving]);
+    const key = JSON.stringify([canvas.width, canvas.height, view, themeVersion, moving, azimuthal, azZoom]);
     if (heatCanvas && key === heatKey && heatSeen === heat) return heatCanvas;
     heatCanvas ??= document.createElement("canvas");
     heatCanvas.width = canvas.width;
@@ -979,7 +1623,7 @@
     heatKey = key;
     heatSeen = heat;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const scale = viewScale(view, width, height);
+    const scale = currentScale();
     const r = glowRadius(scale);
     heatR = r;
     heatDrawn = [];
@@ -1249,7 +1893,7 @@
         ctx.stroke();
       }
     } else if (shade.kind === "squares") {
-      drawWorkedSquares(ctx, c, project, scale, fillFor, alphaFor);
+      drawWorkedSquares(ctx, c, shape, project, scale, fillFor, alphaFor);
     } else if (shade.kind === "islands") {
       ctx.font = `600 11px ${c.mono}`;
       ctx.textAlign = "left";
@@ -1281,6 +1925,7 @@
   function drawWorkedSquares(
     ctx: CanvasRenderingContext2D,
     c: Colours,
+    shapeOf: (o: GeoPermissibleObjects) => void,
     project: (p: LatLon) => [number, number] | null,
     scale: number,
     fillFor: (st: "confirmed" | "worked") => string | CanvasPattern,
@@ -1295,6 +1940,15 @@
     const rect = (key: string, st: "confirmed" | "worked", fade = 1) => {
       const box = locatorBounds(key);
       if (!box) return;
+      if (azimuthal) {
+        // Squares aren't rectangles on this map: drawn as the shapes they are.
+        const [w, s, e, n] = [box.west, box.south, box.west + box.width, box.south + box.height];
+        shapeOf({ type: "Polygon", coordinates: [[[w, s], [w, n], [e, n], [e, s], [w, s]]] });
+        ctx.globalAlpha = alphaFor(st) * fade;
+        ctx.fillStyle = fillFor(st);
+        ctx.fill();
+        return;
+      }
       const a = project({ lat: box.south + box.height, lon: box.west });
       const b = project({ lat: box.south, lon: box.west + box.width });
       if (!a || !b) return;
@@ -1326,7 +1980,7 @@
       st === "confirmed" ? "confirmed" : st === "worked" ? "worked, not confirmed" : "not worked";
     if (shade.kind === "squares") {
       const sq = latLonToLocator(at.lat, at.lon, 4);
-      const scale = viewScale(view, width, height);
+      const scale = currentScale();
       const sub = (scale * Math.PI) / 180 / 12 >= 4;
       const six = latLonToLocator(at.lat, at.lon, 6);
       const subState = shade.subConfirmed?.has(six) ? "confirmed" : shade.subWorked?.has(six) ? "worked" : null;
@@ -1347,6 +2001,20 @@
 
   /** West, east (unwrapped, so east > west), south and north edges of what's on screen. */
   function visibleBounds(): [number, number, number, number] {
+    if (azimuthal && home) {
+      // Everything within the distance to the edge of the disc, as a box of latitude and
+      // longitude round the station (the whole world when that reaches a pole).
+      const reach = discRadius() / currentScale(); // radians from the station
+      const d = (reach * 180) / Math.PI;
+      const south = home.lat - d;
+      const north = home.lat + d;
+      if (d >= 90 || south <= -90 || north >= 90) {
+        return [home.lon - 180, home.lon + 180, Math.max(-90, south), Math.min(90, north)];
+      }
+      const lat = (home.lat * Math.PI) / 180;
+      const span = (Math.asin(Math.min(1, Math.sin(reach) / Math.cos(lat))) * 180) / Math.PI;
+      return [home.lon - span, home.lon + span, south, north];
+    }
     const scale = viewScale(view, width, height);
     const halfWidthDeg = ((width / 2 / scale) * 180) / Math.PI;
     const north = pointAt(view, width, height, 0, 0).lat;
@@ -1365,8 +2033,10 @@
   function onpointerdown(e: PointerEvent) {
     if (e.button !== 0) return;
     box.setPointerCapture(e.pointerId);
-    drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
     pressedAt = { x: e.clientX, y: e.clientY };
+    // The azimuthal map stays centred on the station: a press there is only ever a click.
+    if (azimuthal) return;
+    drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
     settleSoon();
   }
 
@@ -1377,10 +2047,25 @@
       settleSoon();
     }
     const [x, y] = local(e);
-    hover = pointAt(view, width, height, x, y);
+    hover = placeAt(x, y);
     hoverPoint = drag ? null : nearest(x, y);
+    hoverCheck = drag || hoverPoint ? null : nearestCheck(x, y);
     const under = drag ? [] : heatUnder(x, y);
     if (under.length || hoverHeat.length) hoverHeat = under;
+  }
+
+  /** The live report drawn nearest the pixel, within reach of the pointer. */
+  function nearestCheck(x: number, y: number): ReportCheck | null {
+    let best: ReportCheck | null = null;
+    let bestDistance = 8 * 8;
+    for (const d of drawnChecks) {
+      const distance = (d.x - x) ** 2 + (d.y - y) ** 2;
+      if (distance <= bestDistance) {
+        best = d.check;
+        bestDistance = distance;
+      }
+    }
+    return best;
   }
 
   /** The point drawn nearest the pixel, within reach of the pointer. */
@@ -1398,9 +2083,13 @@
   }
 
   function onpointerup(e: PointerEvent) {
-    if (drag?.id !== e.pointerId) return;
-    drag = null;
-    settleSoon();
+    if (azimuthal) {
+      if (!pressedAt) return;
+    } else {
+      if (drag?.id !== e.pointerId) return;
+      drag = null;
+      settleSoon();
+    }
     // A press and release without moving is a click on whatever is under the pointer.
     const moved = pressedAt ? Math.hypot(e.clientX - pressedAt.x, e.clientY - pressedAt.y) : Infinity;
     pressedAt = null;
@@ -1411,18 +2100,35 @@
     }
   }
 
+  /** A right-click on a point opens its menu; anywhere else, the usual one. */
+  function oncontextmenu(e: MouseEvent) {
+    const [x, y] = local(e);
+    const point = nearest(x, y);
+    if (point && onpointmenu) {
+      onpointmenu(point, e);
+      return;
+    }
+    const check = nearestCheck(x, y);
+    if (check && oncheckmenu) oncheckmenu(check, e);
+  }
+
   function onwheel(e: WheelEvent) {
     e.preventDefault();
     // Mouse wheels send lines or large pixel steps; trackpads send many small ones.
     const delta = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
     const [x, y] = local(e);
-    view = zoomViewAt(view, width, height, Math.exp(-delta * 0.0018), x, y);
-    settleSoon();
+    zoomBy(Math.exp(-delta * 0.0018), x, y);
   }
 
   function ondblclick(e: MouseEvent) {
     const [x, y] = local(e);
-    view = zoomViewAt(view, width, height, e.shiftKey ? 0.5 : 2, x, y);
+    zoomBy(e.shiftKey ? 0.5 : 2, x, y);
+  }
+
+  /** Zooms about a pixel on the Mercator map, or about the station on the azimuthal one. */
+  function zoomBy(factor: number, x = width / 2, y = height / 2) {
+    if (azimuthal) azZoom = clampAzZoom(azZoom * factor);
+    else view = zoomViewAt(view, width, height, factor, x, y);
     settleSoon();
   }
 
@@ -1435,12 +2141,12 @@
       ArrowDown: [0, -step],
     };
     const move = moves[e.key];
-    if (move) {
+    if (move && !azimuthal) {
       view = panView(view, width, height, move[0], move[1]);
     } else if (e.key === "+" || e.key === "=") {
-      view = zoomViewAt(view, width, height, 1.5, width / 2, height / 2);
+      zoomBy(1.5);
     } else if (e.key === "-" || e.key === "_") {
-      view = zoomViewAt(view, width, height, 1 / 1.5, width / 2, height / 2);
+      zoomBy(1 / 1.5);
     } else if (e.key === "Home") {
       onrecentre?.();
     } else {
@@ -1457,11 +2163,14 @@
 <div
   class="world-map"
   class:dragging={drag !== null}
+  class:azimuthal
   class:pointing
   bind:this={box}
   tabindex="0"
   role="application"
-  aria-label="World map. Drag or use the arrow keys to move it, scroll or plus and minus to zoom, Home to re-centre."
+  aria-label={azimuthal
+    ? "Azimuthal map centred on your station. Scroll or plus and minus to zoom, Home for the whole world."
+    : "World map. Drag or use the arrow keys to move it, scroll or plus and minus to zoom, Home to re-centre."}
   {onpointerdown}
   {onpointermove}
   {onpointerup}
@@ -1469,10 +2178,12 @@
   onpointerleave={() => {
     hover = null;
     hoverPoint = null;
+    hoverCheck = null;
     hoverHeat = [];
   }}
   {onwheel}
   {ondblclick}
+  {oncontextmenu}
   {onkeydown}
 >
   <canvas bind:this={canvas} aria-hidden="true"></canvas>

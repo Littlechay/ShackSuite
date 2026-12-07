@@ -60,6 +60,13 @@ with, and eQSL or QRZ Logbook if you tick them under [Settings, Awards](09-setti
 The Country Files project's list of callsign prefixes and the DXCC entity each belongs to.
 See [Country data](04-dx-cluster.md#country-data-ctydat).
 
+### D-RAP
+
+NOAA's *D-Region Absorption Prediction*: a world map of the highest frequency losing 1 dB to
+absorption in the ionosphere's lowest (D) layer. It rises over the sunlit side during a solar
+flare and over the poles during a proton event. Shown by the map's
+[Absorption](05-map.md#absorption) layer.
+
 ### DT
 
 In WSJT-X, how far a signal's timing is from yours, in seconds.
@@ -73,6 +80,12 @@ A "country" as counted for the ARRL's DXCC award. Some are not countries in the 
 
 eQSL.cc, an electronic QSL service.
 
+### foF2
+
+The highest frequency the ionosphere's F2 layer reflects straight back down, in MHz: its
+*critical frequency*. Oblique paths work well above it; the MUF for a 3000 km hop is about three
+times foF2. Measured by ionosondes.
+
 ### Grid square (Maidenhead locator)
 
 A position written as letters and digits. Two letters are a *field* (`RE`, 20° by 10°); with
@@ -83,6 +96,18 @@ two digits a *square* (`RE68`, 2° by 1°); with two more letters a *subsquare* 
 
 The band of twilight between day and night, along which HF signals often travel unusually
 well.
+
+### Greyline window
+
+A spell of minutes to an hour at sunrise or sunset at one end of a dark path when the low bands
+come up by several dB. The path forecast lists them; see
+[The path forecast](03-new-qso.md#the-path-forecast).
+
+### Ionosonde
+
+A radar that sounds the ionosphere straight up, sweeping through the HF spectrum every few
+minutes, to measure foF2 and the height of the layers. Shown on the map's
+[Ionosondes](05-map.md#ionosondes) layer.
 
 ### IOTA
 
@@ -102,6 +127,11 @@ How disturbed the Earth's magnetic field has been over the last three hours, fro
 *Long path* and *short path*: the two ways round the Earth to a station. The short path is
 the usual one; the long path goes the other way, the long way round.
 
+### LUF
+
+*Lowest usable frequency.* Below it, absorption and noise leave too weak a signal for the mode
+being used. It rises with the sun and falls at night.
+
 ### Hamlib, rigctld
 
 Hamlib is the free library that controls several hundred radio models; rigctld is its small
@@ -117,6 +147,12 @@ towards the poles, so Greenland looks as large as Africa.
 
 CW, phone or digital, as DXCC counts modes. See
 [Mode groups](12-statuses-and-colours.md#mode-groups).
+
+### MUF
+
+*Maximum usable frequency.* The highest frequency that will travel a given path by the
+ionosphere; above it, signals go out into space. MUF(3000) is the MUF for a 3000 km hop. It
+changes through the day and from day to day; the forecasts use the monthly median.
 
 ### Needed
 
@@ -159,6 +195,12 @@ Confirmation of a QSO, originally a postcard.
 ### QSO
 
 A contact between two stations.
+
+### R12 (smoothed sunspot number)
+
+The sunspot number averaged over 12 months. The ionosphere's monthly behaviour follows it more
+closely than any day's count, so propagation models such as VOACAP's, and the built-in forecast,
+use it; NOAA predicts it month by month.
 
 ### RST
 

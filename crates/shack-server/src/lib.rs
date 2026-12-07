@@ -4,10 +4,15 @@
 //! a socket.
 
 pub mod api;
+pub mod aurora;
 pub mod cluster;
 pub mod db;
+pub mod drap;
 pub mod dxcc;
 pub mod events;
+pub mod feed;
+pub mod forecast;
+pub mod ionosondes;
 pub mod prop;
 pub mod pskreporter;
 pub mod qrz;
@@ -57,6 +62,14 @@ pub struct AppState {
     pub prop: prop::Propagation,
     /// Sun and geomagnetic indices from NOAA.
     pub solar: solar::Solar,
+    /// The aurora forecast from NOAA.
+    pub aurora: aurora::Aurora,
+    /// The D-region absorption map from NOAA.
+    pub drap: drap::Drap,
+    /// The latest ionosonde readings.
+    pub ionosondes: ionosondes::Ionosondes,
+    /// Propagation forecasts from the built-in model.
+    pub forecast: forecast::Forecast,
 }
 
 impl AppState {
@@ -74,6 +87,15 @@ impl AppState {
         // Listening before anything else starts, so no early event is missed.
         let prop = prop::Propagation::start(db.clone(), events.clone(), dxcc.clone());
         let solar = solar::Solar::new(events.clone());
+        let aurora = aurora::Aurora::new(events.clone());
+        let drap = drap::Drap::new(events.clone(), drap::source());
+        let ionosondes = ionosondes::Ionosondes::new(events.clone(), ionosondes::source());
+        let forecast = forecast::Forecast::new(
+            db.clone(),
+            events.clone(),
+            solar.clone(),
+            ionosondes.clone(),
+        );
         let wsjtx = WsjtxHandle::start(db.clone(), events.clone(), dxcc.clone());
         let cluster = ClusterHandle::start(db.clone(), events.clone(), dxcc.clone());
         let qrz = Qrz::start(db.clone(), key, qrz_urls, events.clone());
@@ -94,6 +116,10 @@ impl AppState {
             rig,
             prop,
             solar,
+            aurora,
+            drap,
+            ionosondes,
+            forecast,
         }
     }
 }

@@ -115,12 +115,15 @@ for (const [mode, v] of Object.entries(themes())) {
   textOn(v, "text", ["map-halo"]); // map labels
   textOn(v, "map-grid-label", ["map-halo"]);
   textOn(v, "map-ring", ["map-halo"]);
+  textOn(v, "map-compass", ["bg"]); // the azimuthal map's bearing ring and its figures
+  textOn(v, "map-muf", ["map-halo"]); // MUF contour figures
+  textOn(v, "map-ionosonde", ["map-halo"]); // ionosonde readings
 
   console.log(" Map marks against the ring they sit on (3:1)");
   for (const name of [
     "map-needed", "map-new-call", "map-worked", "map-log", "map-psk", "accent",
     "tier-dxcc", "tier-dxcc-unconfirmed", "tier-slot", "tier-award", "tier-new-call", "tier-worked",
-    "shade-confirmed", "shade-worked",
+    "shade-confirmed", "shade-worked", "map-muf", "map-ionosonde",
   ]) {
     const ratio = contrast(v[name], v["map-halo"]);
     report(ratio >= 3, `--${name} on --map-halo: ${ratio.toFixed(2)}:1`);
@@ -177,6 +180,34 @@ for (const [mode, v] of Object.entries(themes())) {
       const ratio = contrast(v[name], v[ground]);
       report(ratio >= 1.8, `--${name} on --${ground}: ${ratio.toFixed(2)}:1 (fill, needs 1.8:1; the hatching and outlines carry the rest)`);
     }
+  }
+  console.log(" Aurora forecast: a striped fill over land, sea and night, and its key swatch");
+  {
+    let night = v["map-sea-bottom"];
+    for (let i = 0; i < 4; i++) night = over(night, v["map-night"]);
+    for (const ground of ["map-land", "map-sea-bottom"]) {
+      const ratio = contrast(v["map-aurora"], v[ground]);
+      report(ratio >= 1.8, `--map-aurora on --${ground}: ${ratio.toFixed(2)}:1 (fill, needs 1.8:1; the stripes carry the rest)`);
+    }
+    const dark = contrast(v["map-aurora"], night);
+    report(dark >= 1.8, `--map-aurora at night: ${dark.toFixed(2)}:1 (fill, needs 1.8:1)`);
+    const key = Math.min(...surfaces.map((s) => contrast(v["map-aurora"], v[s])));
+    report(key >= 3, `--map-aurora on the panels (key): ${key.toFixed(2)}:1`);
+  }
+  console.log(" Forecast fields: absorption and coverage fills over land, sea and night, and their key swatches");
+  {
+    let night = v["map-sea-bottom"];
+    for (let i = 0; i < 4; i++) night = over(night, v["map-night"]);
+    for (const name of ["map-absorption", "map-coverage"]) {
+      for (const [label, ground] of [["land", v["map-land"]], ["sea", v["map-sea-bottom"]], ["night", night]]) {
+        const ratio = contrast(v[name], ground);
+        report(ratio >= 1.8, `--${name} on ${label}: ${ratio.toFixed(2)}:1 (fill at full strength, needs 1.8:1)`);
+      }
+      const key = Math.min(...surfaces.map((s) => contrast(v[name], v[s])));
+      report(key >= 3, `--${name} on the panels (key): ${key.toFixed(2)}:1`);
+    }
+    // Both can be on at once: they differ in hue and lightness, and the readout names them.
+    apart("forecast", { absorption: v["map-absorption"], coverage: v["map-coverage"] }, 6);
   }
   console.log(" Propagation bands: on the map (3:1 against the ring) and beside their neighbours");
   // Twelve colours can't all be kept apart; neighbouring bands, which are watched together

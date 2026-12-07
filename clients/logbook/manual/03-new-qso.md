@@ -176,9 +176,51 @@ band and mode in the form. A card shows:
   green cell is confirmed, a hatched amber one worked but not confirmed, an empty one not
   worked. The column for the band in the form is outlined;
 - earlier QSOs with the **callsign itself**: how many, and the latest, or *First QSO with…*;
-- how many QSOs there are with the **country**, or *never worked*.
+- how many QSOs there are with the **country**, or *never worked*;
+- the **forecast** for the path from your station, from the built-in propagation model (see
+  [Forecast](05-map.md#forecast)).
 
 The check follows the band and mode as they change, and is made again when a QSO is logged.
+
+### The path forecast
+
+**Forecast now** gives the bands most likely to work the station at the moment, with the
+chance of a usable signal on each (*15m 85%*), and the path's **MUF** and **LUF** (the highest
+and lowest frequencies likely to work). Choose **SSB**, **CW** or **FT8** beside it: FT8 gets
+through on much weaker signals.
+
+The **day chart** (on the operating panel, **Day chart** opens it) shows the whole UTC day:
+bands up the side, hours along the top, each cell as strong as the chance on that band at that
+hour. Point at a cell for the figure and the expected signal-to-noise ratio. The current hour is
+outlined; a **dot** in it marks a band someone near you was heard on to (or from) near the
+station in the last 30 minutes, so you can see whether the forecast is right today.
+
+**Greyline windows.** On the low bands the best moments are often short: a few minutes on
+160 m, 10 to 20 on 80 m, up to an hour on 40 m, when the sun rises or sets at one end of a path
+that is otherwise dark. Signals can come up 6 to 10 dB, towards the west at sunrise and towards
+the east at sunset. Whole hours miss these, so the forecast finds them separately and lists
+those in the next 24 hours that make a real difference (at least 5 points more chance):
+
+- beside the bands, **Greyline now** with the band and lift while one is open, otherwise
+  **Greyline** with the band and the time (UTC) the next one opens;
+- under the day chart, each window: band, UTC times, whose sunrise or sunset it is (yours, the
+  station's, or **both ends on the greyline**, the best of all), the lift in dB, and the chance
+  without and with it (*69→93%*). One open now is in bold;
+- in the chart, a **corner notch** in each hour a window touches. Point at the cell for the
+  details.
+
+A window can't open a band whose MUF is too low, and on paths that work anyway (FT8 to a
+neighbouring country at night) there may be none worth listing. The greyline is already part of
+the chances in the chart and on the map's forecast.
+
+You don't need to start a QSO to see it: **right-click** any station on the cluster, WSJT-X or
+map screens and choose **Propagation and forecast…** for its
+[propagation card](05-map.md#the-station-menu-and-the-propagation-card).
+
+It is for the short path, for a 100 W station with simple antennas, and for **your signal at
+their end**: it allows for the radio noise there, so on the low bands at night it can differ from
+how well you hear them. **VOACAP Online** under the
+chart opens VOACAP's own predictions, which take your exact antennas and power.
 
 ## Worked before
 
@@ -202,7 +244,8 @@ watch the cluster, the decodes or the map and log without changing screens. It h
   The meter shows signal strength receiving and, transmitting, how long this transmission has
   lasted with the power, SWR and ALC the radio reports (see
   [The meter](07-radio.md#the-meter)); it stays in place either way, so the panel doesn't jump. Click the frequency for the Radio screen. With no radio connected but WSJT-X
-  running, WSJT-X's dial frequency is shown instead. **Stop TX** appears while WSJT-X transmits;
+  running, WSJT-X's dial frequency is shown instead. (**Stop TX** is in the transmit strip under
+  the top bar; see [The transmit strip](01-getting-started.md#the-transmit-strip).);
 - **a compact log form**: callsign, reports sent and received, name, QTH, grid, comment, and
   band, frequency and mode. <kbd>Enter</kbd> logs, <kbd>Esc</kbd> clears, **More fields** opens
   New QSO with the same QSO for power, submode, date and time;
@@ -219,7 +262,8 @@ for that station until WSJT-X moves on to another. Anything you have typed for a
 is left alone.
 
 On a wide window (3:2 or wider, such as 16:9 or 16:10) it sits at the right; on a squarer one
-(4:3 or 5:4) it is a strip below the screens. **Settings, Appearance** can put it at either side,
+(4:3 or 5:4) it is a strip below the screens, laid out left to right as the check against your
+log, the log form, then the time above the radio. **Settings, Appearance** can put it at either side,
 above or below instead, or hide it (see [Appearance](09-settings.md#appearance)). <kbd>F2</kbd>,
 or **Panel** in the top bar, shows or hides it at any time. While it is shown, the top bar leaves
 out the radio and the clock, which the panel has.

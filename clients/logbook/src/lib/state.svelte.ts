@@ -70,6 +70,26 @@ class AppState {
   solar = $state<SolarIndices | null>(null);
   /** Stations calling us in WSJT-X, newest first; forgotten two minutes after they stop. */
   callers = $state<Caller[]>([]);
+  /** Stations worked or logged in the last few minutes, and when: their closing messages
+   *  (R-10, RR73, 73, repeats) aren't a station calling. */
+  #finished = new Map<string, number>();
+
+  /** Notes that a contact with `call` has just ended (WSJT-X moved on, or logged it). */
+  noteFinished(call: string | null | undefined, now = Date.now()): void {
+    if (call) this.#finished.set(call.trim().toUpperCase(), now);
+  }
+
+  /** Stations worked in the last ten minutes. */
+  finishedCalls(now = Date.now()): string[] {
+    for (const [call, at] of this.#finished) if (now - at > 10 * 60_000) this.#finished.delete(call);
+    return [...this.#finished.keys()];
+  }
+
+  /** A contact is going on in WSJT-X: it has a DX call and is transmitting or about to. */
+  get inQso(): boolean {
+    const s = this.wsjtx?.connected ? this.wsjtx.status : null;
+    return !!s?.dx_call?.trim() && (s.transmitting || s.tx_enabled);
+  }
 
   /** Where WSJT-X's stations were placed by the server, by callsign (the latest few hundred),
    *  so every screen puts a station in the same place. */

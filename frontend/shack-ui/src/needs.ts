@@ -1,5 +1,6 @@
 import type { Award, Heard, Need, Spot, SpotStatus, Tier, WsjtxDecode } from "./api";
 import { distanceKm, type LatLon } from "./geo";
+import { isSignOff, sameStation } from "./callers";
 
 /** Tiers, most wanted first. */
 export const TIERS: readonly Tier[] = [
@@ -153,11 +154,13 @@ export function needText(n: Need): string {
   }
 }
 
-/** What a heard station is doing, judged from its latest message. */
-export type Activity = "calling_you" | "cq" | "ending" | "busy";
+/** What a heard station is doing, judged from its latest message. `called_you`: its latest
+ *  message was to us, but it hasn't repeated it for a while, so it has stopped calling. */
+export type Activity = "calling_you" | "called_you" | "cq" | "ending" | "busy";
 
 export const ACTIVITY_LABEL: Record<Activity, string> = {
   calling_you: "Calling you",
+  called_you: "Called you",
   cq: "Calling CQ",
   ending: "Signing off",
   busy: "In a QSO",
@@ -184,10 +187,10 @@ export function decodeActivity(d: WsjtxDecode): Activity {
 }
 
 function activityOf(d: WsjtxDecode, call: string): Activity {
+  // A sign-off ends a contact, even one with us: the station isn't calling.
+  if (isSignOff(d.message)) return "ending";
   if (d.to_me) return "calling_you";
   if (d.cq_call === call) return "cq";
-  const last = d.message.trim().split(/\s+/).at(-1)?.toUpperCase() ?? "";
-  if (last === "RR73" || last === "73" || last === "RRR") return "ending";
   return "busy";
 }
 
@@ -226,7 +229,16 @@ export function decodeAge(time: string, now: Date): number {
  *  callsign and stations last heard more than `maxAgeSeconds` ago. */
 export function stationsFromDecodes(
   decodes: readonly WsjtxDecode[],
-  options: { now: Date; ownCall?: string; home?: LatLon | null; maxAgeSeconds?: number },
+  options: {
+    now: Date;
+    ownCall?: string;
+    home?: LatLon | null;
+    maxAgeSeconds?: number;
+    /** A station whose latest message to us is older than this has stopped calling. */
+    callingSeconds?: number;
+    /** Stations just worked: their last messages to us are the contact ending, not a call. */
+    finished?: readonly string[];
+  },
 ): HeardStation[] {
   const own = (options.ownCall ?? "").toUpperCase();
   const maxAge = options.maxAgeSeconds ?? 120;
@@ -244,13 +256,18 @@ export function stationsFromDecodes(
     const ageSeconds = decodeAge(d.time, options.now);
     if (ageSeconds > maxAge) continue;
     const position = heard.position;
+    let activity = activityOf(d, call);
+    if (activity === "calling_you" && options.finished?.some((f) => sameStation(f, call))) activity = "ending";
+    if (activity === "calling_you" && options.callingSeconds != null && ageSeconds > options.callingSeconds) {
+      activity = "called_you";
+    }
     byCall.set(call, {
       call,
       tier: heard.tier ?? tierFromStatus(heard.status),
       needs: heard.needs ?? [],
       heard,
       decode: d,
-      activity: activityOf(d, call),
+      activity,
       snr: d.snr,
       df: d.df,
       ageSeconds,
