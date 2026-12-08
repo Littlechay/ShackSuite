@@ -194,6 +194,13 @@ fn field_end(data: &[u8], start: usize, len: usize) -> Option<usize> {
     (by_bytes <= data.len()).then_some(by_bytes)
 }
 
+/// Whether only white space comes before the next tag (or the end of the file).
+fn is_marker(rest: &[u8]) -> bool {
+    rest.iter()
+        .take_while(|&&b| b != b'<')
+        .all(u8::is_ascii_whitespace)
+}
+
 /// Splits an ADIF file into records. The header (everything up to `<EOH>`) is discarded.
 pub fn parse(data: &[u8]) -> Result<ParsedAdif, String> {
     let mut records = Vec::new();
@@ -219,6 +226,10 @@ pub fn parse(data: &[u8]) -> Result<ParsedAdif, String> {
                     records.push(std::mem::take(&mut current));
                 }
             }
+            // A bare tag with nothing but white space after it is a marker, not a field:
+            // LoTW ends its reports with `<APP_LoTW_EOF>`, for one. Skip it. A bare tag
+            // followed by data (`<CALL>G4ABC`) is still an error, as the data has no length.
+            _ if !tag.contains(':') && is_marker(&data[pos..]) => {}
             _ => {
                 let len: usize = parts
                     .next()
@@ -489,6 +500,19 @@ mod tests {
         assert_eq!(parsed.records[0]["CALL"], "G4ABC");
         assert_eq!(parsed.records[1]["CALL"], "DL1XX");
         assert!(!parsed.records[0].contains_key("ADIF_VER"));
+    }
+
+    #[test]
+    fn bare_marker_tags_are_skipped() {
+        // LoTW ends its reports like this.
+        let parsed = parse(b"<EOH>\n<CALL:4>K3RH<EOR>\n<APP_LoTW_EOF>\n").unwrap();
+        assert_eq!(parsed.records.len(), 1);
+        assert!(!parsed.incomplete_final_record);
+    }
+
+    #[test]
+    fn a_field_with_a_broken_length_is_still_an_error() {
+        assert!(parse(b"<CALL:x>K3RH<EOR>").is_err());
     }
 
     #[test]

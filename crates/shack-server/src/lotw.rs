@@ -38,6 +38,9 @@ use crate::store;
 
 const SERVICE: &str = "lotw";
 const TIMEOUT: Duration = Duration::from_secs(120);
+/// How long a confirmation download may take. LoTW builds the report as it sends it, and the
+/// first download of a big log can take several minutes.
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 /// How long TQSL may take to sign and upload.
 const TQSL_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const DOWNLOAD_EVERY: Duration = Duration::from_secs(3 * 60 * 60);
@@ -57,16 +60,20 @@ macro_rules! pending_from {
     };
 }
 
-/// Where LoTW's report service is. Tests point it at a stand-in.
+/// Where LoTW's report service is, and how long to wait before asking again when it says it
+/// is busy. Tests point it at a stand-in and shorten the waits.
 #[derive(Debug, Clone)]
 pub struct LotwUrls {
     pub report: String,
+    /// The waits before each retry after a 502, 503 or 504; one retry per entry.
+    pub busy_retries: Vec<Duration>,
 }
 
 impl Default for LotwUrls {
     fn default() -> Self {
         Self {
             report: "https://lotw.arrl.org/lotwuser/lotwreport.adi".into(),
+            busy_retries: vec![Duration::from_secs(10), Duration::from_secs(30)],
         }
     }
 }
@@ -318,7 +325,10 @@ impl Lotw {
             None => result.login_message = "No LoTW password is stored".into(),
             Some(password) => {
                 match self
-                    .fetch(&[("login", username.as_str()), ("password", &password)])
+                    .fetch(
+                        &[("login", username.as_str()), ("password", &password)],
+                        TIMEOUT,
+                    )
                     .await
                 {
                     Ok(_) => {
@@ -349,19 +359,42 @@ impl Lotw {
         Ok(result)
     }
 
-    async fn fetch(&self, query: &[(&str, &str)]) -> Result<String, String> {
-        let text = self
-            .inner
-            .http
-            .get(&self.inner.urls.report)
-            .query(query)
-            .send()
-            .await
-            .and_then(reqwest::Response::error_for_status)
-            .map_err(|e| format!("LoTW couldn't be reached: {}", e.without_url()))?
+    async fn fetch(&self, query: &[(&str, &str)], limit: Duration) -> Result<String, String> {
+        let mut waits = self.inner.urls.busy_retries.iter();
+        let response = loop {
+            let response = self
+                .inner
+                .http
+                .get(&self.inner.urls.report)
+                .query(query)
+                .timeout(limit)
+                .send()
+                .await
+                .map_err(|e| format!("LoTW couldn't be reached: {}", describe(e)))?;
+            let status = response.status();
+            if is_busy(status) {
+                if let Some(wait) = waits.next() {
+                    tokio::time::sleep(*wait).await;
+                    continue;
+                }
+                return Err(format!(
+                    "LoTW is busy or down for maintenance (HTTP {}). Nothing was changed; \
+                     try again later",
+                    status.as_u16()
+                ));
+            }
+            if !status.is_success() {
+                return Err(format!(
+                    "LoTW couldn't be reached (HTTP {})",
+                    status.as_u16()
+                ));
+            }
+            break response;
+        };
+        let text = response
             .text()
             .await
-            .map_err(|e| format!("LoTW's reply couldn't be read: {e}"))?;
+            .map_err(|e| format!("LoTW's reply couldn't be read: {}", describe(e)))?;
         lotw::check_report(&text)?;
         Ok(text)
     }
@@ -397,15 +430,18 @@ impl Lotw {
             .filter(|_| !full)
             .unwrap_or_else(|| "1945-01-01".to_owned());
         let text = self
-            .fetch(&[
-                ("login", username.as_str()),
-                ("password", password.as_str()),
-                ("qso_query", "1"),
-                ("qso_qsl", "yes"),
-                ("qso_qsldetail", "yes"),
-                ("qso_withown", "yes"),
-                ("qso_qslsince", since.as_str()),
-            ])
+            .fetch(
+                &[
+                    ("login", username.as_str()),
+                    ("password", password.as_str()),
+                    ("qso_query", "1"),
+                    ("qso_qsl", "yes"),
+                    ("qso_qsldetail", "yes"),
+                    ("qso_withown", "yes"),
+                    ("qso_qslsince", since.as_str()),
+                ],
+                DOWNLOAD_TIMEOUT,
+            )
             .await
             .map_err(LotwError::Problem)?;
         let mut report = apply_confirmations(&self.inner.db, &text).await?;
@@ -881,4 +917,31 @@ async fn background(lotw: Lotw, events: EventBus) {
             }
         }
     }
+}
+
+/// LoTW answers 503 when it is overloaded or down for maintenance; a proxy in front of it
+/// may answer 502 or 504.
+fn is_busy(status: reqwest::StatusCode) -> bool {
+    matches!(status.as_u16(), 502..=504)
+}
+
+/// An HTTP error in words, without the URL (which holds the LoTW password) and with its
+/// causes, so "error decoding response body" says why.
+fn describe(error: reqwest::Error) -> String {
+    let timed_out = error.is_timeout();
+    let error = error.without_url();
+    let mut text = error.to_string();
+    let mut source = std::error::Error::source(&error);
+    while let Some(cause) = source {
+        let cause_text = cause.to_string();
+        if !text.contains(&cause_text) {
+            text.push_str(": ");
+            text.push_str(&cause_text);
+        }
+        source = cause.source();
+    }
+    if timed_out {
+        text.push_str(" (LoTW took too long; try again later)");
+    }
+    text
 }

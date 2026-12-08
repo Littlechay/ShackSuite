@@ -362,6 +362,9 @@ table.log { width: 100%; border-collapse: collapse; white-space: nowrap; }
 .log th {
   position: sticky;
   top: 0;
+  /* Above the rows: the faded QSL badges use opacity, which lifts them into their own layer,
+     so without this they show through the header as the list scrolls under it. */
+  z-index: 2;
   background: var(--panel-2);
   text-align: left;
   font-size: 11.5px;
@@ -1201,7 +1204,7 @@ input.from-log { border-style: dashed; }
 .dupe-tag { font-size: 12px; font-weight: 600; color: var(--warn); border: 1px solid var(--warn); border-radius: 999px; padding: 0 8px; }
 .wb-scroll { max-height: 9.5em; overflow-y: auto; }
 table.wb-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-table.wb-table th { text-align: left; font-weight: 500; font-size: 11.5px; color: var(--muted); padding: 2px 10px 4px 0; position: sticky; top: 0; background: var(--panel); }
+table.wb-table th { text-align: left; font-weight: 500; font-size: 11.5px; color: var(--muted); padding: 2px 10px 4px 0; position: sticky; top: 0; z-index: 2; background: var(--panel); }
 table.wb-table td { padding: 2px 10px 2px 0; border-top: 1px solid var(--line); white-space: nowrap; }
 table.wb-table tr.same td { color: var(--text); font-weight: 600; }
 table.wb-table .wb-name { max-width: 16em; overflow: hidden; text-overflow: ellipsis; }
@@ -1347,16 +1350,18 @@ table.log.ws { table-layout: auto; }
 .log.ws tbody tr.open td { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
 .log.ws tr.loading-row td { color: var(--muted); background: repeating-linear-gradient(90deg, transparent 0 40px, var(--panel-2) 40px 120px); opacity: 0.5; }
 .qsl-col { white-space: nowrap; }
+/* A flex row, so every badge sits on the same line whatever its border or letter. */
+.qsl-badges { display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; }
 .qsl-badge {
-  display: inline-block; width: 19px; height: 19px; margin-right: 3px; border-radius: 4px; text-align: center;
-  vertical-align: middle; font: 700 11px/17px var(--mono); border: 1px dashed var(--line); color: var(--muted); opacity: 0.55;
+  display: inline-grid; place-items: center; width: 19px; height: 19px; border-radius: 4px;
+  font: 700 11px/1 var(--mono); border: 1px dashed var(--line); color: var(--muted); opacity: 0.55;
 }
 .qsl-badge.sent, .qsl-badge.to_send, .qsl-badge.requested { border-style: solid; border-color: var(--muted); opacity: 1; }
 .qsl-badge.to_send { border-color: var(--row-awaiting); color: var(--row-awaiting); }
 .qsl-badge.requested { border-color: var(--row-awaiting); color: var(--row-awaiting); border-style: dotted; }
 .qsl-badge.rcvd { background: var(--qsl-rcvd); border: 1px solid var(--qsl-rcvd); color: var(--qsl-ink); opacity: 1; }
 .qsl-badge.verified { background: var(--qsl-verified); border: 1px solid var(--qsl-verified); color: var(--qsl-ink); opacity: 1; }
-.qsl-badge.rcvd:not(.counts) { background: none; color: var(--qsl-rcvd); }
+.qsl-badge.rcvd:not(.qsl-counts) { background: none; color: var(--qsl-rcvd); }
 .selection-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 34px; font-size: 13px; }
 .selection-bar:not(.active) { min-height: 0; }
 .selection-bar details.menu > summary { padding: 4px 10px; }

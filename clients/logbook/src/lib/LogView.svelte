@@ -761,11 +761,11 @@
                   </td>
                   {#each columns as c (c.id)}
                     {#if c.id === "qsl"}
-                      <td class="qsl-col">
+                      <td class="qsl-col"><span class="qsl-badges">
                         {#each qslBadges(q) as b (b.service)}
-                          <span class="qsl-badge {b.mark}" class:counts={sources.includes(b.service)} title={b.title}>{QSL_SERVICE_LETTER[b.service]}</span>
+                          <span class="qsl-badge {b.mark}" class:qsl-counts={sources.includes(b.service)} title={b.title}>{QSL_SERVICE_LETTER[b.service]}</span>
                         {/each}
-                      </td>
+                      </span></td>
                     {:else}
                       <td class={c.cls}>{cell(q, c.id)}</td>
                     {/if}

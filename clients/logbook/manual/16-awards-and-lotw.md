@@ -83,6 +83,10 @@ Nothing is added to the log. Confirmations that match nothing are listed under *
 match nothing in the log*: usually a time, band or callsign logged differently from the other
 station. Correct the QSO if it's yours that's wrong, then choose **Download everything again**.
 
+If LoTW is busy or down for maintenance (it answers *HTTP 503*), the Logbook asks twice more over
+about 40 seconds, then says so and changes nothing. Try again later; LoTW is often slow at weekends
+and after big contests.
+
 Tick **Download new confirmations every few hours** to have it done by itself. New confirmations
 appear on the Log's colours at once, and the latest are listed at the top of the Awards tab.
 
