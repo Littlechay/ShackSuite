@@ -4,6 +4,9 @@ A suite of ham radio tools (logbook, DX cluster, CAT control, satellite tracking
 
 **Status:** early. The server stores QSOs and station settings and imports and exports ADIF, and there is a first client, the Logbook (log view, QSO entry, ADIF import and export, editing, a DX cluster view, a world map and a WSJT-X view).
 
+<img width="1342" height="907" alt="image" src="https://github.com/user-attachments/assets/2fda1f77-2914-4657-9b80-af699acf2794" />
+
+
 ## Installing
 
 Download the latest release from the [Releases page](https://github.com/littlechay/rustlogger/releases):
