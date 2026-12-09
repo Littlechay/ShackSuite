@@ -146,6 +146,112 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/clublog/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Downloads Club Log's log matches now and marks the matching QSOs. */
+        post: operations["download_clublog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clublog/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Forgets which QSOs Club Log refused, so the next upload tries them again. */
+        post: operations["retry_clublog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clublog/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Club Log settings. The API token is never returned, only whether it is stored. */
+        get: operations["get_clublog_settings"];
+        /**
+         * Saves the Club Log settings. A token left out is kept; an empty one is removed. Switching
+         *     upload on for the first time sets the upload start date to today, unless one is given.
+         */
+        put: operations["put_clublog_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clublog/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How Club Log sync stands: settings, what is waiting, refused QSOs and the last runs. */
+        get: operations["get_clublog_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clublog/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks the Club Log API token. */
+        post: operations["test_clublog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clublog/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Uploads every waiting QSO to Club Log now, 2,000 at a time until none are left. */
+        post: operations["upload_clublog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cluster/command": {
         parameters: {
             query?: never;
@@ -310,6 +416,112 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/eqsl/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Downloads the eQSL inbox now and marks the matching QSOs. */
+        post: operations["download_eqsl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/eqsl/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Forgets which QSOs eQSL refused, so the next upload tries them again. */
+        post: operations["retry_eqsl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/eqsl/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** eQSL settings. The password is never returned, only whether it is stored. */
+        get: operations["get_eqsl_settings"];
+        /**
+         * Saves the eQSL settings. A password left out is kept; an empty one is removed. Switching
+         *     upload on for the first time sets the upload start date to today, unless one is given.
+         */
+        put: operations["put_eqsl_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/eqsl/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How eQSL sync stands: settings, what is waiting, refused QSOs and the last runs. */
+        get: operations["get_eqsl_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/eqsl/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks the eQSL login. */
+        post: operations["test_eqsl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/eqsl/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Uploads every waiting QSO to eQSL now, 2,000 at a time until none are left. */
+        post: operations["upload_eqsl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -425,6 +637,131 @@ export interface paths {
         get: operations["get_ionosondes"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iota/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives QSOs their IOTA references. QSOs that already have one are left alone. */
+        post: operations["apply_iota"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iota/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Loads the IOTA directory from the text of files downloaded by hand. */
+        put: operations["load_iota"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iota/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marks QSOs as not counting for IOTA, so the finder leaves them out (or, with `undo`,
+         *     considers them again).
+         */
+        post: operations["dismiss_iota"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iota/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How the IOTA directory stands. */
+        get: operations["get_iota_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iota/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * QSOs with no IOTA reference that may count for a group, with the evidence. Empty until
+         *     the directory has been loaded.
+         */
+        get: operations["iota_suggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iota/undismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Considers every dismissed QSO again. */
+        post: operations["undismiss_iota"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iota/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Downloads the IOTA directory from the IOTA programme's website. */
+        post: operations["update_iota"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1483,6 +1820,99 @@ export interface components {
             /** @description The DXCC entity's primary prefix. */
             prefix: string;
         };
+        /** @description Club Log settings as clients see them. The token is never sent back. */
+        ClublogSettings: {
+            auto_download: boolean;
+            auto_upload: boolean;
+            /** @description The callsign whose Club Log log this is (it must be on the token's account). */
+            callsign: string;
+            has_token: boolean;
+            /** @description Only QSOs on or after this date are uploaded. */
+            upload_since?: string | null;
+        };
+        /** @description Changes to the Club Log settings. A token left out is kept; an empty one is removed. */
+        ClublogSettingsInput: {
+            /** @default false */
+            auto_download?: boolean;
+            /** @default false */
+            auto_upload?: boolean;
+            /** @default  */
+            callsign?: string;
+            /** @default null */
+            token?: string | null;
+            /** @default null */
+            upload_since?: string | null;
+        };
+        /** @description How Club Log sync stands. */
+        ClublogStatus: {
+            busy: boolean;
+            /** @description QSOs Club Log refused, newest first. */
+            failed: components["schemas"]["SyncFailure"][];
+            last_download?: components["schemas"]["QslDownloadReport"] | null;
+            last_error?: string | null;
+            /** @description The start of Club Log's last answer that couldn't be read, to help work out why. */
+            last_reply?: string | null;
+            last_upload?: components["schemas"]["ClublogUploadReport"] | null;
+            /**
+             * Format: int64
+             * @description QSOs Club Log has matched in the other station's log.
+             */
+            matched: number;
+            /** @description The next download asks for matches Club Log found after this. */
+            matches_since?: string | null;
+            /**
+             * Format: int64
+             * @description QSOs waiting to be uploaded (from the start date, made as the Club Log callsign).
+             */
+            pending_upload: number;
+            settings: components["schemas"]["ClublogSettings"];
+            /**
+             * Format: int64
+             * @description QSOs uploaded to Club Log.
+             */
+            uploaded: number;
+        };
+        /** @description The result of checking the token. */
+        ClublogTestResult: {
+            message: string;
+            ok: boolean;
+        };
+        /** @description What an upload did. */
+        ClublogUploadReport: {
+            at: string;
+            /** Format: int64 */
+            created: number;
+            /**
+             * Format: int64
+             * @description QSOs Club Log already had.
+             */
+            duplicates: number;
+            /**
+             * Format: int64
+             * @description QSOs marked as uploaded.
+             */
+            marked_sent: number;
+            message: string;
+            /**
+             * Format: int64
+             * @description QSOs sent.
+             */
+            qsos: number;
+            /**
+             * Format: int64
+             * @description QSOs Club Log refused; they aren't tried again until they change.
+             */
+            rejected: number;
+            /**
+             * @description The token is a test-mode one: Club Log checked the QSOs and stored nothing, so none
+             *     were marked uploaded.
+             */
+            test_mode: boolean;
+            /** Format: int64 */
+            updated: number;
+            /** @description Club Log's warnings, for checking (at most 50). */
+            warnings: string[];
+        };
         /** @description Body of a request to send a command to the node. */
         ClusterCommand: {
             /** @description For instance `sh/dx 20` or `set/name Chris`. */
@@ -1534,11 +1964,13 @@ export interface components {
             state: components["schemas"]["ClusterState"];
         };
         /**
-         * @description Which confirmations count. DXCC accepts LoTW and QSL cards; eQSL and QRZ confirmations
-         *     count for some awards and some operators want them counted.
+         * @description Which confirmations count. DXCC accepts LoTW and QSL cards; eQSL, QRZ and Club Log
+         *     confirmations count for some awards and some operators want them counted.
          */
         ConfirmSources: {
             card: boolean;
+            /** @description A Club Log match: the other station's Club Log log has the QSO too. */
+            clublog?: boolean;
             eqsl: boolean;
             lotw: boolean;
             qrz: boolean;
@@ -1704,6 +2136,110 @@ export interface components {
             name: string;
             /** @description The entity's primary prefix, which identifies it (for example `ZL`). */
             prefix: string;
+        };
+        /** @description eQSL settings as clients see them. The password is never sent back. */
+        EqslSettings: {
+            auto_download: boolean;
+            auto_upload: boolean;
+            has_password: boolean;
+            /**
+             * @description The QTH nickname, for accounts with more than one location for the callsign. Empty
+             *     for the usual single one.
+             */
+            qth_nickname: string;
+            /**
+             * @description Only QSOs made as this callsign (or with no station callsign recorded) are uploaded.
+             *     Empty means the eQSL username.
+             */
+            upload_callsign: string;
+            /** @description Only QSOs on or after this date are uploaded. */
+            upload_since?: string | null;
+            /** @description eQSL username: the callsign the account is for. */
+            username: string;
+        };
+        /** @description Changes to the eQSL settings. A password left out is kept; an empty one is removed. */
+        EqslSettingsInput: {
+            /** @default false */
+            auto_download?: boolean;
+            /** @default false */
+            auto_upload?: boolean;
+            /** @default null */
+            password?: string | null;
+            /** @default  */
+            qth_nickname?: string;
+            /** @default  */
+            upload_callsign?: string;
+            /** @default null */
+            upload_since?: string | null;
+            /** @default  */
+            username?: string;
+        };
+        /** @description How eQSL sync stands. */
+        EqslStatus: {
+            /**
+             * Format: int64
+             * @description QSOs uploaded to eQSL and with no eQSL back yet.
+             */
+            awaiting_confirmation: number;
+            /** @description A download or upload is running now. */
+            busy: boolean;
+            /**
+             * Format: int64
+             * @description QSOs with an eQSL received.
+             */
+            confirmed: number;
+            /** @description QSOs eQSL refused, newest first. */
+            failed: components["schemas"]["SyncFailure"][];
+            last_download?: components["schemas"]["QslDownloadReport"] | null;
+            /** @description The last problem, if the last run failed. */
+            last_error?: string | null;
+            last_upload?: components["schemas"]["EqslUploadReport"] | null;
+            /**
+             * Format: int64
+             * @description QSOs waiting to be uploaded (from the upload start date, as the upload callsign).
+             */
+            pending_upload: number;
+            /** @description The next download asks for eQSLs that reached eQSL after this (`YYYY-MM-DD HH:MM` UTC). */
+            received_since?: string | null;
+            settings: components["schemas"]["EqslSettings"];
+        };
+        /** @description The result of checking the eQSL login. */
+        EqslTestResult: {
+            login_message: string;
+            login_ok: boolean;
+        };
+        /** @description What an upload did. */
+        EqslUploadReport: {
+            /**
+             * Format: int64
+             * @description QSOs eQSL added.
+             */
+            added: number;
+            at: string;
+            /**
+             * Format: int64
+             * @description QSOs eQSL already had.
+             */
+            duplicates: number;
+            /**
+             * Format: int64
+             * @description QSOs marked as uploaded (added or already there).
+             */
+            marked_sent: number;
+            /** @description What happened, in words. */
+            message: string;
+            /**
+             * Format: int64
+             * @description QSOs sent.
+             */
+            qsos: number;
+            /**
+             * Format: int64
+             * @description QSOs eQSL refused; they aren't tried again until they change.
+             */
+            rejected: number;
+            /** @description eQSL's warnings and cautions, for checking (at most 50). */
+            warnings: string[];
         };
         /** @description Body of every error response from the API. */
         ErrorResponse: {
@@ -1900,6 +2436,86 @@ export interface components {
             fetched_at?: string | null;
             stations: components["schemas"]["Ionosonde"][];
         };
+        /** @description QSOs to give an IOTA reference. */
+        IotaApply: {
+            items: components["schemas"]["IotaApplyItem"][];
+        };
+        IotaApplyItem: {
+            /** Format: int64 */
+            qso_id: number;
+            refno: string;
+        };
+        /** @description One group a QSO may count for, and why. */
+        IotaCandidate: {
+            /** @description The directory's note on the group, if any. */
+            comment: string;
+            name: string;
+            reasons: string[];
+            refno: string;
+            strength: components["schemas"]["IotaStrength"];
+            /** @description Activations of this group need extra documentation. */
+            whitelist: boolean;
+        };
+        /** @description How many QSOs changed. */
+        IotaChanged: {
+            /** Format: int64 */
+            changed: number;
+        };
+        /** @description QSOs the finder should leave out (or, with `undo`, consider again). */
+        IotaDismiss: {
+            qso_ids: number[];
+            undo?: boolean;
+        };
+        /** @description The directory files' text, from files the user downloaded. */
+        IotaFiles: {
+            /** @description The text of `groups.json`. */
+            groups: string;
+            /** @description The text of `dxcc_matches_one_iota.json`. */
+            one_iota: string;
+        };
+        /** @description How the IOTA directory stands. */
+        IotaStatus: {
+            /**
+             * Format: int64
+             * @description QSOs marked as not counting, so the finder leaves them out.
+             */
+            dismissed: number;
+            /**
+             * Format: int64
+             * @description Groups in the directory (0 until it is downloaded).
+             */
+            groups: number;
+            /**
+             * Format: int64
+             * @description DXCC entities that are a single IOTA group.
+             */
+            one_iota_countries: number;
+            /**
+             * Format: int64
+             * @description QSOs with an IOTA reference.
+             */
+            qsos_with_iota: number;
+            /** @description When the directory was last loaded. */
+            updated_at?: string | null;
+        };
+        /**
+         * @description How sure a suggestion is.
+         * @enum {string}
+         */
+        IotaStrength: "possible" | "likely" | "sure";
+        /** @description A QSO with no IOTA reference that may count for a group. */
+        IotaSuggestion: {
+            band?: string | null;
+            callsign: string;
+            /** @description Best first. */
+            candidates: components["schemas"]["IotaCandidate"][];
+            country?: string | null;
+            grid?: string | null;
+            mode: string;
+            qso_date: string;
+            /** Format: int64 */
+            qso_id: number;
+        };
         /** @description An island group worked, placed where the first QSO with it was. */
         IslandMark: {
             confirmed: boolean;
@@ -1992,45 +2608,6 @@ export interface components {
              */
             total: number;
         };
-        /** @description What a download of confirmations did. */
-        LotwDownloadReport: {
-            /**
-             * Format: int64
-             * @description QSOs that were already marked.
-             */
-            already: number;
-            /** @description When the run finished. */
-            at: string;
-            /**
-             * Format: int64
-             * @description QSOs newly marked confirmed.
-             */
-            confirmed: number;
-            /**
-             * Format: int64
-             * @description QSOs that gained details from LoTW (grid, state, zones, IOTA...).
-             */
-            details_added: number;
-            /**
-             * Format: int64
-             * @description Records that couldn't be read.
-             */
-            invalid: number;
-            /** @description The newly confirmed QSOs, newest first (at most 200). */
-            new: components["schemas"]["NewConfirmation"][];
-            /**
-             * Format: int64
-             * @description Records with no matching QSO in the log (nothing is added to the log).
-             */
-            not_in_log: number;
-            /**
-             * Format: int64
-             * @description QSL records LoTW sent.
-             */
-            records: number;
-            /** @description Records that matched nothing, for checking (at most 50): `CALL BAND MODE DATE TIME`. */
-            unmatched: string[];
-        };
         /** @description LoTW settings as clients see them. The password is never sent back. */
         LotwSettings: {
             auto_download: boolean;
@@ -2087,7 +2664,7 @@ export interface components {
              * @description QSOs confirmed on LoTW.
              */
             confirmed: number;
-            last_download?: components["schemas"]["LotwDownloadReport"] | null;
+            last_download?: components["schemas"]["QslDownloadReport"] | null;
             /** @description The last problem, if the last run failed. */
             last_error?: string | null;
             /** @description `APP_LoTW_LASTQSL` from the last download: the next asks for QSLs since then. */
@@ -2509,6 +3086,45 @@ export interface components {
             logbook: components["schemas"]["ServiceCheck"];
             /** @description Lookups: whether the username and password log in, and the subscription found. */
             lookups: components["schemas"]["ServiceCheck"];
+        };
+        /** @description What a download of confirmations (from LoTW or eQSL) did. */
+        QslDownloadReport: {
+            /**
+             * Format: int64
+             * @description QSOs that were already marked.
+             */
+            already: number;
+            /** @description When the run finished. */
+            at: string;
+            /**
+             * Format: int64
+             * @description QSOs newly marked confirmed.
+             */
+            confirmed: number;
+            /**
+             * Format: int64
+             * @description QSOs that gained details from the service (grid, state, zones, IOTA...).
+             */
+            details_added: number;
+            /**
+             * Format: int64
+             * @description Records that couldn't be read.
+             */
+            invalid: number;
+            /** @description The newly confirmed QSOs, newest first (at most 200). */
+            new: components["schemas"]["NewConfirmation"][];
+            /**
+             * Format: int64
+             * @description Records with no matching QSO in the log (nothing is added to the log).
+             */
+            not_in_log: number;
+            /**
+             * Format: int64
+             * @description QSL records LoTW sent.
+             */
+            records: number;
+            /** @description Records that matched nothing, for checking (at most 50): `CALL BAND MODE DATE TIME`. */
+            unmatched: string[];
         };
         /** @description A stored QSO: its content plus the server-assigned id and timestamps (UTC). */
         Qso: components["schemas"]["QsoData"] & {
@@ -3188,6 +3804,11 @@ export interface components {
         };
         /** @description The stored station settings. */
         StationSettings: {
+            /**
+             * @description The bands the station works on, long wavelength first. Empty when none have been
+             *     chosen, in which case clients show every band.
+             */
+            bands: string[];
             /** @description The station's callsign. */
             callsign: string;
             /** @description Country. */
@@ -3210,6 +3831,12 @@ export interface components {
         };
         /** @description Station settings as submitted by a client. */
         StationSettingsInput: {
+            /**
+             * @description The bands the station works on, as ADIF band names. Clients show only these in band
+             *     lists, filters and charts. Leave out to keep the current choice; an empty list means
+             *     no choice has been made, so every band is shown.
+             */
+            bands?: string[] | null;
             /** @description The station's callsign. Required. */
             callsign: string;
             /** @description Country. */
@@ -3634,6 +4261,178 @@ export interface operations {
             };
         };
     };
+    download_clublog: {
+        parameters: {
+            query?: {
+                /** @description `true` to ask for every confirmation, not just those since the last download. */
+                full?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the download did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QslDownloadReport"];
+                };
+            };
+            /** @description Not set up, or Club Log refused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    retry_clublog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They will be tried again */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_clublog_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Club Log settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClublogSettings"];
+                };
+            };
+        };
+    };
+    put_clublog_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClublogSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClublogSettings"];
+                };
+            };
+            /** @description Not usable as given */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_clublog_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Club Log status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClublogStatus"];
+                };
+            };
+        };
+    };
+    test_clublog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was found */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClublogTestResult"];
+                };
+            };
+        };
+    };
+    upload_clublog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the upload did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClublogUploadReport"];
+                };
+            };
+            /** @description Not set up, or Club Log refused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     cluster_command: {
         parameters: {
             query?: never;
@@ -3902,6 +4701,178 @@ export interface operations {
             };
         };
     };
+    download_eqsl: {
+        parameters: {
+            query?: {
+                /** @description `true` to ask for every confirmation, not just those since the last download. */
+                full?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the download did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QslDownloadReport"];
+                };
+            };
+            /** @description Not set up, or eQSL refused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    retry_eqsl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They will be tried again */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_eqsl_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description eQSL settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EqslSettings"];
+                };
+            };
+        };
+    };
+    put_eqsl_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EqslSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EqslSettings"];
+                };
+            };
+            /** @description Not usable as given */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_eqsl_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description eQSL status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EqslStatus"];
+                };
+            };
+        };
+    };
+    test_eqsl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was found */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EqslTestResult"];
+                };
+            };
+        };
+    };
+    upload_eqsl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the upload did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EqslUploadReport"];
+                };
+            };
+            /** @description Not set up, or eQSL refused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     events: {
         parameters: {
             query?: never;
@@ -4082,6 +5053,185 @@ export interface operations {
             };
         };
     };
+    apply_iota: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IotaApply"];
+            };
+        };
+        responses: {
+            /** @description How many changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IotaChanged"];
+                };
+            };
+            /** @description A reference wasn't valid; nothing changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    load_iota: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IotaFiles"];
+            };
+        };
+        responses: {
+            /** @description Loaded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IotaStatus"];
+                };
+            };
+            /** @description The files couldn't be read */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    dismiss_iota: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IotaDismiss"];
+            };
+        };
+        responses: {
+            /** @description How many changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IotaChanged"];
+                };
+            };
+        };
+    };
+    get_iota_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description IOTA directory status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IotaStatus"];
+                };
+            };
+        };
+    };
+    iota_suggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Suggestions, newest QSO first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IotaSuggestion"][];
+                };
+            };
+        };
+    };
+    undismiss_iota: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IotaChanged"];
+                };
+            };
+        };
+    };
+    update_iota: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IotaStatus"];
+                };
+            };
+            /** @description The website couldn't be reached or its files read */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_logged_stations: {
         parameters: {
             query?: {
@@ -4198,7 +5348,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LotwDownloadReport"];
+                    "application/json": components["schemas"]["QslDownloadReport"];
                 };
             };
             /** @description Not set up, or LoTW refused */
@@ -4809,9 +5959,15 @@ export interface operations {
                 /**
                  * @description Comma-separated confirmation conditions, all of which must hold, each
                  *     `service:state`: services `card`, `lotw`, `eqsl`, `qrz`; states `not_sent`, `sent`,
-                 *     `to_send` (requested or queued), `rcvd`, `not_rcvd`, `requested` (asked for, not come).
+                 *     `to_send` (requested or queued), `rcvd`, `not_rcvd`, `requested` (asked for, not come),
+                 *     `not_asked` (not confirmed and not asked for).
                  */
                 qsl?: string;
+                /**
+                 * @description `entity`: only QSOs whose DXCC entity isn't confirmed yet; `band`: only those whose
+                 *     entity isn't confirmed on their band yet. Confirmed by the sources that count.
+                 */
+                need?: string;
                 /**
                  * @description Comma-separated sources that count as a confirmation for `confirmed` (`lotw`, `card`,
                  *     `eqsl`, `qrz`). Default: those chosen in the award settings.
@@ -4943,9 +6099,15 @@ export interface operations {
                 /**
                  * @description Comma-separated confirmation conditions, all of which must hold, each
                  *     `service:state`: services `card`, `lotw`, `eqsl`, `qrz`; states `not_sent`, `sent`,
-                 *     `to_send` (requested or queued), `rcvd`, `not_rcvd`, `requested` (asked for, not come).
+                 *     `to_send` (requested or queued), `rcvd`, `not_rcvd`, `requested` (asked for, not come),
+                 *     `not_asked` (not confirmed and not asked for).
                  */
                 qsl?: string;
+                /**
+                 * @description `entity`: only QSOs whose DXCC entity isn't confirmed yet; `band`: only those whose
+                 *     entity isn't confirmed on their band yet. Confirmed by the sources that count.
+                 */
+                need?: string;
                 /**
                  * @description Comma-separated sources that count as a confirmation for `confirmed` (`lotw`, `card`,
                  *     `eqsl`, `qrz`). Default: those chosen in the award settings.

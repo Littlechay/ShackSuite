@@ -1,12 +1,13 @@
 <!-- help-for: settings -->
 # Settings
 
-The **Settings** tab has ten sections: Server, Station, QRZ.com, QRZ.com background work, PSK
-Reporter, Awards, Alerts, Watch list, Appearance and Map.
+The **Settings** tab has thirteen sections: Server, Station, QRZ.com, PSK Reporter, Awards,
+Logbook of the World, eQSL, Club Log, QRZ.com background work, Alerts, Watch list, Appearance
+and Map.
 
-Station, QRZ.com (and its background work), PSK Reporter, Awards and the watch list are kept by
-the Shack Server, so every program in the suite shares them. Server, Alerts, Appearance and Map are choices for this computer and are kept by the
-Logbook itself.
+Station, QRZ.com (and its background work), PSK Reporter, Awards, LoTW, eQSL, Club Log and the
+watch list are kept by the Shack Server, so every program in the suite shares them. Server,
+Alerts, Appearance and Map are choices for this computer and are kept by the Logbook itself.
 
 The radio's settings are on the **Radio** tab, under **Radio settings** (see
 [The radio](07-radio.md#all-the-settings)), and so are the push-to-talk key settings.
@@ -26,6 +27,8 @@ Underneath, the Logbook says whether it is connected, and to which server and AP
 ## Station
 
 Your own station. Only the callsign is required, but the grid square matters a great deal.
+
+![Settings, Station: your callsign, grid, country and the bands you work](images/settings-station.png)
 
 | Setting | Used for |
 |---|---|
@@ -55,6 +58,26 @@ talks NMEA over a serial port isn't read yet. A GPS can take a minute or two to 
 position outdoors.
 
 Changing these doesn't change QSOs already in the log.
+
+### Bands you work
+
+Under **Bands you work**, pick the bands your station is on: LF to HF in one row, VHF and up in
+the next. Then everywhere a band is offered or charted, only those appear:
+
+- the band lists on **New QSO** and the operating panel, and the **Band** filter on the Log
+- the band chips on the **DX Cluster**; with none picked there, it lists spots on your bands only
+- the **Band** choice on the Awards tab
+- the band and mode slots in a station's details, the **Forecast now** bands, the day chart and
+  the greyline times
+- on the Map, the **Shade** band list, the forecast band and the propagation band strip
+
+The propagation forecasts cover 160 m to 6 m. If you pick only VHF bands, they show every HF band
+rather than nothing. A band you're on (set by the radio, say) is always shown, even if it isn't one
+of yours.
+
+Nothing is hidden from the log itself: QSOs on other bands stay in it, count towards awards, and
+can be found by typing `band:160m` in the log's search box. Choose **Show every band** to go back
+to every band. The choice is kept by the server, so every Logbook connected to it uses it.
 
 ## QRZ.com
 
@@ -99,6 +122,17 @@ See [Station tiers](12-statuses-and-colours.md#station-tiers) for what the tiers
 Your LoTW login for downloading confirmations, and TQSL, the Station Location and the start date for
 uploading, each of which can run by itself. See [Logbook of the World](16-awards-and-lotw.md#logbook-of-the-world).
 
+## eQSL
+
+Your eQSL login (and QTH nickname, if you have more than one), and the callsign and start date for
+uploading. Uploading and downloading can each run by itself. See [eQSL](16-awards-and-lotw.md#eqsl).
+
+## Club Log
+
+The callsign of your Club Log log and the API token you made on Club Log, and the start date for
+uploading. Uploading and downloading matches can each run by itself. See
+[Club Log](16-awards-and-lotw.md#club-log).
+
 ## QRZ.com background work
 
 Automatic lookups of stations on the air, downloading confirmations, and the fix for countries
@@ -138,6 +172,8 @@ watch-list alert.
 ## Appearance
 
 **Colour theme** chooses how the Logbook looks:
+
+![Settings, Appearance: the colour theme and where the operating panel goes](images/settings-appearance.png)
 
 - **System** follows your computer's light or dark setting, and changes when it does. The note
   underneath says which it is showing now.

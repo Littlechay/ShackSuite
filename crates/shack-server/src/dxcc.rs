@@ -247,6 +247,7 @@ impl Dxcc {
                 card: flag("confirm_card")?,
                 eqsl: flag("confirm_eqsl")?,
                 qrz: flag("confirm_qrz")?,
+                clublog: flag("confirm_clublog")?,
             },
         }
         .validated();
@@ -267,13 +268,14 @@ impl Dxcc {
         let settings = settings.validated();
         sqlx::query(
             "UPDATE award_settings SET awards = ?, confirm_lotw = ?, confirm_card = ?, \
-             confirm_eqsl = ?, confirm_qrz = ? WHERE id = 1",
+             confirm_eqsl = ?, confirm_qrz = ?, confirm_clublog = ? WHERE id = 1",
         )
         .bind(serde_json::to_string(&settings.awards).expect("awards serialise"))
         .bind(settings.confirm.lotw)
         .bind(settings.confirm.card)
         .bind(settings.confirm.eqsl)
         .bind(settings.confirm.qrz)
+        .bind(settings.confirm.clublog)
         .execute(&self.db)
         .await?;
         let mut cache = self.cache.lock().await;
@@ -847,6 +849,9 @@ pub fn confirmed_sql(c: &awards::ConfirmSources) -> String {
     }
     if c.qrz {
         parts.push("COALESCE(json_extract(extra_fields, '$.APP_QRZLOG_STATUS') = 'C', 0)".into());
+    }
+    if c.clublog {
+        parts.push("COALESCE(json_extract(extra_fields, '$.APP_CLUBLOG_MATCH') = 'Y', 0)".into());
     }
     parts.join(" OR ")
 }

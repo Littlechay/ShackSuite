@@ -304,6 +304,181 @@
         }
       }
     },
+    "/api/v1/clublog/download": {
+      "post": {
+        "tags": [],
+        "summary": "Downloads Club Log's log matches now and marks the matching QSOs.",
+        "operationId": "download_clublog",
+        "parameters": [
+          {
+            "name": "full",
+            "in": "query",
+            "description": "`true` to ask for every confirmation, not just those since the last download.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the download did",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QslDownloadReport"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not set up, or Club Log refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clublog/retry": {
+      "post": {
+        "tags": [],
+        "summary": "Forgets which QSOs Club Log refused, so the next upload tries them again.",
+        "operationId": "retry_clublog",
+        "responses": {
+          "204": {
+            "description": "They will be tried again"
+          }
+        }
+      }
+    },
+    "/api/v1/clublog/settings": {
+      "get": {
+        "tags": [],
+        "summary": "Club Log settings. The API token is never returned, only whether it is stored.",
+        "operationId": "get_clublog_settings",
+        "responses": {
+          "200": {
+            "description": "Club Log settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClublogSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "summary": "Saves the Club Log settings. A token left out is kept; an empty one is removed. Switching\nupload on for the first time sets the upload start date to today, unless one is given.",
+        "operationId": "put_clublog_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClublogSettingsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClublogSettings"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not usable as given",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clublog/status": {
+      "get": {
+        "tags": [],
+        "summary": "How Club Log sync stands: settings, what is waiting, refused QSOs and the last runs.",
+        "operationId": "get_clublog_status",
+        "responses": {
+          "200": {
+            "description": "Club Log status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClublogStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clublog/test": {
+      "post": {
+        "tags": [],
+        "summary": "Checks the Club Log API token.",
+        "operationId": "test_clublog",
+        "responses": {
+          "200": {
+            "description": "What was found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClublogTestResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clublog/upload": {
+      "post": {
+        "tags": [],
+        "summary": "Uploads every waiting QSO to Club Log now, 2,000 at a time until none are left.",
+        "operationId": "upload_clublog",
+        "responses": {
+          "200": {
+            "description": "What the upload did",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClublogUploadReport"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not set up, or Club Log refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cluster/command": {
       "post": {
         "tags": [],
@@ -576,6 +751,181 @@
           },
           "404": {
             "description": "No DXCC data loaded, or the callsign matches no entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/eqsl/download": {
+      "post": {
+        "tags": [],
+        "summary": "Downloads the eQSL inbox now and marks the matching QSOs.",
+        "operationId": "download_eqsl",
+        "parameters": [
+          {
+            "name": "full",
+            "in": "query",
+            "description": "`true` to ask for every confirmation, not just those since the last download.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the download did",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QslDownloadReport"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not set up, or eQSL refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/eqsl/retry": {
+      "post": {
+        "tags": [],
+        "summary": "Forgets which QSOs eQSL refused, so the next upload tries them again.",
+        "operationId": "retry_eqsl",
+        "responses": {
+          "204": {
+            "description": "They will be tried again"
+          }
+        }
+      }
+    },
+    "/api/v1/eqsl/settings": {
+      "get": {
+        "tags": [],
+        "summary": "eQSL settings. The password is never returned, only whether it is stored.",
+        "operationId": "get_eqsl_settings",
+        "responses": {
+          "200": {
+            "description": "eQSL settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EqslSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "summary": "Saves the eQSL settings. A password left out is kept; an empty one is removed. Switching\nupload on for the first time sets the upload start date to today, unless one is given.",
+        "operationId": "put_eqsl_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EqslSettingsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EqslSettings"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not usable as given",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/eqsl/status": {
+      "get": {
+        "tags": [],
+        "summary": "How eQSL sync stands: settings, what is waiting, refused QSOs and the last runs.",
+        "operationId": "get_eqsl_status",
+        "responses": {
+          "200": {
+            "description": "eQSL status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EqslStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/eqsl/test": {
+      "post": {
+        "tags": [],
+        "summary": "Checks the eQSL login.",
+        "operationId": "test_eqsl",
+        "responses": {
+          "200": {
+            "description": "What was found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EqslTestResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/eqsl/upload": {
+      "post": {
+        "tags": [],
+        "summary": "Uploads every waiting QSO to eQSL now, 2,000 at a time until none are left.",
+        "operationId": "upload_eqsl",
+        "responses": {
+          "200": {
+            "description": "What the upload did",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EqslUploadReport"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not set up, or eQSL refused",
             "content": {
               "application/json": {
                 "schema": {
@@ -862,6 +1212,202 @@
         }
       }
     },
+    "/api/v1/iota/apply": {
+      "post": {
+        "tags": [],
+        "summary": "Gives QSOs their IOTA references. QSOs that already have one are left alone.",
+        "operationId": "apply_iota",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IotaApply"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "How many changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IotaChanged"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A reference wasn't valid; nothing changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/iota/directory": {
+      "put": {
+        "tags": [],
+        "summary": "Loads the IOTA directory from the text of files downloaded by hand.",
+        "operationId": "load_iota",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IotaFiles"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IotaStatus"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The files couldn't be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/iota/dismiss": {
+      "post": {
+        "tags": [],
+        "summary": "Marks QSOs as not counting for IOTA, so the finder leaves them out (or, with `undo`,\nconsiders them again).",
+        "operationId": "dismiss_iota",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IotaDismiss"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "How many changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IotaChanged"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/iota/status": {
+      "get": {
+        "tags": [],
+        "summary": "How the IOTA directory stands.",
+        "operationId": "get_iota_status",
+        "responses": {
+          "200": {
+            "description": "IOTA directory status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IotaStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/iota/suggestions": {
+      "get": {
+        "tags": [],
+        "summary": "QSOs with no IOTA reference that may count for a group, with the evidence. Empty until\nthe directory has been loaded.",
+        "operationId": "iota_suggestions",
+        "responses": {
+          "200": {
+            "description": "Suggestions, newest QSO first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IotaSuggestion"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/iota/undismiss": {
+      "post": {
+        "tags": [],
+        "summary": "Considers every dismissed QSO again.",
+        "operationId": "undismiss_iota",
+        "responses": {
+          "200": {
+            "description": "How many changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IotaChanged"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/iota/update": {
+      "post": {
+        "tags": [],
+        "summary": "Downloads the IOTA directory from the IOTA programme's website.",
+        "operationId": "update_iota",
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IotaStatus"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The website couldn't be reached or its files read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/log/stations": {
       "get": {
         "tags": [],
@@ -1022,7 +1568,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LotwDownloadReport"
+                  "$ref": "#/components/schemas/QslDownloadReport"
                 }
               }
             }
@@ -1789,7 +2335,16 @@
           {
             "name": "qsl",
             "in": "query",
-            "description": "Comma-separated confirmation conditions, all of which must hold, each\n`service:state`: services `card`, `lotw`, `eqsl`, `qrz`; states `not_sent`, `sent`,\n`to_send` (requested or queued), `rcvd`, `not_rcvd`, `requested` (asked for, not come).",
+            "description": "Comma-separated confirmation conditions, all of which must hold, each\n`service:state`: services `card`, `lotw`, `eqsl`, `qrz`; states `not_sent`, `sent`,\n`to_send` (requested or queued), `rcvd`, `not_rcvd`, `requested` (asked for, not come),\n`not_asked` (not confirmed and not asked for).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "need",
+            "in": "query",
+            "description": "`entity`: only QSOs whose DXCC entity isn't confirmed yet; `band`: only those whose\nentity isn't confirmed on their band yet. Confirmed by the sources that count.",
             "required": false,
             "schema": {
               "type": "string"
@@ -2024,7 +2579,16 @@
           {
             "name": "qsl",
             "in": "query",
-            "description": "Comma-separated confirmation conditions, all of which must hold, each\n`service:state`: services `card`, `lotw`, `eqsl`, `qrz`; states `not_sent`, `sent`,\n`to_send` (requested or queued), `rcvd`, `not_rcvd`, `requested` (asked for, not come).",
+            "description": "Comma-separated confirmation conditions, all of which must hold, each\n`service:state`: services `card`, `lotw`, `eqsl`, `qrz`; states `not_sent`, `sent`,\n`to_send` (requested or queued), `rcvd`, `not_rcvd`, `requested` (asked for, not come),\n`not_asked` (not confirmed and not asked for).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "need",
+            "in": "query",
+            "description": "`entity`: only QSOs whose DXCC entity isn't confirmed yet; `band`: only those whose\nentity isn't confirmed on their band yet. Confirmed by the sources that count.",
             "required": false,
             "schema": {
               "type": "string"
@@ -3479,6 +4043,237 @@
           }
         }
       },
+      "ClublogSettings": {
+        "type": "object",
+        "description": "Club Log settings as clients see them. The token is never sent back.",
+        "required": [
+          "callsign",
+          "has_token",
+          "auto_upload",
+          "auto_download"
+        ],
+        "properties": {
+          "auto_download": {
+            "type": "boolean"
+          },
+          "auto_upload": {
+            "type": "boolean"
+          },
+          "callsign": {
+            "type": "string",
+            "description": "The callsign whose Club Log log this is (it must be on the token's account)."
+          },
+          "has_token": {
+            "type": "boolean"
+          },
+          "upload_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only QSOs on or after this date are uploaded."
+          }
+        }
+      },
+      "ClublogSettingsInput": {
+        "type": "object",
+        "description": "Changes to the Club Log settings. A token left out is kept; an empty one is removed.",
+        "properties": {
+          "auto_download": {
+            "type": "boolean",
+            "default": false
+          },
+          "auto_upload": {
+            "type": "boolean",
+            "default": false
+          },
+          "callsign": {
+            "type": "string",
+            "default": ""
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "upload_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        }
+      },
+      "ClublogStatus": {
+        "type": "object",
+        "description": "How Club Log sync stands.",
+        "required": [
+          "settings",
+          "pending_upload",
+          "uploaded",
+          "matched",
+          "failed",
+          "busy"
+        ],
+        "properties": {
+          "busy": {
+            "type": "boolean"
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncFailure"
+            },
+            "description": "QSOs Club Log refused, newest first."
+          },
+          "last_download": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QslDownloadReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_reply": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The start of Club Log's last answer that couldn't be read, to help work out why."
+          },
+          "last_upload": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ClublogUploadReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "matched": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs Club Log has matched in the other station's log."
+          },
+          "matches_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The next download asks for matches Club Log found after this."
+          },
+          "pending_upload": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs waiting to be uploaded (from the start date, made as the Club Log callsign)."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ClublogSettings"
+          },
+          "uploaded": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs uploaded to Club Log."
+          }
+        }
+      },
+      "ClublogTestResult": {
+        "type": "object",
+        "description": "The result of checking the token.",
+        "required": [
+          "ok",
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ClublogUploadReport": {
+        "type": "object",
+        "description": "What an upload did.",
+        "required": [
+          "qsos",
+          "created",
+          "updated",
+          "duplicates",
+          "rejected",
+          "marked_sent",
+          "test_mode",
+          "message",
+          "warnings",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "created": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "duplicates": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs Club Log already had.",
+            "minimum": 0
+          },
+          "marked_sent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs marked as uploaded.",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          },
+          "qsos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs sent.",
+            "minimum": 0
+          },
+          "rejected": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs Club Log refused; they aren't tried again until they change.",
+            "minimum": 0
+          },
+          "test_mode": {
+            "type": "boolean",
+            "description": "The token is a test-mode one: Club Log checked the QSOs and stored nothing, so none\nwere marked uploaded."
+          },
+          "updated": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Club Log's warnings, for checking (at most 50)."
+          }
+        }
+      },
       "ClusterCommand": {
         "type": "object",
         "description": "Body of a request to send a command to the node.",
@@ -3602,7 +4397,7 @@
       },
       "ConfirmSources": {
         "type": "object",
-        "description": "Which confirmations count. DXCC accepts LoTW and QSL cards; eQSL and QRZ confirmations\ncount for some awards and some operators want them counted.",
+        "description": "Which confirmations count. DXCC accepts LoTW and QSL cards; eQSL, QRZ and Club Log\nconfirmations count for some awards and some operators want them counted.",
         "required": [
           "lotw",
           "card",
@@ -3612,6 +4407,10 @@
         "properties": {
           "card": {
             "type": "boolean"
+          },
+          "clublog": {
+            "type": "boolean",
+            "description": "A Club Log match: the other station's Club Log log has the QSO too."
           },
           "eqsl": {
             "type": "boolean"
@@ -4068,6 +4867,241 @@
           }
         }
       },
+      "EqslSettings": {
+        "type": "object",
+        "description": "eQSL settings as clients see them. The password is never sent back.",
+        "required": [
+          "username",
+          "has_password",
+          "qth_nickname",
+          "upload_callsign",
+          "auto_upload",
+          "auto_download"
+        ],
+        "properties": {
+          "auto_download": {
+            "type": "boolean"
+          },
+          "auto_upload": {
+            "type": "boolean"
+          },
+          "has_password": {
+            "type": "boolean"
+          },
+          "qth_nickname": {
+            "type": "string",
+            "description": "The QTH nickname, for accounts with more than one location for the callsign. Empty\nfor the usual single one."
+          },
+          "upload_callsign": {
+            "type": "string",
+            "description": "Only QSOs made as this callsign (or with no station callsign recorded) are uploaded.\nEmpty means the eQSL username."
+          },
+          "upload_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only QSOs on or after this date are uploaded."
+          },
+          "username": {
+            "type": "string",
+            "description": "eQSL username: the callsign the account is for."
+          }
+        }
+      },
+      "EqslSettingsInput": {
+        "type": "object",
+        "description": "Changes to the eQSL settings. A password left out is kept; an empty one is removed.",
+        "properties": {
+          "auto_download": {
+            "type": "boolean",
+            "default": false
+          },
+          "auto_upload": {
+            "type": "boolean",
+            "default": false
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "qth_nickname": {
+            "type": "string",
+            "default": ""
+          },
+          "upload_callsign": {
+            "type": "string",
+            "default": ""
+          },
+          "upload_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "username": {
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
+      "EqslStatus": {
+        "type": "object",
+        "description": "How eQSL sync stands.",
+        "required": [
+          "settings",
+          "pending_upload",
+          "awaiting_confirmation",
+          "confirmed",
+          "failed",
+          "busy"
+        ],
+        "properties": {
+          "awaiting_confirmation": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs uploaded to eQSL and with no eQSL back yet."
+          },
+          "busy": {
+            "type": "boolean",
+            "description": "A download or upload is running now."
+          },
+          "confirmed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs with an eQSL received."
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncFailure"
+            },
+            "description": "QSOs eQSL refused, newest first."
+          },
+          "last_download": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QslDownloadReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last problem, if the last run failed."
+          },
+          "last_upload": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EqslUploadReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pending_upload": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs waiting to be uploaded (from the upload start date, as the upload callsign)."
+          },
+          "received_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The next download asks for eQSLs that reached eQSL after this (`YYYY-MM-DD HH:MM` UTC)."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/EqslSettings"
+          }
+        }
+      },
+      "EqslTestResult": {
+        "type": "object",
+        "description": "The result of checking the eQSL login.",
+        "required": [
+          "login_ok",
+          "login_message"
+        ],
+        "properties": {
+          "login_message": {
+            "type": "string"
+          },
+          "login_ok": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EqslUploadReport": {
+        "type": "object",
+        "description": "What an upload did.",
+        "required": [
+          "qsos",
+          "added",
+          "duplicates",
+          "rejected",
+          "marked_sent",
+          "message",
+          "warnings",
+          "at"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs eQSL added.",
+            "minimum": 0
+          },
+          "at": {
+            "type": "string"
+          },
+          "duplicates": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs eQSL already had.",
+            "minimum": 0
+          },
+          "marked_sent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs marked as uploaded (added or already there).",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string",
+            "description": "What happened, in words."
+          },
+          "qsos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs sent.",
+            "minimum": 0
+          },
+          "rejected": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs eQSL refused; they aren't tried again until they change.",
+            "minimum": 0
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "eQSL's warnings and cautions, for checking (at most 50)."
+          }
+        }
+      },
       "ErrorResponse": {
         "type": "object",
         "description": "Body of every error response from the API.",
@@ -4519,6 +5553,224 @@
           }
         }
       },
+      "IotaApply": {
+        "type": "object",
+        "description": "QSOs to give an IOTA reference.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IotaApplyItem"
+            }
+          }
+        }
+      },
+      "IotaApplyItem": {
+        "type": "object",
+        "required": [
+          "qso_id",
+          "refno"
+        ],
+        "properties": {
+          "qso_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refno": {
+            "type": "string"
+          }
+        }
+      },
+      "IotaCandidate": {
+        "type": "object",
+        "description": "One group a QSO may count for, and why.",
+        "required": [
+          "refno",
+          "name",
+          "strength",
+          "reasons",
+          "whitelist",
+          "comment"
+        ],
+        "properties": {
+          "comment": {
+            "type": "string",
+            "description": "The directory's note on the group, if any."
+          },
+          "name": {
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "refno": {
+            "type": "string"
+          },
+          "strength": {
+            "$ref": "#/components/schemas/IotaStrength"
+          },
+          "whitelist": {
+            "type": "boolean",
+            "description": "Activations of this group need extra documentation."
+          }
+        }
+      },
+      "IotaChanged": {
+        "type": "object",
+        "description": "How many QSOs changed.",
+        "required": [
+          "changed"
+        ],
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "IotaDismiss": {
+        "type": "object",
+        "description": "QSOs the finder should leave out (or, with `undo`, consider again).",
+        "required": [
+          "qso_ids"
+        ],
+        "properties": {
+          "qso_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "undo": {
+            "type": "boolean"
+          }
+        }
+      },
+      "IotaFiles": {
+        "type": "object",
+        "description": "The directory files' text, from files the user downloaded.",
+        "required": [
+          "groups",
+          "one_iota"
+        ],
+        "properties": {
+          "groups": {
+            "type": "string",
+            "description": "The text of `groups.json`."
+          },
+          "one_iota": {
+            "type": "string",
+            "description": "The text of `dxcc_matches_one_iota.json`."
+          }
+        }
+      },
+      "IotaStatus": {
+        "type": "object",
+        "description": "How the IOTA directory stands.",
+        "required": [
+          "groups",
+          "one_iota_countries",
+          "qsos_with_iota",
+          "dismissed"
+        ],
+        "properties": {
+          "dismissed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs marked as not counting, so the finder leaves them out."
+          },
+          "groups": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Groups in the directory (0 until it is downloaded)."
+          },
+          "one_iota_countries": {
+            "type": "integer",
+            "format": "int64",
+            "description": "DXCC entities that are a single IOTA group."
+          },
+          "qsos_with_iota": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs with an IOTA reference."
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the directory was last loaded."
+          }
+        }
+      },
+      "IotaStrength": {
+        "type": "string",
+        "description": "How sure a suggestion is.",
+        "enum": [
+          "possible",
+          "likely",
+          "sure"
+        ]
+      },
+      "IotaSuggestion": {
+        "type": "object",
+        "description": "A QSO with no IOTA reference that may count for a group.",
+        "required": [
+          "qso_id",
+          "callsign",
+          "qso_date",
+          "mode",
+          "candidates"
+        ],
+        "properties": {
+          "band": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "callsign": {
+            "type": "string"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IotaCandidate"
+            },
+            "description": "Best first."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grid": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "type": "string"
+          },
+          "qso_date": {
+            "type": "string"
+          },
+          "qso_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "IslandMark": {
         "type": "object",
         "description": "An island group worked, placed where the first QSO with it was.",
@@ -4736,77 +5988,6 @@
           }
         }
       },
-      "LotwDownloadReport": {
-        "type": "object",
-        "description": "What a download of confirmations did.",
-        "required": [
-          "records",
-          "confirmed",
-          "already",
-          "not_in_log",
-          "invalid",
-          "details_added",
-          "new",
-          "unmatched",
-          "at"
-        ],
-        "properties": {
-          "already": {
-            "type": "integer",
-            "format": "int64",
-            "description": "QSOs that were already marked.",
-            "minimum": 0
-          },
-          "at": {
-            "type": "string",
-            "description": "When the run finished."
-          },
-          "confirmed": {
-            "type": "integer",
-            "format": "int64",
-            "description": "QSOs newly marked confirmed.",
-            "minimum": 0
-          },
-          "details_added": {
-            "type": "integer",
-            "format": "int64",
-            "description": "QSOs that gained details from LoTW (grid, state, zones, IOTA...).",
-            "minimum": 0
-          },
-          "invalid": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Records that couldn't be read.",
-            "minimum": 0
-          },
-          "new": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/NewConfirmation"
-            },
-            "description": "The newly confirmed QSOs, newest first (at most 200)."
-          },
-          "not_in_log": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Records with no matching QSO in the log (nothing is added to the log).",
-            "minimum": 0
-          },
-          "records": {
-            "type": "integer",
-            "format": "int64",
-            "description": "QSL records LoTW sent.",
-            "minimum": 0
-          },
-          "unmatched": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Records that matched nothing, for checking (at most 50): `CALL BAND MODE DATE TIME`."
-          }
-        }
-      },
       "LotwSettings": {
         "type": "object",
         "description": "LoTW settings as clients see them. The password is never sent back.",
@@ -4938,7 +6119,7 @@
           "last_download": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/LotwDownloadReport"
+                "$ref": "#/components/schemas/QslDownloadReport"
               },
               {
                 "type": "null"
@@ -5963,6 +7144,77 @@
           "lookups": {
             "$ref": "#/components/schemas/ServiceCheck",
             "description": "Lookups: whether the username and password log in, and the subscription found."
+          }
+        }
+      },
+      "QslDownloadReport": {
+        "type": "object",
+        "description": "What a download of confirmations (from LoTW or eQSL) did.",
+        "required": [
+          "records",
+          "confirmed",
+          "already",
+          "not_in_log",
+          "invalid",
+          "details_added",
+          "new",
+          "unmatched",
+          "at"
+        ],
+        "properties": {
+          "already": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs that were already marked.",
+            "minimum": 0
+          },
+          "at": {
+            "type": "string",
+            "description": "When the run finished."
+          },
+          "confirmed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs newly marked confirmed.",
+            "minimum": 0
+          },
+          "details_added": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSOs that gained details from the service (grid, state, zones, IOTA...).",
+            "minimum": 0
+          },
+          "invalid": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records that couldn't be read.",
+            "minimum": 0
+          },
+          "new": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewConfirmation"
+            },
+            "description": "The newly confirmed QSOs, newest first (at most 200)."
+          },
+          "not_in_log": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records with no matching QSO in the log (nothing is added to the log).",
+            "minimum": 0
+          },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "QSL records LoTW sent.",
+            "minimum": 0
+          },
+          "unmatched": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Records that matched nothing, for checking (at most 50): `CALL BAND MODE DATE TIME`."
           }
         }
       },
@@ -7330,9 +8582,17 @@
         "description": "The stored station settings.",
         "required": [
           "callsign",
+          "bands",
           "updated_at"
         ],
         "properties": {
+          "bands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The bands the station works on, long wavelength first. Empty when none have been\nchosen, in which case clients show every band."
+          },
           "callsign": {
             "type": "string",
             "description": "The station's callsign."
@@ -7393,6 +8653,16 @@
           "callsign"
         ],
         "properties": {
+          "bands": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The bands the station works on, as ADIF band names. Clients show only these in band\nlists, filters and charts. Leave out to keep the current choice; an empty list means\nno choice has been made, so every band is shown."
+          },
           "callsign": {
             "type": "string",
             "description": "The station's callsign. Required."

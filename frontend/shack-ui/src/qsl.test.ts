@@ -93,3 +93,17 @@ describe("the QSO query", () => {
     expect(qsoFilterActive({ qsl: ["card:to_send"] })).toBe(true);
   });
 });
+
+describe("Club Log", () => {
+  it("shows uploads and matches, and the search box knows it", async () => {
+    const { qslMark, parseLogSearch } = await import("./qsl");
+    const q = {
+      clublog_upload_status: "Y",
+      extra_fields: { APP_CLUBLOG_MATCH: "Y", APP_CLUBLOG_MATCH_DATE: "2026-12-09" },
+    } as unknown as import("./api").Qso;
+    expect(qslMark(q, "clublog")).toBe("rcvd");
+    expect(qslMark({ clublog_upload_status: "Y" } as unknown as import("./api").Qso, "clublog")).toBe("sent");
+    expect(parseLogSearch("clublog:rcvd !cl").qsl).toEqual(["clublog:rcvd", "clublog:not_rcvd"]);
+    expect(parseLogSearch("clublog:to_send").unknown).toEqual(["clublog:to_send"]);
+  });
+});

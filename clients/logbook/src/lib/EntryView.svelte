@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import { COMMON_BANDS, COMMON_MODES, lookupWorthy } from "@shacksuite/ui";
+  import { COMMON_BANDS, COMMON_MODES, bandChoices, lookupWorthy, stationBands } from "@shacksuite/ui";
   import { app } from "./state.svelte";
   import { draft, QsoDraft } from "./qsoDraft.svelte";
   import StationCheckCard from "./StationCheckCard.svelte";
@@ -43,7 +43,10 @@
   }
 
   /** The bands in the station's slots grid, as the server gives them. */
-  const SLOT_BANDS = ["160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m"];
+  const ALL_SLOT_BANDS = ["160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m"];
+  const SLOT_BANDS = $derived(stationBands(app.bands, ALL_SLOT_BANDS, d.band));
+  /** The band list: the station's bands, and the band already set (from the radio, say). */
+  const BAND_LIST = $derived(bandChoices(app.bands, COMMON_BANDS, d.band));
   const FIELD_NAME = { name: "Name", qth: "QTH", grid: "Grid", country: "Country" } as const;
 
   let logButton: HTMLButtonElement | undefined = $state();
@@ -202,10 +205,7 @@
         Band
         <select bind:value={d.band} onchange={() => d.byHand()}>
           <option value="">(none)</option>
-          {#if d.band && !COMMON_BANDS.includes(d.band)}
-            <option value={d.band}>{d.band}</option>
-          {/if}
-          {#each COMMON_BANDS as b (b)}
+          {#each BAND_LIST as b (b)}
             <option value={b}>{b}</option>
           {/each}
         </select>

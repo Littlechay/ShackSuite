@@ -18,6 +18,8 @@ An existing QSO opens here for editing (see [Editing a QSO](02-log.md#editing-a-
   [Worked before](#worked-before)).
 - **Radio** and **Time (UTC)** side by side, then **Log QSO** and **Clear**.
 
+![New QSO with a callsign typed: the station and its forecast on the left, the contact, and the QSOs already logged with it](images/new-qso.png)
+
 **Fast entry from the keyboard.** <kbd>Tab</kbd> goes from the callsign to **RST sent**, to
 **RST received**, then straight to **Log QSO**; <kbd>Enter</kbd> anywhere logs, and the cursor
 goes back to the callsign for the next one. For a CW or SSB run: callsign, <kbd>Tab</kbd>,

@@ -10,6 +10,8 @@ the same way.
 The screen has four parts: the **views** down the left, the **filter bar** and **totals** above the
 list, the **list** itself, and, once you pick a QSO, the **QSO** beside the list.
 
+![The Log tab: views on the left, the filter bar and totals, and the list](images/log.png)
+
 ## Views
 
 The list on the left is a set of ready-made views, each with how many QSOs it holds:
@@ -24,6 +26,7 @@ The list on the left is a set of ready-made views, each with how many QSOs it ho
 | **LoTW: not uploaded** | Not yet sent to LoTW |
 | **Cards to send** | QSL cards the other station asked for, or that you queued |
 | **Cards out** | Cards you sent with none back yet |
+| **Cards to ask for** | QSOs Club Log has found in the other station's log, with no card and none asked for, in a country you haven't confirmed yet: the cards worth requesting, through the station's OQRS (see [Club Log](16-awards-and-lotw.md#club-log)) |
 | **Confirmed** | QSOs confirmed by a source that counts |
 
 Choose a view to show it. A view is just a set of filters, so you can narrow it further with the
@@ -44,14 +47,15 @@ of it.
     SOTA or POTA references.
   - Typed filters: `band:20m,40m`, `mode:cw`, `country:japan` (use `_` for spaces:
     `country:new_zealand`), `from:2026-01-01`, `to:2026-06-30`, and confirmations such as
-    `lotw:rcvd`, `lotw:not_sent`, `card:to_send`, `card:sent`, `eqsl:rcvd`, `qrz:rcvd`. `!lotw`
+    `lotw:rcvd`, `lotw:not_sent`, `card:to_send`, `card:sent`, `eqsl:rcvd`, `qrz:rcvd`, `clublog:rcvd` (or `cl:rcvd`). `!lotw`
     means *not confirmed on LoTW*. Anything the box doesn't understand is pointed out under it.
 - **Band** and **Mode** choose one or several. FT4 finds QSOs logged as FT4, including those logged
   as MFSK with submode FT4.
 - **Dates** (UTC): today, yesterday, the last 7 or 30 days, this year, or between two dates.
 - **QSL** narrows by confirmations: confirmed or not by any source, or service by service (LoTW,
-  QSL card, eQSL, QRZ): confirmed, not confirmed, sent, not sent, and for cards *to send* and
-  *asked for*.
+  QSL card, eQSL, QRZ, Club Log): confirmed, not confirmed, sent, not sent, and for cards *to
+  send*, *asked for* and *not asked*. **Would be new** keeps only QSOs that would give a
+  confirmation you don't have yet: of their **Country**, or of their **Country on the band**.
 - **Counts** chooses what counts as confirmed (see below).
 - **Clear** shows the whole log again. **Columns** chooses which columns the list shows.
 
@@ -82,7 +86,7 @@ Each row is tinted by its confirmations:
 | Orange mark on the left edge | Waiting: a card sent with none back, or a confirmation asked for |
 | No tint | Not confirmed by any source that counts |
 
-The **QSL** column has a letter for each service: **L** LoTW, **C** QSL card, **E** eQSL, **Q** QRZ.
+The **QSL** column has a letter for each service: **L** LoTW, **C** QSL card, **E** eQSL, **Q** QRZ, **CL** Club Log.
 
 | Letter | Means |
 |---|---|
@@ -113,6 +117,8 @@ rules (DXCC, for example, takes only LoTW and cards), but this is your log and y
 Click a row, or move to it with the arrow keys and press <kbd>Enter</kbd>, to open the QSO beside
 the list. Click the row again, choose **×**, or press <kbd>Esc</kbd> to close it. With it open,
 the arrow keys move from QSO to QSO and the panel follows.
+
+![A QSO picked in the log, with its confirmations and details beside the list](images/log-details.png)
 
 The panel shows:
 

@@ -56,6 +56,9 @@ class AppState {
   api = $derived(createApi(this.serverUrl));
   connection = $state<Connection>({ state: "connecting" });
   station = $state<StationSettings | null>(null);
+  /** The bands the station works on (Settings → Station); empty when none are chosen, which
+   *  means every band. Band lists, filters and charts show only these. */
+  bands = $derived<readonly string[]>(this.station?.bands ?? []);
   /** Bumped whenever the log changes, so the log view reloads. */
   logVersion = $state(0);
   /** The screen being shown. */

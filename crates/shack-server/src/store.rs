@@ -21,8 +21,8 @@ fn decode_error(message: impl Into<String>) -> sqlx::Error {
 /// Reads the station settings, if they have been set.
 pub async fn get_station(pool: &SqlitePool) -> Result<Option<StationSettings>, sqlx::Error> {
     let row = sqlx::query(
-        "SELECT callsign, grid_square, qth, country, dxcc, timezone, station_name, updated_at \
-         FROM station_settings WHERE id = 1",
+        "SELECT callsign, grid_square, qth, country, dxcc, timezone, station_name, bands, \
+         updated_at FROM station_settings WHERE id = 1",
     )
     .fetch_optional(pool)
     .await?;
@@ -35,6 +35,10 @@ pub async fn get_station(pool: &SqlitePool) -> Result<Option<StationSettings>, s
             dxcc: r.try_get("dxcc")?,
             timezone: r.try_get("timezone")?,
             station_name: r.try_get("station_name")?,
+            bands: r
+                .try_get::<Option<String>, _>("bands")?
+                .and_then(|json| serde_json::from_str(&json).ok())
+                .unwrap_or_default(),
             updated_at: r.try_get("updated_at")?,
         })
     })
@@ -48,12 +52,13 @@ pub async fn put_station(
 ) -> Result<StationSettings, sqlx::Error> {
     sqlx::query(
         "INSERT INTO station_settings \
-           (id, callsign, grid_square, qth, country, dxcc, timezone, station_name) \
-         VALUES (1, ?, ?, ?, ?, ?, ?, ?) \
+           (id, callsign, grid_square, qth, country, dxcc, timezone, station_name, bands) \
+         VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?) \
          ON CONFLICT(id) DO UPDATE SET \
            callsign = excluded.callsign, grid_square = excluded.grid_square, \
            qth = excluded.qth, country = excluded.country, dxcc = excluded.dxcc, \
-           timezone = excluded.timezone, station_name = excluded.station_name",
+           timezone = excluded.timezone, station_name = excluded.station_name, \
+           bands = COALESCE(excluded.bands, station_settings.bands)",
     )
     .bind(&input.callsign)
     .bind(&input.grid_square)
@@ -62,6 +67,13 @@ pub async fn put_station(
     .bind(input.dxcc)
     .bind(&input.timezone)
     .bind(&input.station_name)
+    // Left out, the bands stay as they were.
+    .bind(
+        input
+            .bands
+            .as_ref()
+            .map(|b| serde_json::to_string(b).unwrap_or_else(|_| "[]".into())),
+    )
     .execute(pool)
     .await?;
     get_station(pool)
@@ -217,6 +229,18 @@ pub struct QsoFilter {
     pub text: Option<String>,
     /// Confirmation conditions, all of which must hold.
     pub qsl: Vec<QslCondition>,
+    /// Only QSOs that would be a new confirmation: their DXCC entity (on their band, with
+    /// [`Need::Band`]) isn't confirmed yet by any QSO, by the sources that count.
+    pub need: Option<Need>,
+}
+
+/// What a new confirmation would be new for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Need {
+    /// The DXCC entity.
+    Entity,
+    /// The DXCC entity on that band.
+    Band,
 }
 
 /// A confirmation service, as the log filter names it.
@@ -226,6 +250,7 @@ pub enum QslService {
     Lotw,
     Eqsl,
     Qrz,
+    Clublog,
 }
 
 /// Where a QSO stands with one service.
@@ -241,6 +266,8 @@ pub enum QslState {
     Rcvd,
     /// Not confirmed.
     NotRcvd,
+    /// Not confirmed, and not asked for either (no `R`): a confirmation still to chase.
+    NotAsked,
     /// A confirmation was asked for and hasn't come (`QSL_RCVD` `R`).
     Requested,
 }
@@ -264,6 +291,7 @@ impl QslCondition {
             "lotw" => QslService::Lotw,
             "eqsl" => QslService::Eqsl,
             "qrz" => QslService::Qrz,
+            "clublog" => QslService::Clublog,
             other => return Err(format!("unknown QSL service {other:?}")),
         };
         let state = match state.trim().to_ascii_lowercase().as_str() {
@@ -272,11 +300,14 @@ impl QslCondition {
             "to_send" => QslState::ToSend,
             "rcvd" => QslState::Rcvd,
             "not_rcvd" => QslState::NotRcvd,
+            "not_asked" => QslState::NotAsked,
             "requested" => QslState::Requested,
             other => return Err(format!("unknown QSL state {other:?}")),
         };
-        if service == QslService::Qrz && matches!(state, QslState::ToSend | QslState::Requested) {
-            return Err("QRZ has no requests or queue".into());
+        if matches!(service, QslService::Qrz | QslService::Clublog)
+            && matches!(state, QslState::ToSend | QslState::Requested)
+        {
+            return Err("QRZ and Club Log have no requests or queue".into());
         }
         Ok(Self { service, state })
     }
@@ -292,18 +323,21 @@ impl QslCondition {
             (Card, Rcvd) => "qsl_rcvd IN ('Y', 'V')",
             (Card, NotRcvd) => "COALESCE(qsl_rcvd, '') NOT IN ('Y', 'V')",
             (Card, Requested) => "qsl_rcvd = 'R'",
+            (Card, NotAsked) => "COALESCE(qsl_rcvd, '') NOT IN ('Y', 'V', 'R')",
             (Lotw, NotSent) => "COALESCE(lotw_qsl_sent, '') IN ('', 'N', 'R', 'Q')",
             (Lotw, Sent) => "lotw_qsl_sent = 'Y'",
             (Lotw, ToSend) => "lotw_qsl_sent IN ('R', 'Q')",
             (Lotw, Rcvd) => "lotw_qsl_rcvd IN ('Y', 'V')",
             (Lotw, NotRcvd) => "COALESCE(lotw_qsl_rcvd, '') NOT IN ('Y', 'V')",
             (Lotw, Requested) => "lotw_qsl_rcvd = 'R'",
+            (Lotw, NotAsked) => "COALESCE(lotw_qsl_rcvd, '') NOT IN ('Y', 'V', 'R')",
             (Eqsl, NotSent) => "COALESCE(eqsl_qsl_sent, '') IN ('', 'N', 'R', 'Q')",
             (Eqsl, Sent) => "eqsl_qsl_sent = 'Y'",
             (Eqsl, ToSend) => "eqsl_qsl_sent IN ('R', 'Q')",
             (Eqsl, Rcvd) => "eqsl_qsl_rcvd IN ('Y', 'V')",
             (Eqsl, NotRcvd) => "COALESCE(eqsl_qsl_rcvd, '') NOT IN ('Y', 'V')",
             (Eqsl, Requested) => "eqsl_qsl_rcvd = 'R'",
+            (Eqsl, NotAsked) => "COALESCE(eqsl_qsl_rcvd, '') NOT IN ('Y', 'V', 'R')",
             (Qrz, NotSent) => "COALESCE(qrz_upload_status, '') NOT IN ('Y', 'M')",
             (Qrz, Sent) => "qrz_upload_status IN ('Y', 'M')",
             (Qrz, Rcvd) => "COALESCE(json_extract(extra_fields, '$.APP_QRZLOG_STATUS') = 'C', 0)",
@@ -311,6 +345,21 @@ impl QslCondition {
                 "NOT COALESCE(json_extract(extra_fields, '$.APP_QRZLOG_STATUS') = 'C', 0)"
             }
             (Qrz, ToSend | Requested) => "1",
+            (Qrz, NotAsked) => {
+                "NOT COALESCE(json_extract(extra_fields, '$.APP_QRZLOG_STATUS') = 'C', 0)"
+            }
+            (Clublog, NotSent) => "COALESCE(clublog_upload_status, '') NOT IN ('Y', 'M')",
+            (Clublog, Sent) => "clublog_upload_status IN ('Y', 'M')",
+            (Clublog, Rcvd) => {
+                "COALESCE(json_extract(extra_fields, '$.APP_CLUBLOG_MATCH') = 'Y', 0)"
+            }
+            (Clublog, NotRcvd) => {
+                "NOT COALESCE(json_extract(extra_fields, '$.APP_CLUBLOG_MATCH') = 'Y', 0)"
+            }
+            (Clublog, ToSend | Requested) => "1",
+            (Clublog, NotAsked) => {
+                "NOT COALESCE(json_extract(extra_fields, '$.APP_CLUBLOG_MATCH') = 'Y', 0)"
+            }
         }
     }
 }
@@ -385,6 +434,7 @@ impl QsoFilter {
             && self.confirmed.is_none()
             && self.text.is_none()
             && self.qsl.is_empty()
+            && self.need.is_none()
     }
 
     /// Adds the filter's conditions to a query that already has a `WHERE`. `confirmed` is
@@ -449,6 +499,18 @@ impl QsoFilter {
         }
         for c in &self.qsl {
             q.push(" AND (").push(c.sql()).push(")");
+        }
+        if let Some(need) = self.need {
+            // The inner query's own columns (unqualified, as `confirmed` writes them) are the
+            // other QSOs'; `qsos.` is the QSO being listed.
+            q.push(
+                " AND qsos.dxcc IS NOT NULL AND NOT EXISTS (SELECT 1 FROM qsos c \
+                 WHERE c.dxcc = qsos.dxcc",
+            );
+            if need == Need::Band {
+                q.push(" AND LOWER(c.band) = LOWER(qsos.band)");
+            }
+            q.push(" AND (").push(confirmed.to_owned()).push("))");
         }
     }
 }

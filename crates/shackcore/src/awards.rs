@@ -106,14 +106,17 @@ pub enum Tier {
     Confirmed,
 }
 
-/// Which confirmations count. DXCC accepts LoTW and QSL cards; eQSL and QRZ confirmations
-/// count for some awards and some operators want them counted.
+/// Which confirmations count. DXCC accepts LoTW and QSL cards; eQSL, QRZ and Club Log
+/// confirmations count for some awards and some operators want them counted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct ConfirmSources {
     pub lotw: bool,
     pub card: bool,
     pub eqsl: bool,
     pub qrz: bool,
+    /// A Club Log match: the other station's Club Log log has the QSO too.
+    #[serde(default)]
+    pub clublog: bool,
 }
 
 impl Default for ConfirmSources {
@@ -123,6 +126,7 @@ impl Default for ConfirmSources {
             card: true,
             eqsl: false,
             qrz: false,
+            clublog: false,
         }
     }
 }

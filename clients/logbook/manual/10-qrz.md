@@ -16,6 +16,8 @@ program in the suite shares one login and one set of saved answers.
 
 Open **Settings** and find the **QRZ.com** section.
 
+![Settings, QRZ.com: the login for lookups and the logbook API key for uploads](images/settings-qrz.png)
+
 ### Callsign lookups
 
 | Setting | Notes |

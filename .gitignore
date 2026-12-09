@@ -29,3 +29,6 @@ Thumbs.db
 
 # Machine key for stored credentials (src/secrets.rs): never commit
 machine.key
+
+# Files downloaded for development (the IOTA directory is for personal use only: never commit it)
+data_in/

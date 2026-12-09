@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
+  import BrandMark from "./lib/BrandMark.svelte";
+  import { toggleFullscreen } from "./lib/fullscreen";
   import { bandForFreq, expireCallers, noteCaller, spotWithin, subscribeEvents, utcDate, utcTime, type Position } from "@shacksuite/ui";
   import { alertForStation, playCallAlert } from "./lib/alerts.svelte";
   import { ptt } from "./lib/ptt.svelte";
@@ -71,9 +73,15 @@
     app.tab = id;
   }
 
-  /** F1: the manual's chapter for this screen, or back from the manual to the screen. */
+  /** F1: the manual's chapter for this screen, or back from the manual to the screen.
+   *  F2: the operating panel. F11: full screen. */
   function keydown(event: KeyboardEvent) {
     ptt.keydown(event);
+    if (event.key === "F11") {
+      event.preventDefault();
+      toggleFullscreen().catch((e) => app.showNotice(`Couldn't change full screen: ${e instanceof Error ? e.message : e}`, 6, true));
+      return;
+    }
     if (event.key === "F2") {
       // Shows or hides the operating panel.
       event.preventDefault();
@@ -222,6 +230,7 @@
 
 <header class="topbar">
   <div class="brand">
+    <BrandMark height={18} />
     <span class="brand-name">Shack Suite</span>
     <span class="brand-app">Logbook</span>
   </div>

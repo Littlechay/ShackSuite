@@ -6,6 +6,7 @@
   import {
     bandForFreq,
     COMMON_BANDS,
+    bandChoices,
     COMMON_MODES,
     formatFreq,
     rigMeter,
@@ -205,8 +206,7 @@
         aria-label="Band"
         title={d.radioLive ? "Following the radio" : "Band"}
       >
-        {#if d.band && !COMMON_BANDS.includes(d.band)}<option value={d.band}>{d.band}</option>{/if}
-        {#each COMMON_BANDS as b (b)}<option value={b}>{b}</option>{/each}
+        {#each bandChoices(app.bands, COMMON_BANDS, d.band) as b (b)}<option value={b}>{b}</option>{/each}
       </select>
       <input
         class="mono freq"

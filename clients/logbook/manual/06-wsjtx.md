@@ -62,6 +62,8 @@ that program's own UDP forwarding to pass the messages on.
 
 ## What the tab shows
 
+![The WSJT-X tab: the link's state and the decodes, each marked with what the station means for your log](images/wsjtx.png)
+
 ### The status line
 
 | Status | Meaning |

@@ -123,6 +123,8 @@
     onpointclick?: (point: MapPoint) => void;
     /** Called on a right-click on any point: the station menu. */
     onpointmenu?: (point: MapPoint, event: MouseEvent) => void;
+    /** A right-click on the map with no station under the pointer: the place there. */
+    onplacemenu?: (place: LatLon, event: MouseEvent) => void;
     /** The station being worked in WSJT-X: drawn with a bold, moving path. */
     working?: Marked | null;
     /** Stations calling us in WSJT-X: each gets a pulsing ring. */
@@ -195,6 +197,7 @@
     clickable = () => false,
     onpointclick,
     onpointmenu,
+    onplacemenu,
     working = null,
     calling = [],
     overlayVersion = 0,
@@ -2100,7 +2103,8 @@
     }
   }
 
-  /** A right-click on a point opens its menu; anywhere else, the usual one. */
+  /** A right-click on a point opens its menu; on an empty place, the place's; off the map,
+   *  the usual one. */
   function oncontextmenu(e: MouseEvent) {
     const [x, y] = local(e);
     const point = nearest(x, y);
@@ -2109,7 +2113,12 @@
       return;
     }
     const check = nearestCheck(x, y);
-    if (check && oncheckmenu) oncheckmenu(check, e);
+    if (check && oncheckmenu) {
+      oncheckmenu(check, e);
+      return;
+    }
+    const place = placeAt(x, y);
+    if (place && onplacemenu) onplacemenu(place, e);
   }
 
   function onwheel(e: WheelEvent) {

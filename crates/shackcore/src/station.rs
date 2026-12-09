@@ -29,6 +29,11 @@ pub struct StationSettingsInput {
     /// A name for the station, e.g. a club name.
     #[serde(default)]
     pub station_name: Option<String>,
+    /// The bands the station works on, as ADIF band names. Clients show only these in band
+    /// lists, filters and charts. Leave out to keep the current choice; an empty list means
+    /// no choice has been made, so every band is shown.
+    #[serde(default)]
+    pub bands: Option<Vec<String>>,
 }
 
 impl StationSettingsInput {
@@ -49,6 +54,21 @@ impl StationSettingsInput {
         c.opt_i64("dxcc", &mut self.dxcc, validate::dxcc);
         c.opt_str("timezone", &mut self.timezone, validate::text);
         c.opt_str("station_name", &mut self.station_name, validate::text);
+        if let Some(bands) = self.bands.take() {
+            let mut kept: Vec<String> = Vec::new();
+            for band in bands {
+                match validate::band(&band) {
+                    Ok(b) if validate::ADIF_BANDS.contains(&b.as_str()) => {
+                        if !kept.contains(&b) {
+                            kept.push(b);
+                        }
+                    }
+                    _ => c.error(format!("bands: '{band}' isn't an ADIF band name")),
+                }
+            }
+            kept.sort_by_key(|b| validate::band_order(b));
+            self.bands = Some(kept);
+        }
         c.finish().map(|_| ())
     }
 }
@@ -70,6 +90,9 @@ pub struct StationSettings {
     pub timezone: Option<String>,
     /// A name for the station.
     pub station_name: Option<String>,
+    /// The bands the station works on, long wavelength first. Empty when none have been
+    /// chosen, in which case clients show every band.
+    pub bands: Vec<String>,
     /// When the settings last changed, `YYYY-MM-DDTHH:MM:SS.sssZ`.
     pub updated_at: String,
 }
@@ -95,6 +118,22 @@ mod tests {
             StationSettingsInput::from_json(br#"{"callsign":"","grid_square":"zz","dxcc":5000}"#)
                 .unwrap();
         assert_eq!(s.normalise().unwrap_err().len(), 3);
+    }
+
+    #[test]
+    fn bands_are_checked_tidied_and_ordered() {
+        let mut s = StationSettingsInput::from_json(
+            br#"{"callsign":"ZL1OSC","bands":["20m","2M","80m","20m","70cm"]}"#,
+        )
+        .unwrap();
+        s.normalise().unwrap();
+        assert_eq!(s.bands.unwrap(), ["80m", "20m", "2m", "70cm"]);
+
+        let mut s =
+            StationSettingsInput::from_json(br#"{"callsign":"ZL1OSC","bands":["20m","21m"]}"#)
+                .unwrap();
+        let errors = s.normalise().unwrap_err();
+        assert!(errors[0].contains("21m"), "{errors:?}");
     }
 
     #[test]

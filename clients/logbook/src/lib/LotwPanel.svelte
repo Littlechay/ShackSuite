@@ -239,7 +239,7 @@
 
     {#if problems.length > 0}
       <div class="banner error" role="alert">
-        <ul>{#each problems as p (p)}<li>{p}</li>{/each}</ul>
+        <ul>{#each problems as p, i (i)}<li>{p}</li>{/each}</ul>
       </div>
     {/if}
   </form>
@@ -283,7 +283,7 @@
         <details>
           <summary>Confirmations that match nothing in the log ({status.last_download.not_in_log})</summary>
           <p class="muted small">Usually a time, band or callsign logged differently. Fix the QSO and download everything again.</p>
-          <ul class="mono small">{#each status.last_download.unmatched as u (u)}<li>{u}</li>{/each}</ul>
+          <ul class="mono small">{#each status.last_download.unmatched as u, i (i)}<li>{u}</li>{/each}</ul>
         </details>
       {/if}
     </div>

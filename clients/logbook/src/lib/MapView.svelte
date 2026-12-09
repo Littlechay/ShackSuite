@@ -33,6 +33,8 @@
     type PropSettings,
     type SeasonPoint,
     COMMON_BANDS,
+    bandChoices,
+    stationBands,
     PROP_BANDS,
     heatAt,
     pathHeat,
@@ -534,11 +536,20 @@
 
   const propOn = $derived(mapPrefs.prop.mode !== "off");
 
+  // Only the bands the station works on (every band when none are chosen in Settings).
+  const shadeBands = $derived(bandChoices(app.bands, COMMON_BANDS, mapPrefs.shade.band));
+  const forecastBands = $derived(stationBands(app.bands, FORECAST_BANDS, mapPrefs.prop.forecastBand));
+  const propBands = $derived(stationBands(app.bands, PROP_BANDS));
+  /** The bands to ask the server for: those picked, else the station's; none means every band. */
+  const propQuery = $derived(
+    mapPrefs.prop.bands.length > 0 ? mapPrefs.prop.bands : propBands.length === PROP_BANDS.length ? [] : propBands,
+  );
+
   function toggleBand(band: string) {
     const bands = mapPrefs.prop.bands.includes(band)
       ? mapPrefs.prop.bands.filter((b) => b !== band)
       : [...mapPrefs.prop.bands, band];
-    mapPrefs.setProp({ bands: PROP_BANDS.filter((b) => bands.includes(b)) });
+    mapPrefs.setProp({ bands: propBands.filter((b) => bands.includes(b)) });
     if (propSettings?.global) void putFeed(true);
   }
   function toggleSource(source: PathSource) {
@@ -555,7 +566,8 @@
   });
 
   /** A band is shown when it is chosen, or when none are (which means all). */
-  const bandShown = (band: string) => mapPrefs.prop.bands.length === 0 || mapPrefs.prop.bands.includes(band);
+  const bandShown = (band: string) =>
+    mapPrefs.prop.bands.length === 0 ? propBands.includes(band) : mapPrefs.prop.bands.includes(band);
 
   /** "All sources", or the ones chosen. */
   const sourcesLabel = $derived(
@@ -574,7 +586,7 @@
   async function putFeed(global: boolean) {
     feedSwitching = true;
     try {
-      const bands = mapPrefs.prop.bands.length ? [...mapPrefs.prop.bands] : [...PROP_BANDS];
+      const bands = propQuery.length ? [...propQuery] : [...PROP_BANDS];
       propSettings = await app.api.putPropSettings({ global, global_bands: bands });
       feed = await app.api.getPropStatus();
     } catch (e) {
@@ -587,7 +599,8 @@
   async function loadPaths() {
     const api = app.api;
     try {
-      const { bands, minutes, sources } = mapPrefs.prop;
+      const { minutes, sources } = mapPrefs.prop;
+      const bands = [...propQuery];
       const [list, status] = await Promise.all([api.getPropPaths({ bands, minutes, sources }), api.getPropStatus()]);
       if (api !== app.api) return;
       propPaths = list;
@@ -600,7 +613,7 @@
   async function loadSeason() {
     const api = app.api;
     try {
-      const list = await api.getPropSeason(mapPrefs.prop.bands);
+      const list = await api.getPropSeason([...propQuery]);
       if (api === app.api) seasonPoints = list;
     } catch (e) {
       failed(e);
@@ -620,15 +633,15 @@
     });
   });
   $effect(() => {
-    const { mode, bands, minutes, sources } = mapPrefs.prop;
-    void [bands, minutes, sources];
+    const { mode, minutes, sources } = mapPrefs.prop;
+    void [propQuery, minutes, sources];
     if (!app.connected || mode !== "live") return;
     untrack(() => void loadPaths());
     const timer = setInterval(() => void loadPaths(), PROP_POLL_MS);
     return () => clearInterval(timer);
   });
   $effect(() => {
-    void [app.logVersion, mapPrefs.prop.bands];
+    void [app.logVersion, propQuery];
     if (!app.connected || mapPrefs.prop.mode !== "log") return;
     untrack(() => void loadSeason());
     const timer = setInterval(() => void loadSeason(), SEASON_POLL_MS);
@@ -646,7 +659,7 @@
     const counts = new Map<string, number>();
     if (mapPrefs.prop.mode === "live") for (const p of propPaths) counts.set(p.band, (counts.get(p.band) ?? 0) + 1);
     if (mapPrefs.prop.mode === "log") for (const p of seasonPoints) counts.set(p.band, (counts.get(p.band) ?? 0) + p.qsos);
-    return PROP_BANDS.filter((b) => counts.has(b)).map((band) => ({ band, count: counts.get(band) ?? 0 }));
+    return propBands.filter((b) => counts.has(b)).map((band) => ({ band, count: counts.get(band) ?? 0 }));
   });
   const linkCount = $derived(heat?.links.length ?? 0);
   const qsoLinks = $derived(heat?.links.some((l) => l.qso) ?? false);
@@ -872,7 +885,7 @@
             title="Count QSOs on one band, or all"
           >
             <option value="">All bands</option>
-            {#each COMMON_BANDS as b (b)}<option value={b}>{b}</option>{/each}
+            {#each shadeBands as b (b)}<option value={b}>{b}</option>{/each}
           </select>
         </label>
         <label>
@@ -907,7 +920,7 @@
             onchange={(e) => mapPrefs.setProp({ forecastBand: e.currentTarget.value })}
             title="The band to forecast"
           >
-            {#each FORECAST_BANDS as b (b)}<option value={b}>{b}</option>{/each}
+            {#each forecastBands as b (b)}<option value={b}>{b}</option>{/each}
           </select>
         </label>
         <label>
@@ -944,7 +957,7 @@
               if (propSettings?.global) void putFeed(true);
             }}>All</button
           >
-          {#each PROP_BANDS as band (band)}
+          {#each propBands as band (band)}
             {@const shown = bandShown(band)}
             <button
               class:on={shown}
@@ -1122,6 +1135,7 @@
       clickable={(p) => p.source === "wsjtx"}
       onpointclick={(p) => void app.callInWsjtx(p.call)}
       onpointmenu={(p, e) => propCard.openMenu(e, { call: p.call, heard: mapPosition(p) })}
+      onplacemenu={(p, e) => propCard.openMenu(e, { call: "", spot: { lat: p.lat, lon: p.lon } })}
       {working}
       {calling}
       {overlayVersion}

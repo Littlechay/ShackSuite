@@ -100,9 +100,25 @@ export type LotwSettings = components["schemas"]["LotwSettings"];
 export type LotwSettingsInput = components["schemas"]["LotwSettingsInput"];
 export type LotwStatus = components["schemas"]["LotwStatus"];
 export type LotwTestResult = components["schemas"]["LotwTestResult"];
-export type LotwDownloadReport = components["schemas"]["LotwDownloadReport"];
+export type QslDownloadReport = components["schemas"]["QslDownloadReport"];
+export type LotwDownloadReport = QslDownloadReport;
 export type LotwUploadReport = components["schemas"]["LotwUploadReport"];
 export type NewConfirmation = components["schemas"]["NewConfirmation"];
+export type EqslSettings = components["schemas"]["EqslSettings"];
+export type EqslSettingsInput = components["schemas"]["EqslSettingsInput"];
+export type EqslStatus = components["schemas"]["EqslStatus"];
+export type EqslTestResult = components["schemas"]["EqslTestResult"];
+export type EqslUploadReport = components["schemas"]["EqslUploadReport"];
+export type IotaStatus = components["schemas"]["IotaStatus"];
+export type IotaSuggestion = components["schemas"]["IotaSuggestion"];
+export type IotaCandidate = components["schemas"]["IotaCandidate"];
+export type IotaStrength = components["schemas"]["IotaStrength"];
+export type IotaChanged = components["schemas"]["IotaChanged"];
+export type ClublogSettings = components["schemas"]["ClublogSettings"];
+export type ClublogSettingsInput = components["schemas"]["ClublogSettingsInput"];
+export type ClublogStatus = components["schemas"]["ClublogStatus"];
+export type ClublogTestResult = components["schemas"]["ClublogTestResult"];
+export type ClublogUploadReport = components["schemas"]["ClublogUploadReport"];
 
 /** Which reported paths to fetch for the propagation layer. */
 export interface PathFilter {
@@ -411,6 +427,45 @@ export function createApi(baseUrl: string, fetchImpl?: typeof fetch) {
       json<LotwDownloadReport>(`/lotw/download${full ? "?full=true" : ""}`, { method: "POST" }),
     uploadLotw: () => json<LotwUploadReport>("/lotw/upload", { method: "POST" }),
 
+    getEqslStatus: () => json<EqslStatus>("/eqsl/status"),
+    putEqslSettings: (settings: EqslSettingsInput) =>
+      json<EqslSettings>("/eqsl/settings", sendJson("PUT", settings)),
+    testEqsl: () => json<EqslTestResult>("/eqsl/test", { method: "POST" }),
+    /** Downloads the eQSLs received since the last download, or the whole inbox with `full`. */
+    downloadEqsl: (full = false) =>
+      json<QslDownloadReport>(`/eqsl/download${full ? "?full=true" : ""}`, { method: "POST" }),
+    uploadEqsl: () => json<EqslUploadReport>("/eqsl/upload", { method: "POST" }),
+    getIotaStatus: () => json<IotaStatus>("/iota/status"),
+    /** Downloads the IOTA directory from the IOTA programme's website. */
+    updateIota: () => json<IotaStatus>("/iota/update", { method: "POST" }),
+    /** Loads the IOTA directory from the text of files downloaded by hand. */
+    loadIota: (groups: string, oneIota: string) =>
+      json<IotaStatus>("/iota/directory", sendJson("PUT", { groups, one_iota: oneIota })),
+    getIotaSuggestions: () => json<IotaSuggestion[]>("/iota/suggestions"),
+    applyIota: (items: { qso_id: number; refno: string }[]) =>
+      json<IotaChanged>("/iota/apply", sendJson("POST", { items })),
+    dismissIota: (qsoIds: number[], undo = false) =>
+      json<IotaChanged>("/iota/dismiss", sendJson("POST", { qso_ids: qsoIds, undo })),
+    undismissIota: () => json<IotaChanged>("/iota/undismiss", { method: "POST" }),
+
+    getClublogStatus: () => json<ClublogStatus>("/clublog/status"),
+    putClublogSettings: (settings: ClublogSettingsInput) =>
+      json<ClublogSettings>("/clublog/settings", sendJson("PUT", settings)),
+    testClublog: () => json<ClublogTestResult>("/clublog/test", { method: "POST" }),
+    /** Downloads the matches found since the last download, or all of them with `full`. */
+    downloadClublog: (full = false) =>
+      json<QslDownloadReport>(`/clublog/download${full ? "?full=true" : ""}`, { method: "POST" }),
+    uploadClublog: () => json<ClublogUploadReport>("/clublog/upload", { method: "POST" }),
+    /** Forgets which QSOs Club Log refused, so the next upload tries them again. */
+    async retryClublog(): Promise<void> {
+      await request("/clublog/retry", { method: "POST" });
+    },
+
+    /** Forgets which QSOs eQSL refused, so the next upload tries them again. */
+    async retryEqsl(): Promise<void> {
+      await request("/eqsl/retry", { method: "POST" });
+    },
+
     async exportAdif(): Promise<ExportedAdif> {
       const response = await request("/adif/export");
       const disposition = response.headers.get("content-disposition") ?? "";
@@ -442,6 +497,9 @@ export interface QsoFilter {
   qsl?: readonly QslCondition[];
   /** Sources that count for `confirmed`; the award settings' when absent. */
   confirmBy?: readonly QslService[];
+  /** Only QSOs that would be a new confirmation: of their country (`entity`), or of their
+   *  country on their band (`band`). */
+  need?: "entity" | "band" | null;
   /** Order: newest first by default. */
   sort?: QsoSort;
   /** `asc` for ascending. */
@@ -449,9 +507,9 @@ export interface QsoFilter {
 }
 
 /** A confirmation service, as the log filter names it. */
-export type QslService = "card" | "lotw" | "eqsl" | "qrz";
+export type QslService = "card" | "lotw" | "eqsl" | "qrz" | "clublog";
 /** Where a QSO stands with a service. */
-export type QslState = "not_sent" | "sent" | "to_send" | "rcvd" | "not_rcvd" | "requested";
+export type QslState = "not_sent" | "sent" | "to_send" | "rcvd" | "not_rcvd" | "requested" | "not_asked";
 export type QslCondition = `${QslService}:${QslState}`;
 export type QsoSort = "date" | "call" | "band" | "mode" | "country" | "freq" | "name" | "grid";
 
@@ -479,6 +537,7 @@ export function qsoQuery(filter: QsoFilter, limit: number, offset: number): stri
   text("q", filter.text);
   if (filter.qsl?.length) p.set("qsl", filter.qsl.join(","));
   if (filter.confirmBy) p.set("confirm_by", filter.confirmBy.join(","));
+  if (filter.need) p.set("need", filter.need);
   if (filter.sort && filter.sort !== "date") p.set("sort", filter.sort);
   if (filter.dir === "asc") p.set("dir", "asc");
   return `?${p.toString()}`;

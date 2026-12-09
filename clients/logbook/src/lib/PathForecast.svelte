@@ -17,6 +17,7 @@
     windowMatters,
     windowOpen,
     windowText,
+    stationBands,
     type GreylineWindow,
     type PathForecast,
     type PropPath,
@@ -103,13 +104,15 @@
     return () => clearInterval(t);
   });
 
+  /** The forecast's bands that the station works (all of them if none are chosen). */
+  const worked = $derived(forecast ? stationBands(app.bands, forecast.now.bands.map((b) => b.band)) : []);
   /** Highest band first, as VOACAP draws it. */
-  const rows = $derived(forecast ? [...forecast.now.bands].map((b) => b.band).reverse() : []);
+  const rows = $derived([...worked].reverse());
   const nowHour = $derived(forecast ? Number(forecast.now.time.slice(11, 13)) : -1);
   const best = $derived(
     forecast
       ? [...forecast.now.bands]
-          .filter((b) => b.reliability >= 25)
+          .filter((b) => b.reliability >= 25 && worked.includes(b.band))
           .sort((a, b) => b.reliability - a.reliability)
           .slice(0, compact ? 3 : 5)
       : [],
@@ -120,7 +123,8 @@
   // Greyline windows that raise the chance enough to matter: those not yet closed, the one
   // open now (the strongest, if several), or else the next; and for the chart, each band's
   // windows by the hours they touch.
-  const windows = $derived(forecast ? upcomingWindows(forecast.greyline ?? [], nowMs) : []);
+  const greyline = $derived((forecast?.greyline ?? []).filter((w) => worked.includes(w.band)));
+  const windows = $derived(forecast ? upcomingWindows(greyline, nowMs) : []);
   const openNow = $derived(
     windows.filter((w) => windowOpen(w, nowMs)).sort((a, b) => b.gain_db - a.gain_db)[0] ?? null,
   );
@@ -129,7 +133,7 @@
     const out = new Map<string, GreylineWindow[]>();
     if (!forecast?.hours[0]) return out;
     const dayStart = Date.parse(forecast.hours[0].time);
-    for (const w of (forecast.greyline ?? []).filter(windowMatters)) {
+    for (const w of greyline.filter(windowMatters)) {
       for (const h of windowHours(w, dayStart)) {
         const key = `${w.band}/${h}`;
         out.set(key, [...(out.get(key) ?? []), w]);

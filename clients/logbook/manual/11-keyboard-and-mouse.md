@@ -11,6 +11,7 @@ or <kbd>Enter</kbd> presses the button that has the focus.
 |---|---|
 | <kbd>F1</kbd> | Opens the manual at the chapter for the screen you are on. Pressed in the manual, goes back to that screen |
 | <kbd>F2</kbd> | Shows or hides the operating panel (log form, radio and clock). On the Log it is hidden to start with. See [The operating panel](03-new-qso.md#the-operating-panel) |
+| <kbd>F11</kbd> | Full screen: the Logbook fills the screen, with no title bar or taskbar. <kbd>F11</kbd> again goes back to a window |
 | <kbd>`</kbd> (held) | Push to talk: transmits while held, once the radio is connected. The key can be changed or switched off on the Radio tab. See [Push to talk](07-radio.md#push-to-talk) |
 
 ## Log
@@ -79,6 +80,7 @@ Click the map first so it has the keyboard focus.
 | Point anywhere else | Shows the locator, position, distance and headings |
 | Click a ◆ (WSJT-X station) | Asks WSJT-X to call it |
 | Right-click a station | Opens the [station menu](05-map.md#the-station-menu-and-the-propagation-card) |
+| Right-click anywhere else | Opens the menu for [that place](05-map.md#a-place-with-no-station): its propagation forecast, or copy its locator |
 | Point anywhere, with shading on | Also says what is shaded there: *Japan: confirmed*, *JN78: not worked* |
 | Drag the key's handle (⠿) | Moves the key; <kbd>Tab</kbd> to the handle and use the arrow keys, <kbd>Home</kbd> puts it back |
 | Double-click the key's title | Puts the key back in its corner |

@@ -8,6 +8,8 @@ worked.
 The connection is held by the Shack Server, not by this window. It stays up when you switch tabs
 or close the Logbook, and every program in the suite sees the same spots.
 
+![The DX Cluster tab connected to a node, with spots marked new country, new band or mode, new call or confirmed](images/cluster.png)
+
 ## Connecting to a node
 
 1. Choose **Node settings** to open the settings (they open by themselves the first time).

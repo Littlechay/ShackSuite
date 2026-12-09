@@ -5,14 +5,17 @@
 
 pub mod api;
 pub mod aurora;
+pub mod clublog;
 pub mod cluster;
 pub mod db;
 pub mod drap;
 pub mod dxcc;
+pub mod eqsl;
 pub mod events;
 pub mod feed;
 pub mod forecast;
 pub mod ionosondes;
+pub mod iota;
 pub mod lotw;
 pub mod prop;
 pub mod pskreporter;
@@ -27,9 +30,12 @@ pub mod wsjtx;
 
 pub use api::{ApiDoc, app};
 
+use clublog::{Clublog, ClublogUrls};
 use cluster::ClusterHandle;
 use dxcc::Dxcc;
+use eqsl::{Eqsl, EqslUrls};
 use events::EventBus;
+use iota::{Iota, IotaUrls};
 use lotw::{Lotw, LotwUrls};
 use pskreporter::PskReporter;
 use qrz::{Qrz, QrzUrls};
@@ -58,6 +64,12 @@ pub struct AppState {
     pub qrz_jobs: QrzJobs,
     /// ARRL Logbook of the World: confirmation downloads and TQSL uploads.
     pub lotw: Lotw,
+    /// eQSL.cc: uploads and inbox downloads.
+    pub eqsl: Eqsl,
+    /// The IOTA directory and the IOTA finder.
+    pub iota: Iota,
+    /// Club Log: uploads and log matches.
+    pub clublog: Clublog,
     /// The live feed of PSK Reporter reports of this station.
     pub pskreporter: PskReporter,
     /// The radio, through Hamlib's rigctld.
@@ -96,6 +108,27 @@ impl AppState {
         qrz_urls: QrzUrls,
         lotw_urls: LotwUrls,
     ) -> Self {
+        Self::with_all_urls(
+            db,
+            key,
+            qrz_urls,
+            lotw_urls,
+            EqslUrls::default(),
+            IotaUrls::default(),
+            ClublogUrls::default(),
+        )
+    }
+
+    /// [`AppState::with_urls`], with eQSL's, the IOTA directory's and Club Log's addresses too.
+    pub fn with_all_urls(
+        db: SqlitePool,
+        key: MachineKey,
+        qrz_urls: QrzUrls,
+        lotw_urls: LotwUrls,
+        eqsl_urls: EqslUrls,
+        iota_urls: IotaUrls,
+        clublog_urls: ClublogUrls,
+    ) -> Self {
         let events = EventBus::new();
         let dxcc = Dxcc::new(db.clone());
         // Listening before anything else starts, so no early event is missed.
@@ -113,6 +146,9 @@ impl AppState {
         let wsjtx = WsjtxHandle::start(db.clone(), events.clone(), dxcc.clone());
         let cluster = ClusterHandle::start(db.clone(), events.clone(), dxcc.clone());
         let lotw = Lotw::start(db.clone(), key.clone(), lotw_urls, events.clone());
+        let eqsl = Eqsl::start(db.clone(), key.clone(), eqsl_urls, events.clone());
+        let iota = Iota::new(db.clone(), iota_urls, events.clone());
+        let clublog = Clublog::start(db.clone(), key.clone(), clublog_urls, events.clone());
         let qrz = Qrz::start(db.clone(), key, qrz_urls, events.clone());
         let (wanted, wanted_rx) = tokio::sync::mpsc::unbounded_channel();
         dxcc.want_lookups(wanted);
@@ -128,6 +164,9 @@ impl AppState {
             qrz,
             qrz_jobs,
             lotw,
+            eqsl,
+            iota,
+            clublog,
             pskreporter,
             rig,
             prop,

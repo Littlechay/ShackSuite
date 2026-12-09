@@ -135,6 +135,27 @@ const MAX_PAGE_SIZE: i64 = 1000;
         test_lotw,
         download_lotw,
         upload_lotw,
+        get_eqsl_settings,
+        put_eqsl_settings,
+        get_eqsl_status,
+        test_eqsl,
+        download_eqsl,
+        upload_eqsl,
+        retry_eqsl,
+        get_iota_status,
+        update_iota,
+        load_iota,
+        iota_suggestions,
+        apply_iota,
+        dismiss_iota,
+        undismiss_iota,
+        get_clublog_settings,
+        put_clublog_settings,
+        get_clublog_status,
+        test_clublog,
+        download_clublog,
+        upload_clublog,
+        retry_clublog,
         get_watchlist,
         put_watchlist,
         get_rig_state,
@@ -191,8 +212,27 @@ const MAX_PAGE_SIZE: i64 = 1000;
         shackcore::lotw::LotwSettingsInput,
         shackcore::lotw::LotwStatus,
         shackcore::lotw::LotwTestResult,
-        shackcore::lotw::LotwDownloadReport,
+        shackcore::lotw::QslDownloadReport,
         shackcore::lotw::LotwUploadReport,
+        shackcore::eqsl::EqslSettings,
+        shackcore::eqsl::EqslSettingsInput,
+        shackcore::eqsl::EqslStatus,
+        shackcore::eqsl::EqslTestResult,
+        shackcore::eqsl::EqslUploadReport,
+        shackcore::iota::IotaStatus,
+        shackcore::clublog::ClublogSettings,
+        shackcore::clublog::ClublogSettingsInput,
+        shackcore::clublog::ClublogStatus,
+        shackcore::clublog::ClublogTestResult,
+        shackcore::clublog::ClublogUploadReport,
+        shackcore::iota::IotaSuggestion,
+        shackcore::iota::IotaCandidate,
+        shackcore::iota::IotaStrength,
+        crate::iota::IotaFiles,
+        crate::iota::IotaApply,
+        crate::iota::IotaApplyItem,
+        crate::iota::IotaDismiss,
+        crate::iota::IotaChanged,
         shackcore::lotw::NewConfirmation,
         HealthResponse,
         ErrorResponse,
@@ -390,6 +430,8 @@ async fn create_qso(
         .ok_or(ApiError::Internal)?;
     state.qrz.nudge();
     state.lotw.nudge();
+    state.eqsl.nudge();
+    state.clublog.nudge();
     Ok((StatusCode::CREATED, Json(qso)))
 }
 
@@ -420,8 +462,12 @@ struct ListParams {
     q: Option<String>,
     /// Comma-separated confirmation conditions, all of which must hold, each
     /// `service:state`: services `card`, `lotw`, `eqsl`, `qrz`; states `not_sent`, `sent`,
-    /// `to_send` (requested or queued), `rcvd`, `not_rcvd`, `requested` (asked for, not come).
+    /// `to_send` (requested or queued), `rcvd`, `not_rcvd`, `requested` (asked for, not come),
+    /// `not_asked` (not confirmed and not asked for).
     qsl: Option<String>,
+    /// `entity`: only QSOs whose DXCC entity isn't confirmed yet; `band`: only those whose
+    /// entity isn't confirmed on their band yet. Confirmed by the sources that count.
+    need: Option<String>,
     /// Comma-separated sources that count as a confirmation for `confirmed` (`lotw`, `card`,
     /// `eqsl`, `qrz`). Default: those chosen in the award settings.
     confirm_by: Option<String>,
@@ -451,6 +497,16 @@ async fn qso_filter(
         confirmed: params.confirmed,
         text: text_param(&params.q),
         qsl,
+        need: match params.need.as_deref().map(str::trim) {
+            None | Some("") => None,
+            Some("entity" | "dxcc") => Some(store::Need::Entity),
+            Some("band") => Some(store::Need::Band),
+            Some(other) => {
+                return Err(ApiError::BadRequest(format!(
+                    "need should be entity or band, not {other:?}"
+                )));
+            }
+        },
     };
     let sources = match &params.confirm_by {
         None => state.dxcc.settings().await?.confirm,
@@ -460,6 +516,7 @@ async fn qso_filter(
                 card: false,
                 eqsl: false,
                 qrz: false,
+                clublog: false,
             };
             for s in list_param(&params.confirm_by) {
                 match s.to_ascii_lowercase().as_str() {
@@ -467,6 +524,7 @@ async fn qso_filter(
                     "card" | "qsl" => c.card = true,
                     "eqsl" => c.eqsl = true,
                     "qrz" => c.qrz = true,
+                    "clublog" => c.clublog = true,
                     other => {
                         return Err(ApiError::BadRequest(format!(
                             "unknown confirmation source {other:?}"
@@ -2117,14 +2175,14 @@ struct LotwDownloadParams {
     path = "/api/v1/lotw/download",
     params(LotwDownloadParams),
     responses(
-        (status = 200, description = "What the download did", body = shackcore::lotw::LotwDownloadReport),
+        (status = 200, description = "What the download did", body = shackcore::lotw::QslDownloadReport),
         (status = 409, description = "Not set up, or LoTW refused", body = ErrorResponse)
     )
 )]
 async fn download_lotw(
     State(state): State<AppState>,
     Query(params): Query<LotwDownloadParams>,
-) -> Result<Json<shackcore::lotw::LotwDownloadReport>, ApiError> {
+) -> Result<Json<shackcore::lotw::QslDownloadReport>, ApiError> {
     state
         .lotw
         .download(params.full.unwrap_or(false))
@@ -2146,6 +2204,355 @@ async fn upload_lotw(
     State(state): State<AppState>,
 ) -> Result<Json<shackcore::lotw::LotwUploadReport>, ApiError> {
     state.lotw.upload().await.map(Json).map_err(lotw_error)
+}
+
+fn eqsl_error(e: crate::eqsl::EqslError) -> ApiError {
+    match e {
+        crate::eqsl::EqslError::Problem(p) => ApiError::Conflict(p),
+        crate::eqsl::EqslError::Database(e) => e.into(),
+    }
+}
+
+/// eQSL settings. The password is never returned, only whether it is stored.
+#[utoipa::path(
+    get,
+    path = "/api/v1/eqsl/settings",
+    responses((status = 200, description = "eQSL settings", body = shackcore::eqsl::EqslSettings))
+)]
+async fn get_eqsl_settings(
+    State(state): State<AppState>,
+) -> Result<Json<shackcore::eqsl::EqslSettings>, ApiError> {
+    Ok(Json(state.eqsl.settings().await?))
+}
+
+/// Saves the eQSL settings. A password left out is kept; an empty one is removed. Switching
+/// upload on for the first time sets the upload start date to today, unless one is given.
+#[utoipa::path(
+    put,
+    path = "/api/v1/eqsl/settings",
+    request_body = shackcore::eqsl::EqslSettingsInput,
+    responses(
+        (status = 200, description = "Saved", body = shackcore::eqsl::EqslSettings),
+        (status = 409, description = "Not usable as given", body = ErrorResponse)
+    )
+)]
+async fn put_eqsl_settings(
+    State(state): State<AppState>,
+    Json(input): Json<shackcore::eqsl::EqslSettingsInput>,
+) -> Result<Json<shackcore::eqsl::EqslSettings>, ApiError> {
+    state
+        .eqsl
+        .put_settings(input)
+        .await
+        .map(Json)
+        .map_err(eqsl_error)
+}
+
+/// How eQSL sync stands: settings, what is waiting, refused QSOs and the last runs.
+#[utoipa::path(
+    get,
+    path = "/api/v1/eqsl/status",
+    responses((status = 200, description = "eQSL status", body = shackcore::eqsl::EqslStatus))
+)]
+async fn get_eqsl_status(
+    State(state): State<AppState>,
+) -> Result<Json<shackcore::eqsl::EqslStatus>, ApiError> {
+    Ok(Json(state.eqsl.status().await?))
+}
+
+/// Checks the eQSL login.
+#[utoipa::path(
+    post,
+    path = "/api/v1/eqsl/test",
+    responses((status = 200, description = "What was found", body = shackcore::eqsl::EqslTestResult))
+)]
+async fn test_eqsl(
+    State(state): State<AppState>,
+) -> Result<Json<shackcore::eqsl::EqslTestResult>, ApiError> {
+    Ok(Json(state.eqsl.test().await?))
+}
+
+/// Downloads the eQSL inbox now and marks the matching QSOs.
+#[utoipa::path(
+    post,
+    path = "/api/v1/eqsl/download",
+    params(LotwDownloadParams),
+    responses(
+        (status = 200, description = "What the download did", body = shackcore::lotw::QslDownloadReport),
+        (status = 409, description = "Not set up, or eQSL refused", body = ErrorResponse)
+    )
+)]
+async fn download_eqsl(
+    State(state): State<AppState>,
+    Query(params): Query<LotwDownloadParams>,
+) -> Result<Json<shackcore::lotw::QslDownloadReport>, ApiError> {
+    state
+        .eqsl
+        .download(params.full.unwrap_or(false))
+        .await
+        .map(Json)
+        .map_err(eqsl_error)
+}
+
+/// Uploads every waiting QSO to eQSL now, 2,000 at a time until none are left.
+#[utoipa::path(
+    post,
+    path = "/api/v1/eqsl/upload",
+    responses(
+        (status = 200, description = "What the upload did", body = shackcore::eqsl::EqslUploadReport),
+        (status = 409, description = "Not set up, or eQSL refused", body = ErrorResponse)
+    )
+)]
+async fn upload_eqsl(
+    State(state): State<AppState>,
+) -> Result<Json<shackcore::eqsl::EqslUploadReport>, ApiError> {
+    state.eqsl.upload(true).await.map(Json).map_err(eqsl_error)
+}
+
+/// Forgets which QSOs eQSL refused, so the next upload tries them again.
+#[utoipa::path(
+    post,
+    path = "/api/v1/eqsl/retry",
+    responses((status = 204, description = "They will be tried again"))
+)]
+async fn retry_eqsl(State(state): State<AppState>) -> Result<StatusCode, ApiError> {
+    state.eqsl.retry_failed().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// How the IOTA directory stands.
+#[utoipa::path(
+    get,
+    path = "/api/v1/iota/status",
+    responses((status = 200, description = "IOTA directory status", body = shackcore::iota::IotaStatus))
+)]
+async fn get_iota_status(
+    State(state): State<AppState>,
+) -> Result<Json<shackcore::iota::IotaStatus>, ApiError> {
+    Ok(Json(state.iota.status().await?))
+}
+
+/// Downloads the IOTA directory from the IOTA programme's website.
+#[utoipa::path(
+    post,
+    path = "/api/v1/iota/update",
+    responses(
+        (status = 200, description = "Updated", body = shackcore::iota::IotaStatus),
+        (status = 409, description = "The website couldn't be reached or its files read", body = ErrorResponse)
+    )
+)]
+async fn update_iota(
+    State(state): State<AppState>,
+) -> Result<Json<shackcore::iota::IotaStatus>, ApiError> {
+    state
+        .iota
+        .update()
+        .await
+        .map(Json)
+        .map_err(ApiError::Conflict)
+}
+
+/// Loads the IOTA directory from the text of files downloaded by hand.
+#[utoipa::path(
+    put,
+    path = "/api/v1/iota/directory",
+    request_body = crate::iota::IotaFiles,
+    responses(
+        (status = 200, description = "Loaded", body = shackcore::iota::IotaStatus),
+        (status = 409, description = "The files couldn't be read", body = ErrorResponse)
+    )
+)]
+async fn load_iota(
+    State(state): State<AppState>,
+    Json(files): Json<crate::iota::IotaFiles>,
+) -> Result<Json<shackcore::iota::IotaStatus>, ApiError> {
+    state
+        .iota
+        .load(files)
+        .await
+        .map(Json)
+        .map_err(ApiError::Conflict)
+}
+
+/// QSOs with no IOTA reference that may count for a group, with the evidence. Empty until
+/// the directory has been loaded.
+#[utoipa::path(
+    get,
+    path = "/api/v1/iota/suggestions",
+    responses((status = 200, description = "Suggestions, newest QSO first", body = Vec<shackcore::iota::IotaSuggestion>))
+)]
+async fn iota_suggestions(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<shackcore::iota::IotaSuggestion>>, ApiError> {
+    Ok(Json(state.iota.suggestions().await?))
+}
+
+/// Gives QSOs their IOTA references. QSOs that already have one are left alone.
+#[utoipa::path(
+    post,
+    path = "/api/v1/iota/apply",
+    request_body = crate::iota::IotaApply,
+    responses(
+        (status = 200, description = "How many changed", body = crate::iota::IotaChanged),
+        (status = 409, description = "A reference wasn't valid; nothing changed", body = ErrorResponse)
+    )
+)]
+async fn apply_iota(
+    State(state): State<AppState>,
+    Json(request): Json<crate::iota::IotaApply>,
+) -> Result<Json<crate::iota::IotaChanged>, ApiError> {
+    state
+        .iota
+        .apply(request)
+        .await
+        .map(Json)
+        .map_err(ApiError::Conflict)
+}
+
+/// Marks QSOs as not counting for IOTA, so the finder leaves them out (or, with `undo`,
+/// considers them again).
+#[utoipa::path(
+    post,
+    path = "/api/v1/iota/dismiss",
+    request_body = crate::iota::IotaDismiss,
+    responses((status = 200, description = "How many changed", body = crate::iota::IotaChanged))
+)]
+async fn dismiss_iota(
+    State(state): State<AppState>,
+    Json(request): Json<crate::iota::IotaDismiss>,
+) -> Result<Json<crate::iota::IotaChanged>, ApiError> {
+    Ok(Json(state.iota.dismiss(request).await?))
+}
+
+/// Considers every dismissed QSO again.
+#[utoipa::path(
+    post,
+    path = "/api/v1/iota/undismiss",
+    responses((status = 200, description = "How many changed", body = crate::iota::IotaChanged))
+)]
+async fn undismiss_iota(
+    State(state): State<AppState>,
+) -> Result<Json<crate::iota::IotaChanged>, ApiError> {
+    Ok(Json(state.iota.undismiss_all().await?))
+}
+
+fn clublog_error(e: crate::clublog::ClublogError) -> ApiError {
+    match e {
+        crate::clublog::ClublogError::Problem(p) => ApiError::Conflict(p),
+        crate::clublog::ClublogError::Database(e) => e.into(),
+    }
+}
+
+/// Club Log settings. The API token is never returned, only whether it is stored.
+#[utoipa::path(
+    get,
+    path = "/api/v1/clublog/settings",
+    responses((status = 200, description = "Club Log settings", body = shackcore::clublog::ClublogSettings))
+)]
+async fn get_clublog_settings(
+    State(state): State<AppState>,
+) -> Result<Json<shackcore::clublog::ClublogSettings>, ApiError> {
+    Ok(Json(state.clublog.settings().await?))
+}
+
+/// Saves the Club Log settings. A token left out is kept; an empty one is removed. Switching
+/// upload on for the first time sets the upload start date to today, unless one is given.
+#[utoipa::path(
+    put,
+    path = "/api/v1/clublog/settings",
+    request_body = shackcore::clublog::ClublogSettingsInput,
+    responses(
+        (status = 200, description = "Saved", body = shackcore::clublog::ClublogSettings),
+        (status = 409, description = "Not usable as given", body = ErrorResponse)
+    )
+)]
+async fn put_clublog_settings(
+    State(state): State<AppState>,
+    Json(input): Json<shackcore::clublog::ClublogSettingsInput>,
+) -> Result<Json<shackcore::clublog::ClublogSettings>, ApiError> {
+    state
+        .clublog
+        .put_settings(input)
+        .await
+        .map(Json)
+        .map_err(clublog_error)
+}
+
+/// How Club Log sync stands: settings, what is waiting, refused QSOs and the last runs.
+#[utoipa::path(
+    get,
+    path = "/api/v1/clublog/status",
+    responses((status = 200, description = "Club Log status", body = shackcore::clublog::ClublogStatus))
+)]
+async fn get_clublog_status(
+    State(state): State<AppState>,
+) -> Result<Json<shackcore::clublog::ClublogStatus>, ApiError> {
+    Ok(Json(state.clublog.status().await?))
+}
+
+/// Checks the Club Log API token.
+#[utoipa::path(
+    post,
+    path = "/api/v1/clublog/test",
+    responses((status = 200, description = "What was found", body = shackcore::clublog::ClublogTestResult))
+)]
+async fn test_clublog(
+    State(state): State<AppState>,
+) -> Result<Json<shackcore::clublog::ClublogTestResult>, ApiError> {
+    Ok(Json(state.clublog.test().await?))
+}
+
+/// Downloads Club Log's log matches now and marks the matching QSOs.
+#[utoipa::path(
+    post,
+    path = "/api/v1/clublog/download",
+    params(LotwDownloadParams),
+    responses(
+        (status = 200, description = "What the download did", body = shackcore::lotw::QslDownloadReport),
+        (status = 409, description = "Not set up, or Club Log refused", body = ErrorResponse)
+    )
+)]
+async fn download_clublog(
+    State(state): State<AppState>,
+    Query(params): Query<LotwDownloadParams>,
+) -> Result<Json<shackcore::lotw::QslDownloadReport>, ApiError> {
+    state
+        .clublog
+        .download(params.full.unwrap_or(false))
+        .await
+        .map(Json)
+        .map_err(clublog_error)
+}
+
+/// Uploads every waiting QSO to Club Log now, 2,000 at a time until none are left.
+#[utoipa::path(
+    post,
+    path = "/api/v1/clublog/upload",
+    responses(
+        (status = 200, description = "What the upload did", body = shackcore::clublog::ClublogUploadReport),
+        (status = 409, description = "Not set up, or Club Log refused", body = ErrorResponse)
+    )
+)]
+async fn upload_clublog(
+    State(state): State<AppState>,
+) -> Result<Json<shackcore::clublog::ClublogUploadReport>, ApiError> {
+    state
+        .clublog
+        .upload(true)
+        .await
+        .map(Json)
+        .map_err(clublog_error)
+}
+
+/// Forgets which QSOs Club Log refused, so the next upload tries them again.
+#[utoipa::path(
+    post,
+    path = "/api/v1/clublog/retry",
+    responses((status = 204, description = "They will be tried again"))
+)]
+async fn retry_clublog(State(state): State<AppState>) -> Result<StatusCode, ApiError> {
+    state.clublog.retry_failed().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// The watch list: callsigns and patterns whose spots and decodes are marked.
@@ -2454,6 +2861,31 @@ pub fn app(state: AppState) -> Router {
         .route("/lotw/test", axum::routing::post(test_lotw))
         .route("/lotw/download", axum::routing::post(download_lotw))
         .route("/lotw/upload", axum::routing::post(upload_lotw))
+        .route(
+            "/eqsl/settings",
+            get(get_eqsl_settings).put(put_eqsl_settings),
+        )
+        .route("/eqsl/status", get(get_eqsl_status))
+        .route("/eqsl/test", axum::routing::post(test_eqsl))
+        .route("/eqsl/download", axum::routing::post(download_eqsl))
+        .route("/eqsl/upload", axum::routing::post(upload_eqsl))
+        .route("/eqsl/retry", axum::routing::post(retry_eqsl))
+        .route("/iota/status", get(get_iota_status))
+        .route("/iota/update", axum::routing::post(update_iota))
+        .route("/iota/directory", axum::routing::put(load_iota))
+        .route("/iota/suggestions", get(iota_suggestions))
+        .route("/iota/apply", axum::routing::post(apply_iota))
+        .route("/iota/dismiss", axum::routing::post(dismiss_iota))
+        .route("/iota/undismiss", axum::routing::post(undismiss_iota))
+        .route(
+            "/clublog/settings",
+            get(get_clublog_settings).put(put_clublog_settings),
+        )
+        .route("/clublog/status", get(get_clublog_status))
+        .route("/clublog/test", axum::routing::post(test_clublog))
+        .route("/clublog/download", axum::routing::post(download_clublog))
+        .route("/clublog/upload", axum::routing::post(upload_clublog))
+        .route("/clublog/retry", axum::routing::post(retry_clublog))
         .route("/watchlist", get(get_watchlist).put(put_watchlist))
         .route("/rig/state", get(get_rig_state))
         .route("/rig/models", get(list_rig_models))

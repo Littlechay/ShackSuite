@@ -6,7 +6,7 @@
 // Exits non-zero if anything is wrong. Uses the same rules as the Help view
 // (src/lib/help/manual-core.js), so what passes here works in the program and on GitHub.
 
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { CHAPTER_FILE, checkManual, parseChapter } from "../src/lib/help/manual-core.js";
 
@@ -30,6 +30,17 @@ for (const f of strays) problems.push(`${f}: chapter files are named NN-name.md 
 // title so only its links are judged.
 const readme = parseChapter("README.md", read("README.md"));
 problems.push(...checkManual([...chapters, readme], []).filter((p) => p.startsWith("README.md: link")));
+
+// Every picture a chapter names must be there, and every picture there should be used.
+const used = new Set(chapters.flatMap((c) => c.images));
+for (const c of chapters) {
+  for (const href of c.images) if (!existsSync(dir + href)) problems.push(`${c.file}: picture ${href} isn't in manual/images`);
+}
+if (existsSync(dir + "images")) {
+  for (const f of readdirSync(dir + "images")) {
+    if (!used.has(`images/${f}`)) problems.push(`images/${f}: no chapter shows this picture`);
+  }
+}
 
 // Help links in the screens: app.openHelp("chapter", "anchor").
 const src = fileURLToPath(new URL("../src/", import.meta.url));

@@ -3,7 +3,7 @@ import type { AwardSettings, QslService } from "@shacksuite/ui";
 import { app } from "./state.svelte";
 
 /**
- * Which confirmations count: LoTW, QSL cards, eQSL, QRZ. One choice for the whole program,
+ * Which confirmations count: LoTW, QSL cards, eQSL, QRZ, Club Log. One choice for the whole program,
  * kept on the server as part of the award settings, so the log's colours, the Awards tab and
  * the colours of spots and decodes all agree.
  */
@@ -35,7 +35,7 @@ class ConfirmSources {
   get list(): QslService[] {
     const c = this.settings?.confirm;
     if (!c) return ["lotw", "card"];
-    return (["lotw", "card", "eqsl", "qrz"] as const).filter((s) => c[s]);
+    return (["lotw", "card", "eqsl", "qrz", "clublog"] as const).filter((s) => c[s]);
   }
 
   has(s: QslService): boolean {

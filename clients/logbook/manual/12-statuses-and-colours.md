@@ -7,7 +7,7 @@ On the Log, each row is tinted by its confirmations, counting the sources switch
 **Counts** (see [What counts as confirmed](02-log.md#what-counts-as-confirmed)): pastel green for
 confirmed, pastel blue for confirmed with award credit, and an orange mark on the left edge for a
 card sent (or confirmation asked for) with nothing back yet. The **QSL** column says the same per
-service, in letters: **L** LoTW, **C** card, **E** eQSL, **Q** QRZ; faint for nothing sent, outlined
+service, in letters: **L** LoTW, **C** card, **E** eQSL, **Q** QRZ, **CL** Club Log; faint for nothing sent, outlined
 for sent, orange for a card to send or asked for, solid green for confirmed, solid blue for credit
 granted. The QSO's panel says it in words too. See
 [Confirmation colours and the QSL column](02-log.md#confirmation-colours-and-the-qsl-column).

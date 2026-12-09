@@ -10,6 +10,11 @@
   --muted: #8b99a6;
   --accent: #ffb454;
   --accent-text: #1a1203;
+  /* The Shack Suite mark (src/lib/BrandMark.svelte): three operators' dots and the signal. */
+  --mark-1: #ffb454;
+  --mark-2: #5fd4c4;
+  --mark-3: #86a8ff;
+  --mark-wave: #e8edf2;
   /* Status colours. Chosen so each pair stays apart for the common kinds of colour
      blindness, and always shown with a word or symbol too. Check any change with
      clients/logbook/scripts/check-colours.mjs. */
@@ -111,6 +116,10 @@
   --muted: #5d6b78;
   --accent: #9c5000;
   --accent-text: #ffffff;
+  --mark-1: #9c5000;
+  --mark-2: #0b7a6e;
+  --mark-3: #2f5fd0;
+  --mark-wave: #1b2530;
   --ok: #00703a;
   --warn: #a04700;
   --bad: #c2306f;
@@ -209,7 +218,8 @@ code { font-size: 12.5px; }
   flex: none;
   z-index: 2;
 }
-.brand { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.brand { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.brand-mark { display: block; flex: none; }
 .brand-name { font-weight: 700; color: var(--accent); letter-spacing: 0.04em; }
 .brand-app { color: var(--muted); }
 .tabs { display: flex; gap: 0; height: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
@@ -566,6 +576,9 @@ button.link { background: none; border: 0; padding: 0; color: inherit; text-deco
 .help-panel { display: grid; grid-template-columns: minmax(220px, 290px) 1fr; gap: 0; padding: 0; overflow: hidden; }
 main.fill > .panel.help-panel { display: grid; }
 .help-nav { border-right: 1px solid var(--line); padding: 12px; overflow-y: auto; background: var(--panel-2); }
+.help-brand { display: flex; align-items: center; gap: 12px; padding: 4px 4px 14px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.help-brand-name { font-size: 20px; font-weight: 700; color: var(--accent); letter-spacing: 0.04em; line-height: 1.1; }
+.help-brand-sub { color: var(--muted); font-size: 13px; }
 .help-search { width: 100%; box-sizing: border-box; margin-bottom: 10px; }
 .help-count { margin: 0 0 6px; font-size: 12.5px; }
 .help-nav ol, .help-nav ul { list-style: none; margin: 0; padding: 0; }
@@ -588,6 +601,8 @@ main.fill > .panel.help-panel { display: grid; }
 .manual { flex: 1; overflow-y: auto; padding: 8px 32px 32px; line-height: 1.6; font-size: 15px; }
 .manual > * { max-width: 78ch; }
 .manual > .table-scroll { max-width: 100%; }
+.manual p:has(> img.shot:only-child) { max-width: 1100px; }
+.manual img.shot { display: block; max-width: 100%; height: auto; margin: 12px 0; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 1px 4px rgb(0 0 0 / 0.12); }
 .manual h1 { font-size: 26px; margin: 16px 0 12px; }
 .manual h2 { font-size: 20px; margin: 32px 0 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .manual h3 { font-size: 16.5px; margin: 24px 0 6px; }
@@ -1161,6 +1176,12 @@ details.menu .menu-indent select { width: auto; min-width: 0; }
 .map-panel.side-controls .band-strip button:nth-child(-n + 7) { border-top: none; }
 .map-panel.side-controls .band-strip button:nth-child(7n) { border-right: none; }
 .map-panel.side-controls .prop-controls { flex-direction: column; align-items: stretch; }
+/* Down the side, Shade takes a line of its own and the band and mode share the next, so
+   nothing runs off the edge of a narrow panel. */
+.map-panel.side-controls .shade-controls { display: flex; flex-wrap: wrap; }
+.map-panel.side-controls .shade-controls > label { flex: 1 1 0; min-width: 0; }
+.map-panel.side-controls .shade-controls > label:first-child { flex-basis: 100%; }
+.map-panel.side-controls .shade-controls select { flex: 1; min-width: 0; }
 
 /* New QSO: the station's slots at the top left, the contact beside them (callsign and the
    two reports first, in the order Tab takes), what the log holds below, then radio and time. */
@@ -1314,7 +1335,11 @@ main.fill > .logws { flex: 1 1 auto; min-height: 320px; }
 .menu-item[aria-pressed="true"] { color: var(--accent); font-weight: 600; }
 .date-pair { display: grid; gap: 6px; margin-top: 6px; }
 .date-pair label { display: grid; gap: 2px; font-size: 12.5px; color: var(--muted); }
+/* The confirmations menu is wider than the button it drops from: size it to its rows (an
+   absolutely placed box otherwise squeezes to its button's width and the rows spill out). */
+details.menu .menu-body:has(> .qsl-filter) { width: max-content; max-width: calc(100vw - 48px); overflow-x: auto; }
 .qsl-filter { display: grid; gap: 6px; }
+.qsl-filter .segmented button { white-space: nowrap; }
 .qsl-filter-row { display: grid; grid-template-columns: 6.5em auto; align-items: center; gap: 8px; }
 .qsl-filter-name { font-size: 12.5px; color: var(--muted); }
 .segmented.small button { padding: 2px 8px; font-size: 12px; }
@@ -1438,6 +1463,8 @@ dl.facts dd { margin: 0; overflow-wrap: anywhere; }
 .fresh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 12px; font-size: 13px; padding: 8px 12px; border-radius: var(--radius); background: var(--row-confirmed); }
 .fresh-one .mono { font-weight: 700; }
 .award-detail { display: grid; gap: 10px; }
+/* A wide table scrolls in its own box rather than pushing the page out under the panel. */
+.award-detail > * { min-width: 0; }
 .award-detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .award-detail-head h3 { margin: 0; font-size: 16px; }
 .award-find { width: 14em; }
@@ -1458,3 +1485,23 @@ dl.facts dd { margin: 0; overflow-wrap: anywhere; }
 .award-table td .key { margin-left: 6px; }
 .award-table tbody tr.linkable { cursor: pointer; }
 .award-table tbody tr.linkable:hover td { filter: brightness(0.97); }
+
+/* Settings → Station: the bands worked, as toggles in two rows. */
+fieldset.station-bands { grid-template-columns: 1fr; gap: 6px; }
+fieldset.station-bands .wide { grid-column: 1 / -1; }
+fieldset.station-bands p { margin: 0; }
+.band-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.band-group > span { width: 7em; }
+.band-group .chip { cursor: pointer; font-family: var(--mono); }
+
+/* The IOTA finder, under the IOTA award. */
+.iota-finder { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
+.iota-finder h4 { margin: 0 0 4px; }
+.iota-directory, .iota-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.iota-table td { vertical-align: top; }
+.iota-table select { max-width: 22em; }
+.iota-strength { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 9px; font-size: 11px; border: 1px solid var(--line); }
+.iota-strength.sure { background: var(--row-confirmed); }
+.iota-strength.likely { background: var(--panel); font-weight: 600; }
+.iota-strength.possible { color: var(--muted); border-style: dashed; }
+label.button-like { display: inline-flex; align-items: center; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; background: var(--panel); }

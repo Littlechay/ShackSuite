@@ -94,6 +94,8 @@ rigctl* model (or *rigctld*) at the same address.
 | **RX / TX** | Whether the radio is transmitting, whoever keyed it (the Logbook, WS, or your microphone's PTT where the radio reports it) |
 | **Meter** | Receiving: signal strength in S units, `S7`, `S9+20`. Transmitting: the time this transmission has lasted, with power, SWR and ALC where the radio reports them. See [The meter](#the-meter) |
 
+![The Radio tab showing the radio's frequency, mode and signal strength, with Tune and the push-to-talk settings](images/radio.png)
+
 The top bar shows the frequency and mode on every screen, with **TX** while transmitting.
 Click it to come to the Radio tab.
 

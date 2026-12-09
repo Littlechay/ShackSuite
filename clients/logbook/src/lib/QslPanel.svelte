@@ -57,6 +57,26 @@
     ],
   };
   const NAMES: Record<Editable, string> = { lotw: "LoTW", card: "Card", eqsl: "eQSL" };
+
+  /** ADIF's other letters, for a status brought in from another program that the usual
+   *  choices for that service don't offer. */
+  const OTHER: Record<string, Omit<Choice, "letter">> = {
+    R: { label: "Requested", title: "Marked requested (R) in the log" },
+    Q: { label: "Queued", title: "Marked queued (Q) in the log" },
+    I: { label: "Ignore", title: "Marked ignore (I): not to be sent or chased" },
+    V: { label: "Credited", title: "Confirmed, and award credit granted (V)" },
+    Y: { label: "Yes", title: "Marked yes (Y)" },
+  };
+
+  /** The choices for one side of a service, with the QSO's own letter added if it is one
+   *  the usual choices don't have, so what the log says is always shown. */
+  function choices(s: Editable, side: "sent" | "rcvd"): Choice[] {
+    const base = side === "sent" ? SENT[s] : RCVD[s];
+    const now = letter(s, side);
+    if (now === null || base.some((c) => c.letter === now)) return base;
+    const other = OTHER[now] ?? { label: now, title: `Marked ${now} in the log` };
+    return [...base, { letter: now, ...other }];
+  }
   const VIA = [
     { value: "", label: "—" },
     { value: "B", label: "Bureau" },
@@ -103,6 +123,7 @@
   }
 
   const qrz = $derived(qslMark(qso, "qrz"));
+  const clublog = $derived(qslMark(qso, "clublog"));
 </script>
 
 <div class="qsl-matrix" aria-busy={busy}>
@@ -112,7 +133,7 @@
       <div class="qsl-service">{k === 0 ? NAMES[s] : ""}</div>
       <div class="qsl-side">{side === "sent" ? "Sent" : "Received"}</div>
       <div class="segmented small" role="group" aria-label="{NAMES[s]} {side === 'sent' ? 'sent' : 'received'}">
-        {#each side === "sent" ? SENT[s] : RCVD[s] as c (c.label)}
+        {#each choices(s, side) as c (c.label)}
           <button type="button" aria-pressed={letter(s, side) === c.letter} title={c.title} disabled={busy} onclick={() => set(s, side, c)}>{c.label}</button>
         {/each}
       </div>
@@ -136,6 +157,11 @@
   <div class="qsl-service">QRZ</div>
   <div class="qsl-side">{qrz === "none" ? "Not uploaded" : "Uploaded"}</div>
   <div class:ok-text={qrz === "rcvd"}>{qrz === "rcvd" ? "✓ Confirmed" : "Not confirmed"}</div>
+  <span></span>
+  <div class="qsl-rule"></div>
+  <div class="qsl-service">Club Log</div>
+  <div class="qsl-side">{clublog === "none" ? "Not uploaded" : "Uploaded"}</div>
+  <div class:ok-text={clublog === "rcvd"}>{clublog === "rcvd" ? "✓ Matched" : "Not matched"}</div>
   <span></span>
 </div>
 <label class="qsl-manager">

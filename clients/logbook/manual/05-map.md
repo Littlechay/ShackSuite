@@ -14,6 +14,8 @@ and beam heading.
 
 The coastlines and borders are built in, so the map works without an internet connection.
 
+![The world map with DX cluster spots, the greyline, the key and the readout](images/map.png)
+
 ## Your station
 
 Your station is drawn from the **grid square** in Settings, labelled with your callsign. It is
@@ -515,6 +517,8 @@ press and release without moving; if you move the mouse while pressed, it's a dr
 
 Clicking a spot, a logged station or a PSK Reporter station does nothing yet. **Right-click**
 any of them, diamonds included, for the [station menu](#the-station-menu-and-the-propagation-card).
+**Right-click anywhere else on the map**, land or sea, for the same menu for that place: see
+[A place with no station](#a-place-with-no-station).
 
 ## The station menu and the propagation card
 
@@ -546,6 +550,20 @@ looking at the cluster, the decodes or the map while it is open. It shows:
 
 Choose **×** or press <kbd>Esc</kbd> to close it. Right-click another station to show that one
 instead.
+
+### A place with no station
+
+Right-click an empty part of the map, where there is no station, and the menu is for that
+place instead, headed with its locator and position (*NM13mm · 33.5°N 83.0°E*):
+
+- **Propagation forecast to here…** opens the propagation card for the place: the short and
+  long path from your station, the [path forecast](03-new-qso.md#the-path-forecast) now and the
+  **day chart**, with the greyline windows. There is no country, slots or QSOs, as there is no
+  station. Use it to see when a path is likely to open before anyone is there: a DXpedition's
+  island, say, before it is on the air.
+- **Copy locator** puts the place's six-character locator on the clipboard.
+
+On the azimuthal map the place is wherever you click inside the disc.
 
 ### Checking the forecast against what is heard
 

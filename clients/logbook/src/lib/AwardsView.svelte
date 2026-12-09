@@ -9,6 +9,7 @@
   import {
     QSL_SERVICES,
     QSL_SERVICE_LABEL,
+    bandChoices,
     type AwardProgress,
     type LotwStatus,
     type ProgressAward,
@@ -17,8 +18,9 @@
   import { app } from "./state.svelte";
   import { confirmSources } from "./confirmSources.svelte";
   import { logFilter } from "./logFilter.svelte";
+  import IotaFinder from "./IotaFinder.svelte";
 
-  const BANDS = ["", "160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "2m", "70cm"];
+  const ALL_BANDS = ["160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "2m", "70cm"];
   const MODES = [
     { value: "", label: "Every mode" },
     { value: "cw", label: "CW" },
@@ -40,6 +42,8 @@
   };
 
   let band = $state("");
+  /** "Every band", then the station's bands and the one already picked. */
+  const BANDS = $derived(["", ...bandChoices(app.bands, ALL_BANDS, band)]);
   let mode = $state("");
   let awards = $state<AwardProgress[] | null>(null);
   let problem = $state<string | null>(null);
@@ -309,6 +313,7 @@
           </table>
         </div>
         <p class="muted small">C confirmed, W worked. {canShowInLog ? "Click a worked one to see its QSOs in the log." : ""}</p>
+        {#if detail.award === "iota"}<IotaFinder />{/if}
       {/if}
     </div>
   {:else if awards}

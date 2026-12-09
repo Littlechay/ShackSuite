@@ -106,6 +106,21 @@ pub fn time(s: &str) -> Result<String, String> {
     Ok(format!("{:02}:{:02}:{:02}", n(0), n(1), n(2)))
 }
 
+/// Every ADIF band, from long wavelength to short.
+pub const ADIF_BANDS: &[&str] = &[
+    "2190m", "630m", "560m", "160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m",
+    "8m", "6m", "5m", "4m", "2m", "1.25m", "70cm", "33cm", "23cm", "13cm", "9cm", "6cm", "3cm",
+    "1.25cm", "6mm", "4mm", "2.5mm", "2mm", "1mm",
+];
+
+/// Where a band comes in [`ADIF_BANDS`]; bands it doesn't know come last.
+pub fn band_order(band: &str) -> usize {
+    ADIF_BANDS
+        .iter()
+        .position(|b| *b == band)
+        .unwrap_or(ADIF_BANDS.len())
+}
+
 /// Normalises a band name such as `20m` or `70cm` (lower case, letters, digits and `.`).
 pub fn band(s: &str) -> Result<String, String> {
     let s = s.trim().to_ascii_lowercase();

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { ApiError, DEFAULT_SERVER_URL, type StationSettingsInput } from "@shacksuite/ui";
+  import { ApiError, DEFAULT_SERVER_URL, HF_BANDS, VHF_BANDS, type StationSettingsInput } from "@shacksuite/ui";
   import { formatLongitude } from "@shacksuite/ui";
   import { locatorHere, position } from "./position.svelte";
   import { app } from "./state.svelte";
@@ -9,6 +9,8 @@
   import QrzSettingsPanel from "./QrzSettingsPanel.svelte";
   import QrzJobsPanel from "./QrzJobsPanel.svelte";
   import LotwPanel from "./LotwPanel.svelte";
+  import EqslPanel from "./EqslPanel.svelte";
+  import ClublogPanel from "./ClublogPanel.svelte";
   import PskReporterPanel from "./PskReporterPanel.svelte";
   import AwardsPanel from "./AwardsPanel.svelte";
   import { SOUNDS, alertPrefs, playSound } from "./alerts.svelte";
@@ -55,6 +57,7 @@
   let dxcc = $state("");
   let timezone = $state("");
   let stationName = $state("");
+  let bands = $state<string[]>([]);
   let dirty = $state(false);
   let problems = $state<string[]>([]);
   let saved = $state(false);
@@ -72,6 +75,7 @@
       dxcc = s?.dxcc?.toString() ?? "";
       timezone = s?.timezone ?? "";
       stationName = s?.station_name ?? "";
+      bands = [...(s?.bands ?? [])];
     });
   });
 
@@ -97,6 +101,16 @@
     saved = false;
   }
 
+  function toggleBand(band: string) {
+    bands = bands.includes(band) ? bands.filter((b) => b !== band) : [...bands, band];
+    edited();
+  }
+
+  const BAND_GROUPS = [
+    { label: "LF to HF", bands: HF_BANDS },
+    { label: "VHF and up", bands: VHF_BANDS },
+  ];
+
   function opt(text: string): string | null {
     const t = text.trim();
     return t === "" ? null : t;
@@ -117,6 +131,7 @@
       dxcc: dxccNumber,
       timezone: opt(timezone),
       station_name: opt(stationName),
+      bands,
     };
     busy = true;
     try {
@@ -212,6 +227,32 @@
         <input bind:value={stationName} oninput={edited} />
       </label>
     </fieldset>
+    <fieldset class="station-bands">
+      <legend>Bands you work</legend>
+      <p class="muted small wide">
+        Band lists, filters and charts show only these. Choose none to show every band. QSOs on other bands
+        stay in the log and can still be found with <span class="mono">band:160m</span> in the log's search.
+      </p>
+      {#each BAND_GROUPS as group (group.label)}
+        <div class="band-group wide" role="group" aria-label={group.label}>
+          <span class="muted small">{group.label}</span>
+          {#each group.bands as b (b)}
+            <button
+              type="button"
+              class="chip"
+              class:on={bands.includes(b)}
+              aria-pressed={bands.includes(b)}
+              onclick={() => toggleBand(b)}>{b}</button
+            >
+          {/each}
+        </div>
+      {/each}
+      <div class="wide">
+        <button type="button" class="link" onclick={() => { bands = []; edited(); }} disabled={bands.length === 0}
+          >Show every band</button
+        >
+      </div>
+    </fieldset>
     <div class="actions">
       <button class="primary" type="submit" disabled={busy || !app.connected}>Save station settings</button>
       {#if saved}<span class="ok-text">Saved.</span>{/if}
@@ -231,6 +272,8 @@
 <QrzJobsPanel />
 
 <LotwPanel />
+<EqslPanel />
+<ClublogPanel />
 
 <PskReporterPanel />
 

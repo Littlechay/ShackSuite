@@ -26,6 +26,7 @@
     spotWithin,
     CLUSTER_NODES,
     findClusterNode,
+    bandChoices,
   } from "@shacksuite/ui";
   import { app } from "./state.svelte";
   import NeedTags from "./NeedTags.svelte";
@@ -36,7 +37,7 @@
   import { listViewPrefs } from "./viewPrefs.svelte";
   import { propCard, type PropTarget } from "./propCard.svelte";
 
-  const BANDS = ["160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "2m", "70cm"];
+  const ALL_BANDS = ["160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "2m", "70cm"];
   const MODES = ["CW", "SSB", "FT8", "FT4", "FT2", "RTTY", "JS8", "PSK31"];
   const AGES = [
     { minutes: 15, label: "15 minutes" },
@@ -79,8 +80,11 @@
 
   // The view and its filters are remembered on this computer.
   const view = listViewPrefs("cluster");
+  /** The station's bands, and any already picked. */
+  const BANDS = $derived(bandChoices(app.bands, ALL_BANDS, ...view.bands));
+  // With no band picked, spots on every band the station works (every band if none are set).
   const filter = $derived<SpotFilter>({
-    bands: view.bands,
+    bands: view.bands.length > 0 ? view.bands : [...app.bands],
     modes: view.modes,
     call: view.call,
     maxAgeMinutes: view.maxAge,
@@ -211,7 +215,7 @@
 
   // Reload the list when a filter changes; typing in the callsign box waits for a pause.
   $effect(() => {
-    void [view.bands.join(), view.modes.join(), view.call, view.maxAge];
+    void [view.bands.join(), app.bands.join(), view.modes.join(), view.call, view.maxAge];
     if (!app.connected) return;
     const wait = setTimeout(() => untrack(() => void loadSpots()), 250);
     return () => clearTimeout(wait);

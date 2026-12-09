@@ -3,11 +3,15 @@
   // the station or changes the radio. Arrow keys move through it, Escape or a click outside
   // closes it.
   import { tick } from "svelte";
-  import { propCard } from "./propCard.svelte";
+  import { latLonToLocator } from "@shacksuite/ui";
+  import { propCard, placeName } from "./propCard.svelte";
   import { app } from "./state.svelte";
 
   let el: HTMLDivElement | undefined = $state();
   const menu = $derived(propCard.menu);
+  /** A place on the map with no station: named by its locator and position. */
+  const spot = $derived(menu?.target.spot ?? null);
+  const title = $derived(menu ? (spot ? placeName(spot) : menu.target.call) : "");
 
   // Kept inside the window, and the first item focused, once the menu is drawn.
   let place = $state({ left: 0, top: 0 });
@@ -67,6 +71,18 @@
     propCard.closeMenu(false);
   }
 
+  async function copyLocator() {
+    if (!spot) return;
+    const loc = latLonToLocator(spot.lat, spot.lon, 6);
+    propCard.closeMenu();
+    try {
+      await navigator.clipboard.writeText(loc);
+      app.showNotice(`Copied ${loc}`, 3);
+    } catch {
+      app.showNotice(`Couldn't copy ${loc}`, 6, true);
+    }
+  }
+
   async function copyCall() {
     if (!menu) return;
     const call = menu.target.call;
@@ -85,14 +101,19 @@
     class="station-menu"
     role="menu"
     tabindex="-1"
-    aria-label="{menu.target.call}"
+    aria-label={title}
     bind:this={el}
     style="left: {place.left}px; top: {place.top}px"
     {onkeydown}
     oncontextmenu={(e) => e.preventDefault()}
   >
-    <div class="station-menu-head mono" aria-hidden="true">{menu.target.call}</div>
-    <button role="menuitem" onclick={propagation}>Propagation and forecast…</button>
-    <button role="menuitem" onclick={copyCall}>Copy callsign</button>
+    <div class="station-menu-head mono" aria-hidden="true">{title}</div>
+    {#if spot}
+      <button role="menuitem" onclick={propagation}>Propagation forecast to here…</button>
+      <button role="menuitem" onclick={copyLocator}>Copy locator</button>
+    {:else}
+      <button role="menuitem" onclick={propagation}>Propagation and forecast…</button>
+      <button role="menuitem" onclick={copyCall}>Copy callsign</button>
+    {/if}
   </div>
 {/if}

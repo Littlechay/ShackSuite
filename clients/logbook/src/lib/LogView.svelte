@@ -23,6 +23,7 @@
     type QslCondition,
     type QslService,
     type QsoSort,
+    bandChoices,
   } from "@shacksuite/ui";
   import { app } from "./state.svelte";
   import { DATE_LABEL, logFilter, toQsoFilter, type DateRange, type LogViewDef } from "./logFilter.svelte";
@@ -30,7 +31,9 @@
   import DropMenu from "./DropMenu.svelte";
   import LogInspector from "./LogInspector.svelte";
 
-  const BANDS = ["160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "4m", "2m", "70cm", "23cm"];
+  const ALL_BAND_CHOICES = ["160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "4m", "2m", "70cm", "23cm"];
+  /** The station's bands, and any band already in the filter. */
+  const BANDS = $derived(bandChoices(app.bands, ALL_BAND_CHOICES, ...logFilter.s.bands));
   const MODES = ["SSB", "CW", "FT8", "FT4", "RTTY", "PSK31", "JS8", "AM", "FM", "DIGITALVOICE"];
 
   /** Rows are all one height, so the list can hold the whole log and draw only what shows. The
@@ -482,12 +485,13 @@
     logFilter.s.qsl = c ? [...rest, c] : rest;
   }
   const QSL_CHOICES: { state: string; label: string; services: QslService[] }[] = [
-    { state: "rcvd", label: "Confirmed", services: ["lotw", "card", "eqsl", "qrz"] },
-    { state: "not_rcvd", label: "Not confirmed", services: ["lotw", "card", "eqsl", "qrz"] },
-    { state: "sent", label: "Sent", services: ["lotw", "card", "eqsl", "qrz"] },
-    { state: "not_sent", label: "Not sent", services: ["lotw", "card", "eqsl", "qrz"] },
+    { state: "rcvd", label: "Confirmed", services: ["lotw", "card", "eqsl", "qrz", "clublog"] },
+    { state: "not_rcvd", label: "Not confirmed", services: ["lotw", "card", "eqsl", "qrz", "clublog"] },
+    { state: "sent", label: "Sent", services: ["lotw", "card", "eqsl", "qrz", "clublog"] },
+    { state: "not_sent", label: "Not sent", services: ["lotw", "card", "eqsl", "qrz", "clublog"] },
     { state: "to_send", label: "To send", services: ["card"] },
     { state: "requested", label: "Asked for", services: ["card"] },
+    { state: "not_asked", label: "Not asked", services: ["card"] },
   ];
   const qslSummary = $derived(
     logFilter.s.qsl
@@ -612,8 +616,10 @@
       </DropMenu>
 
       <DropMenu title="Confirmations">
-        {#snippet label()}<span class:set={logFilter.s.qsl.length > 0 || logFilter.s.confirmed !== ""}>
-            {qslSummary || (logFilter.s.confirmed === "yes" ? "Confirmed" : logFilter.s.confirmed === "no" ? "Unconfirmed" : "QSL")}
+        {#snippet label()}<span class:set={logFilter.s.qsl.length > 0 || logFilter.s.confirmed !== "" || logFilter.s.need !== ""}>
+            {[qslSummary, logFilter.s.need === "entity" ? "new country" : logFilter.s.need === "band" ? "new band-country" : ""]
+              .filter(Boolean)
+              .join(", ") || (logFilter.s.confirmed === "yes" ? "Confirmed" : logFilter.s.confirmed === "no" ? "Unconfirmed" : "QSL")}
           </span>{/snippet}
         <div class="qsl-filter">
           <div class="qsl-filter-row">
@@ -622,6 +628,16 @@
               <button type="button" aria-pressed={logFilter.s.confirmed === ""} onclick={() => (logFilter.s.confirmed = "")}>Either</button>
               <button type="button" aria-pressed={logFilter.s.confirmed === "yes"} onclick={() => (logFilter.s.confirmed = "yes")}>Confirmed</button>
               <button type="button" aria-pressed={logFilter.s.confirmed === "no"} onclick={() => (logFilter.s.confirmed = "no")}>Not confirmed</button>
+            </div>
+          </div>
+          <div class="qsl-filter-row">
+            <span class="qsl-filter-name" title="Only QSOs that would give a confirmation you don't have yet">Would be new</span>
+            <div class="segmented small">
+              <button type="button" aria-pressed={logFilter.s.need === ""} onclick={() => (logFilter.s.need = "")}>Any</button>
+              <button type="button" aria-pressed={logFilter.s.need === "entity"} onclick={() => (logFilter.s.need = "entity")}
+                title="The country isn't confirmed yet">Country</button>
+              <button type="button" aria-pressed={logFilter.s.need === "band"} onclick={() => (logFilter.s.need = "band")}
+                title="The country isn't confirmed on this band yet">Country on the band</button>
             </div>
           </div>
           {#each QSL_SERVICES as s (s)}

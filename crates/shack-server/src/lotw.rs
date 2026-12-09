@@ -25,8 +25,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use shackcore::adif;
 use shackcore::lotw::{
-    self, LotwDownloadReport, LotwQsl, LotwSettings, LotwSettingsInput, LotwStatus, LotwTestResult,
-    LotwUploadReport, NewConfirmation,
+    self, LotwQsl, LotwSettings, LotwSettingsInput, LotwStatus, LotwTestResult, LotwUploadReport,
+    NewConfirmation, QslDownloadReport,
 };
 use shackcore::spot::ModeGroup;
 use sqlx::{Row, SqlitePool};
@@ -404,7 +404,7 @@ impl Lotw {
 
     /// Downloads confirmations received since the last download (all of them with `full`)
     /// and marks the matching QSOs.
-    pub async fn download(&self, full: bool) -> Result<LotwDownloadReport, LotwError> {
+    pub async fn download(&self, full: bool) -> Result<QslDownloadReport, LotwError> {
         let _running = self.inner.running.lock().await;
         self.inner.busy.store(true, Ordering::Relaxed);
         let result = self.download_inner(full).await;
@@ -415,7 +415,7 @@ impl Lotw {
         result
     }
 
-    async fn download_inner(&self, full: bool) -> Result<LotwDownloadReport, LotwError> {
+    async fn download_inner(&self, full: bool) -> Result<QslDownloadReport, LotwError> {
         let (username, secrets) = self.secrets().await?;
         let Some(password) = secrets.password.filter(|_| !username.is_empty()) else {
             return Err(LotwError::Problem(
@@ -614,43 +614,84 @@ fn upload_record(qso: &shackcore::qso::Qso) -> String {
     out
 }
 
+/// The columns a confirmation service fills in.
+pub struct QslColumns {
+    /// `Y` when confirmed.
+    pub rcvd: &'static str,
+    pub rcvd_date: &'static str,
+    /// Set to `Y` too: a confirmation on LoTW means the QSO was plainly uploaded there. An
+    /// eQSL received says nothing about whether one was sent.
+    pub mark_sent: Option<&'static str>,
+    /// For a service with no ADIF columns (Club Log), the extra fields that hold `Y` and the
+    /// date instead; `rcvd` and `rcvd_date` are then unused.
+    pub extra: Option<(&'static str, &'static str)>,
+}
+
+pub const LOTW_COLUMNS: QslColumns = QslColumns {
+    rcvd: "lotw_qsl_rcvd",
+    rcvd_date: "lotw_rcvd_date",
+    mark_sent: Some("lotw_qsl_sent"),
+    extra: None,
+};
+
 /// Marks QSOs confirmed from a LoTW report. Only QSOs already in the log change.
 pub async fn apply_confirmations(
     db: &SqlitePool,
     text: &str,
-) -> Result<LotwDownloadReport, LotwError> {
+) -> Result<QslDownloadReport, LotwError> {
     let parsed = adif::parse(text.as_bytes()).map_err(LotwError::Problem)?;
-    let mut report = LotwDownloadReport::default();
+    let qsls: Vec<Option<LotwQsl>> = parsed.records.iter().map(LotwQsl::from_record).collect();
+    Ok(apply_qsls(db, &qsls, &LOTW_COLUMNS).await?)
+}
+
+/// Marks QSOs confirmed from QSL records (`None` for one that couldn't be read): matched as
+/// LoTW matches, by callsign, band and mode group within 30 minutes. Only QSOs already in the
+/// log change, and only details the log lacks are added.
+pub async fn apply_qsls(
+    db: &SqlitePool,
+    qsls: &[Option<LotwQsl>],
+    columns: &QslColumns,
+) -> Result<QslDownloadReport, sqlx::Error> {
+    let mut report = QslDownloadReport::default();
     let mut tx = db.begin().await?;
     let mut claimed = std::collections::HashSet::new();
-    for record in &parsed.records {
+    let today: String = sqlx::query_scalar("SELECT date('now')")
+        .fetch_one(&mut *tx)
+        .await?;
+    let had_rcvd = match columns.extra {
+        Some((key, _)) => format!("json_extract(extra_fields, '$.{key}')"),
+        None => columns.rcvd.to_owned(),
+    };
+    let select = format!(
+        "SELECT id, mode, submode, station_callsign, {} AS had_rcvd, \
+                grid, state, county, iota, dxcc, continent, extra_fields, \
+                callsign, qso_date, band, country, \
+                ABS(CAST(strftime('%s', qso_date || ' ' || time_on) AS INTEGER) \
+                    - CAST(strftime('%s', ?2 || ' ' || ?3) AS INTEGER)) AS apart \
+         FROM qsos WHERE UPPER(callsign) = ?1 \
+           AND (band IS NULL OR ?4 IS NULL OR LOWER(band) = ?4) \
+           AND ABS(CAST(strftime('%s', qso_date || ' ' || time_on) AS INTEGER) \
+                   - CAST(strftime('%s', ?2 || ' ' || ?3) AS INTEGER)) <= ?5 \
+         ORDER BY apart, id LIMIT 20",
+        had_rcvd
+    );
+    for qsl in qsls {
         report.records += 1;
-        let Some(qsl) = LotwQsl::from_record(record) else {
+        let Some(qsl) = qsl else {
             report.invalid += 1;
             continue;
         };
         if !qsl.confirmed {
             continue;
         }
-        let candidates = sqlx::query(
-            "SELECT id, mode, submode, station_callsign, lotw_qsl_rcvd, lotw_qsl_sent, \
-                    grid, state, county, iota, dxcc, continent, extra_fields, \
-                    callsign, qso_date, band, country, \
-                    ABS(CAST(strftime('%s', qso_date || ' ' || time_on) AS INTEGER) \
-                        - CAST(strftime('%s', ?2 || ' ' || ?3) AS INTEGER)) AS apart \
-             FROM qsos WHERE UPPER(callsign) = ?1 \
-               AND (band IS NULL OR ?4 IS NULL OR LOWER(band) = ?4) \
-               AND ABS(CAST(strftime('%s', qso_date || ' ' || time_on) AS INTEGER) \
-                       - CAST(strftime('%s', ?2 || ' ' || ?3) AS INTEGER)) <= ?5 \
-             ORDER BY apart, id LIMIT 20",
-        )
-        .bind(&qsl.call)
-        .bind(&qsl.date)
-        .bind(&qsl.time)
-        .bind(&qsl.band)
-        .bind(lotw::MATCH_MINUTES * 60)
-        .fetch_all(&mut *tx)
-        .await?;
+        let candidates = sqlx::query(sqlx::AssertSqlSafe(select.as_str()))
+            .bind(&qsl.call)
+            .bind(&qsl.date)
+            .bind(&qsl.time)
+            .bind(&qsl.band)
+            .bind(lotw::MATCH_MINUTES * 60)
+            .fetch_all(&mut *tx)
+            .await?;
         let group = qsl.mode_group();
         let found = candidates.into_iter().find(|r| {
             let id: i64 = r.try_get("id").unwrap_or_default();
@@ -667,21 +708,22 @@ pub async fn apply_confirmations(
         });
         let Some(row) = found else {
             report.not_in_log += 1;
-            if report.unmatched.len() < 50 {
-                report.unmatched.push(format!(
-                    "{} {} {} {} {}",
-                    qsl.call,
-                    qsl.band.as_deref().unwrap_or("?"),
-                    qsl.mode,
-                    qsl.date,
-                    &qsl.time[..5]
-                ));
+            let line = format!(
+                "{} {} {} {} {}",
+                qsl.call,
+                qsl.band.as_deref().unwrap_or("?"),
+                qsl.mode,
+                qsl.date,
+                &qsl.time[..5]
+            );
+            if report.unmatched.len() < 50 && !report.unmatched.contains(&line) {
+                report.unmatched.push(line);
             }
             continue;
         };
         let id: i64 = row.try_get("id")?;
         claimed.insert(id);
-        let had: Option<String> = row.try_get("lotw_qsl_rcvd")?;
+        let had: Option<String> = row.try_get("had_rcvd")?;
         let already = had.as_deref().is_some_and(|v| v == "Y" || v == "V");
 
         // Details LoTW knows, where the log has none.
@@ -723,12 +765,30 @@ pub async fn apply_confirmations(
         }
         let details = !sets.is_empty() || (dxcc_blank && qsl.dxcc.is_some()) || extra_changed;
 
-        let mut q = sqlx::QueryBuilder::new("UPDATE qsos SET lotw_qsl_rcvd = 'Y'");
-        q.push(", lotw_rcvd_date = COALESCE(")
-            .push_bind(qsl.qsl_date.clone())
-            .push(", lotw_rcvd_date)");
-        // A confirmed QSO was plainly uploaded, whatever the log said.
-        q.push(", lotw_qsl_sent = 'Y'");
+        let mut q = match columns.extra {
+            Some((key, date_key)) => {
+                if !already {
+                    extra.insert(key.to_owned(), "Y".into());
+                    extra.insert(
+                        date_key.to_owned(),
+                        qsl.qsl_date.clone().unwrap_or_else(|| today.clone()).into(),
+                    );
+                    extra_changed = true;
+                }
+                sqlx::QueryBuilder::new("UPDATE qsos SET id = id")
+            }
+            None => {
+                let mut q =
+                    sqlx::QueryBuilder::new(format!("UPDATE qsos SET {} = 'Y'", columns.rcvd));
+                q.push(format!(", {0} = COALESCE(", columns.rcvd_date))
+                    .push_bind(qsl.qsl_date.clone())
+                    .push(format!(", {}, date('now'))", columns.rcvd_date));
+                q
+            }
+        };
+        if let Some(sent) = columns.mark_sent {
+            q.push(format!(", {sent} = 'Y'"));
+        }
         for (column, value) in &sets {
             q.push(format!(", {column} = ")).push_bind(value.clone());
         }

@@ -8,7 +8,8 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { app, type HelpPlace } from "./state.svelte";
-  import { chapters, chapterById, sources, FIRST_CHAPTER } from "./help/chapters";
+  import { chapters, chapterById, imageUrl, sources, FIRST_CHAPTER } from "./help/chapters";
+  import BrandMark from "./BrandMark.svelte";
   import { ANCHOR_PREFIX, renderChapter, searchManual } from "./help/manual-core";
 
   /** Where Help is open; falls back to the first chapter. */
@@ -17,7 +18,7 @@
   );
   const chapter = $derived(chapterById(place.chapter));
   const index = $derived(chapters.findIndex((c) => c.id === place.chapter));
-  const html = $derived(chapter ? renderChapter(chapter, sources.get(chapter.id) ?? "") : "");
+  const html = $derived(chapter ? renderChapter(chapter, sources.get(chapter.id) ?? "", imageUrl) : "");
   /** The sections listed under the open chapter in the contents. */
   const sections = $derived(chapter?.headings.filter((h) => h.depth === 2) ?? []);
 
@@ -97,6 +98,13 @@
 
 <section class="panel help-panel">
   <nav class="help-nav" aria-label="Manual">
+    <div class="help-brand">
+      <BrandMark height={40} label="Shack Suite" />
+      <div>
+        <div class="help-brand-name">Shack Suite</div>
+        <div class="help-brand-sub">Logbook manual</div>
+      </div>
+    </div>
     <input
       class="help-search"
       type="search"

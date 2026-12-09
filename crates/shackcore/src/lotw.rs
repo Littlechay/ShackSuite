@@ -83,9 +83,9 @@ pub struct NewConfirmation {
     pub country: Option<String>,
 }
 
-/// What a download of confirmations did.
+/// What a download of confirmations (from LoTW or eQSL) did.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct LotwDownloadReport {
+pub struct QslDownloadReport {
     /// QSL records LoTW sent.
     pub records: u64,
     /// QSOs newly marked confirmed.
@@ -96,7 +96,7 @@ pub struct LotwDownloadReport {
     pub not_in_log: u64,
     /// Records that couldn't be read.
     pub invalid: u64,
-    /// QSOs that gained details from LoTW (grid, state, zones, IOTA...).
+    /// QSOs that gained details from the service (grid, state, zones, IOTA...).
     pub details_added: u64,
     /// The newly confirmed QSOs, newest first (at most 200).
     pub new: Vec<NewConfirmation>,
@@ -136,7 +136,7 @@ pub struct LotwStatus {
     pub confirmed: i64,
     /// `APP_LoTW_LASTQSL` from the last download: the next asks for QSLs since then.
     pub last_qsl: Option<String>,
-    pub last_download: Option<LotwDownloadReport>,
+    pub last_download: Option<QslDownloadReport>,
     pub last_upload: Option<LotwUploadReport>,
     /// The last problem, if the last run failed.
     pub last_error: Option<String>,
@@ -202,7 +202,8 @@ fn strip_tags(html: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The fields of a LoTW QSL record that matter for matching and confirming.
+/// The fields of a QSL record (from LoTW, or an eQSL inbox) that matter for matching and
+/// confirming.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LotwQsl {
     pub call: String,

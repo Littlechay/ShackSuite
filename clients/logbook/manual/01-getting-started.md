@@ -76,14 +76,15 @@ Radio control needs [Hamlib](https://hamlib.github.io) installed; it isn't inclu
 
 ## The window
 
+![The Logbook window: the tabs across the top, the transmit strip below them, the Awards screen, and the operating panel on the right](images/awards.png)
+
 ### The top bar
 
 From left to right:
 
 - **Shack Suite Logbook**, the program's name.
-- **The tabs**: Log, New QSO, DX Cluster, Map, WSJT-X, Radio, Import / Export, Settings and
-  Help. Click
-  one to change screen.
+- **The tabs**: Log, New QSO, DX Cluster, Map, Awards, WSJT-X, Radio, Import / Export,
+  Settings and Help. Click one to change screen.
 - **The radio**, once rig control is set up: its frequency and mode, and **TX** while
   transmitting. Click it to go to the Radio tab.
 - **Your callsign**, once it has been set in Settings.
@@ -138,6 +139,8 @@ is nothing to reconnect.
 
 The **Help** tab shows the manual. Press <kbd>F1</kbd> anywhere to open the chapter for the
 screen you are on, and <kbd>F1</kbd> again to go back to where you were.
+
+![Help: the chapters and their sections on the left, the chapter on the right](images/help.png)
 
 - The **contents** down the left lists every chapter. The chapter you are reading is expanded
   to show its sections; click any of them to go there.

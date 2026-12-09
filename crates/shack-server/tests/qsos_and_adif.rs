@@ -101,12 +101,47 @@ async fn station_settings_start_empty_then_can_be_saved_and_replaced() {
 }
 
 #[tokio::test]
+async fn station_bands_are_kept_when_left_out() {
+    let app = new_app().await;
+    let (status, body) = send_json(
+        &app,
+        "PUT",
+        "/api/v1/station",
+        json!({"callsign": "ZL1OSC", "bands": ["20m", "80m", "2m"]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["bands"], json!(["80m", "20m", "2m"]));
+
+    // An older client that knows nothing of bands mustn't wipe them.
+    let (_, body) = send_json(
+        &app,
+        "PUT",
+        "/api/v1/station",
+        json!({"callsign": "ZL1OSC", "qth": "Nelson"}),
+    )
+    .await;
+    assert_eq!(body["bands"], json!(["80m", "20m", "2m"]));
+
+    // An empty list clears the choice: every band is shown again.
+    let (_, body) = send_json(
+        &app,
+        "PUT",
+        "/api/v1/station",
+        json!({"callsign": "ZL1OSC", "bands": []}),
+    )
+    .await;
+    assert_eq!(body["bands"], json!([]));
+}
+
+#[tokio::test]
 async fn invalid_station_settings_are_rejected() {
     let app = new_app().await;
     for body in [
         json!({"callsign": ""}),
         json!({"callsign": "G4ABC", "grid_square": "zz"}),
         json!({"callsign": "G4ABC", "bogus": 1}),
+        json!({"callsign": "G4ABC", "bands": ["21m"]}),
         json!({"qth": "no callsign"}),
     ] {
         let (status, response) = send_json(&app, "PUT", "/api/v1/station", body).await;

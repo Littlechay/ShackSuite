@@ -30,6 +30,8 @@ squares come from the QSO's own fields: QRZ.com lookups and LoTW downloads fill 
 
 Each award has a card:
 
+![The Awards tab, one card per award](images/awards.png)
+
 - **The rings**: the outer ring (amber) is how many you have worked, the inner ring (green) how many
   are confirmed, each against the whole (or the next milestone, for awards without a limit). The
   number in the middle is the share confirmed, or the count.
@@ -49,6 +51,8 @@ When you open the Awards tab after reaching a milestone, a banner at the top say
 
 Click a card to see every target, worked or not:
 
+![DXCC in full: every entity, its status and which bands it is confirmed on](images/award-dxcc.png)
+
 - **All**, **Not worked**, **Worked, not confirmed** and **Confirmed** choose which to list, each with
   its count. **Find** narrows the list by name or reference.
 - One column per band worked, and one each for CW, phone and digital: **C** confirmed (green),
@@ -65,6 +69,8 @@ DXCC Challenge shows worked and confirmed band by band instead.
 
 The Logbook talks to ARRL's Logbook of the World (LoTW) by itself: it downloads your confirmations,
 and uploads new QSOs through TQSL. Set it up under **Settings**, **Logbook of the World (LoTW)**.
+
+![Settings, Logbook of the World: the login for downloads, TQSL for uploads, and what has been done](images/settings-lotw.png)
 
 ### Downloading confirmations
 
@@ -122,3 +128,156 @@ To send a QSO again (after correcting it, say), choose **Mark not uploaded** for
 The status under the settings says how many QSOs are confirmed on LoTW, uploaded and waiting, and
 waiting to be uploaded, with what the last download and upload did. The **LoTW: waiting** and
 **LoTW: not uploaded** views on the Log list the QSOs themselves.
+
+## eQSL
+
+The Logbook uploads your QSOs to eQSL.cc and downloads the eQSLs other stations send you. Set it up
+under **Settings**, **eQSL**.
+
+![Settings, eQSL: the account, uploads, and what has been done](images/settings-eqsl.png)
+
+### Setting it up
+
+- **eQSL username**: the callsign your eQSL account is for.
+- **eQSL password**: the eQSL website password. eQSL's programs are fussier than its website: if
+  the login is refused although the website accepts it, try a password of plain letters and
+  digits, under about 20 characters.
+- **QTH nickname**: only if your eQSL account has more than one location for the same callsign.
+  Give the one these QSOs belong to, exactly as on eQSL. Leave it empty otherwise.
+
+Choose **Save eQSL settings**, then **Check login** to try them.
+
+### Downloading eQSLs
+
+**Download eQSLs now** asks eQSL for the eQSLs that have reached your inbox since the last download
+(the first time, all of them). Each is matched to the QSO in your log as LoTW confirmations are:
+the same callsign, band and mode group, within 30 minutes. A matched QSO is marked **eQSL received**,
+with the date, and given the sender's grid if your log has none. Receiving an eQSL doesn't mark
+yours as sent.
+
+Nothing is added to the log. eQSLs that match nothing are listed under *eQSLs that match nothing in
+the log*. Tick **Download new eQSLs every few hours** to have it done by itself.
+
+### Uploading
+
+**Upload QSOs made as** and **Upload QSOs made on or after** work as they do for LoTW: only QSOs
+made with that callsign (or with none recorded), from that date, are sent, and switching upload on
+for the first time starts from today. Each QSO goes with its callsign, date, time, band, mode and
+the report you sent.
+
+**Upload now** sends every QSO waiting. Those eQSL adds, and those it already had, are marked
+uploaded with today's date. QSOs eQSL refuses (a callsign it won't take, say, or a date your
+account doesn't cover) are listed under *QSOs eQSL refused* with eQSL's reason, and aren't sent
+again until you change them, or choose **Try them all again**.
+
+Tick **Upload new QSOs to eQSL by themselves** to have new QSOs sent a minute after they are logged
+and every 15 minutes while any are waiting.
+
+eQSL confirmations count in the Awards tab and the Log's colours only if **eQSL** is ticked under
+**Counts** (see [Settings, Awards](09-settings.md#awards)).
+
+## Club Log
+
+The Logbook uploads your QSOs to Club Log and downloads Club Log's **matches**: QSOs Club Log has
+found in the other station's log too. Set it up under **Settings**, **Club Log**.
+
+![Settings, Club Log: the callsign and API token, uploads and matches](images/settings-clublog.png)
+
+### Setting it up
+
+Club Log's programs work with a **token** you make on Club Log: under **Settings**, **API**, give it a
+label such as *Shack Suite*, choose **Create token**, and copy it at once (Club Log shows it only
+once). Then in the Logbook:
+
+- **Callsign of the log**: the callsign whose Club Log log this is. It must be on the token's account.
+- **API token**: paste the token (it starts `cl_`).
+
+Choose **Save Club Log settings**, then **Check token**. A token made with **Test mode** ticked lets
+you try everything safely: Club Log checks the QSOs you send and stores nothing, so nothing is marked
+uploaded either.
+
+### Uploading
+
+**Upload QSOs made on or after** works as it does for LoTW and eQSL. **Upload now** sends the QSOs
+waiting, a hundred at a time. Those Club Log adds, updates or already has are marked uploaded, and
+Club Log's own number for each is kept with the QSO. Those it refuses are listed under *QSOs Club
+Log refused* with Club Log's reason, and aren't sent again until you change them or choose **Try them
+all again**. Tick **Upload new QSOs to Club Log by themselves** to have new QSOs sent a minute after
+they're logged.
+
+### Matches
+
+**Download matches now** asks Club Log for the matches it has found since the last download. Each is
+matched to the QSO in your log (same callsign, band and mode, within 30 minutes) and marked
+**Club Log: matched**; nothing is added to the log. The QSL column shows Club Log as **CL**.
+
+A match counts as a confirmation, in the log's colours and on the Awards tab, only if you tick
+**Club Log** under **Counts**. DXCC doesn't accept Club Log matches, but they show the other station
+logged the QSO too.
+
+### Cards to ask for
+
+A match means the station's log has your QSO, so it's safe to ask for their card. The Log's
+**Cards to ask for** view lists the QSOs worth asking for: matched on Club Log, with no card and none
+asked for, in a country you haven't confirmed yet by any source you count. To widen it, open the
+**QSL** filter and set **Would be new** to **Country on the band** (or **Any**).
+
+Ask for the cards on Club Log (through each station's OQRS), then tick those QSOs on the Log and choose
+**Asked for a card**, so they leave the list.
+
+### When a card arrives
+
+Mark the QSO's card received as usual. A QSO already on Club Log is then sent again by itself (with
+the next upload), with the card's status, so Club Log can close your OQRS request. Any other change
+to the QSO after it was uploaded (the time, band or callsign corrected, say) is sent again the same
+way.
+
+Club Log asks programs not to check too often, so with **Download new matches every few hours**
+ticked the Logbook asks every six hours. If Club Log stops answering this computer (*HTTP 444*), the
+Logbook stops talking to it until you save the settings again; ask Club Log's helpdesk why.
+
+## The IOTA finder
+
+Open **IOTA** on the Awards tab and, under the list of groups, the **IOTA finder** looks for QSOs
+that may count for an IOTA group although your log gives them no IOTA reference.
+
+![The IOTA finder under the IOTA award, listing QSOs that may count for a group](images/iota-finder.png)
+
+### The IOTA directory
+
+The finder needs the IOTA programme's directory of groups. It is published for personal,
+non-commercial use, so it isn't shipped with Shack Suite: choose **Download from the IOTA website**
+and the server fetches it to this computer. If that doesn't work, download `groups.json` and
+`dxcc_matches_one_iota.json` from the IOTA website's downloads page yourself, choose **Load
+files…** and pick both. Update it now and again; the IOTA programme adds and changes groups.
+
+### What it looks at
+
+For each QSO with no IOTA reference, the finder weighs three kinds of evidence:
+
+| Evidence | How sure |
+|---|---|
+| The QSO's country is a single IOTA group (Bermuda is NA-005, the Canaries AF-004) | **Sure** |
+| QRZ.com gives an IOTA reference for the callsign, in the QSO's country | **Likely**: QRZ.com says where the station is now, not necessarily where it was for your QSO |
+| The QSO's grid is inside a group's area, in the QSO's country | **Likely** for a six-character grid on a main island (Great Britain, Honshu, the North Island, Australia...); otherwise **Possible** |
+
+Two kinds agreeing make a suggestion **sure**. Main islands count for IOTA themselves, so a QSO with
+a station anywhere on Great Britain or Honshu is likely to count. Groups of coastal islands are
+never more than possible from the grid alone, because their areas take in the mainland coast they
+lie off. QRZ.com's IOTA comes from callsigns already looked up; the finder doesn't look them up
+again.
+
+### Applying
+
+Choose **Find QSOs that may count**. The list shows each QSO, the group suggested (pick another
+from the list where there's more than one) and why. Show only the **Sure** ones, **Sure and likely**,
+or **All**, and search by callsign, country or group.
+
+Tick the QSOs that are right (**Tick the sure ones** and **Tick all shown** help) and choose
+**Apply**. Each ticked QSO gets the group's reference; QSOs that already have one are never changed.
+**Not IOTA** leaves ticked QSOs out of the finder from now on; **Consider them again** brings them
+back.
+
+Some groups need extra documentation before IOTA accepts an activation, and the directory has notes
+on some (dates, islands that don't count); the finder shows both. The IOTA programme decides what
+counts: the finder only helps you fill in your own log.

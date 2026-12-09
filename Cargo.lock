@@ -1549,7 +1549,7 @@ dependencies = [
 
 [[package]]
 name = "shack-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chacha20poly1305",
@@ -1571,7 +1571,7 @@ dependencies = [
 
 [[package]]
 name = "shackcore"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "quick-xml",
  "serde",

@@ -121,12 +121,19 @@ export function parseChapter(file, source) {
 
   /** @type {string[]} */
   const links = [];
+  /** @type {string[]} */
+  const images = [];
   walk(tokens, (t) => {
     if (t.type === "link") links.push(t.href);
+    if (t.type === "image") {
+      images.push(t.href);
+      if (!IMAGE_HREF.test(t.href)) problems.push(`image ${t.href}: pictures live in manual/images, as images/name.png`);
+      if (!t.text.trim()) problems.push(`image ${t.href}: needs a description in the [brackets]`);
+    }
   });
 
   for (const s of sections) s.text = s.text.replace(/\s+/g, " ").trim();
-  return { id, file, title, helpFor: marker?.[1] ?? null, headings, sections, links, problems };
+  return { id, file, title, helpFor: marker?.[1] ?? null, headings, sections, links, images, problems };
 }
 
 /**
@@ -142,6 +149,9 @@ export function resolveHref(href, from) {
   return chapter ? { kind: "chapter", chapter, anchor: anchor || null } : { kind: "broken", href };
 }
 
+/** How a chapter names a picture: a PNG in manual/images, lower case. */
+export const IMAGE_HREF = /^images\/[a-z0-9-]+\.png$/;
+
 /** @param {string} s */
 const escape = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -151,10 +161,12 @@ export const ANCHOR_PREFIX = "help-";
 /**
  * A chapter as HTML for the Help view. Headings get ids; links to chapters carry
  * `data-chapter` and `data-anchor` for the view to follow; other links open outside.
+ * Pictures are shown full width, or as their description if `imageUrl` doesn't know them.
  * @param {import("./manual-core").Chapter} chapter
  * @param {string} source
+ * @param {(href: string) => string | undefined} [imageUrl]  Where the program keeps a picture.
  */
-export function renderChapter(chapter, source) {
+export function renderChapter(chapter, source, imageUrl = () => undefined) {
   const slug = slugger();
   const marked = new Marked({
     gfm: true,
@@ -164,6 +176,12 @@ export function renderChapter(chapter, source) {
         if (depth === 1) return `<h1>${inner}</h1>\n`;
         const id = ANCHOR_PREFIX + slug(plain({ tokens }).trim());
         return `<h${depth} id="${escape(id)}">${inner}</h${depth}>\n`;
+      },
+      image({ href, title, text }) {
+        const url = imageUrl(href);
+        if (!url) return `<span class="broken-link">[${escape(text)}]</span>`;
+        const t = title ? ` title="${escape(title)}"` : "";
+        return `<img class="shot" src="${escape(url)}" alt="${escape(text)}"${t} loading="lazy">`;
       },
       link({ href, title, tokens }) {
         const inner = this.parser.parseInline(tokens);

@@ -14,6 +14,7 @@
     { key: "card", label: "QSL cards" },
     { key: "eqsl", label: "eQSL" },
     { key: "qrz", label: "QRZ Logbook" },
+    { key: "clublog", label: "Club Log matches" },
   ];
 
   let settings = $state<AwardSettings | null>(null);

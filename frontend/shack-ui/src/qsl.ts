@@ -1,20 +1,22 @@
 import type { Qso, QslCondition, QslService, QslState } from "./api";
 
 /** The confirmation services, in the order the log shows them. */
-export const QSL_SERVICES: readonly QslService[] = ["lotw", "card", "eqsl", "qrz"];
+export const QSL_SERVICES: readonly QslService[] = ["lotw", "card", "eqsl", "qrz", "clublog"];
 
-/** How each service is named, in full and as a one-letter badge. */
+/** How each service is named, in full and as a badge of a letter or two. */
 export const QSL_SERVICE_LABEL: Record<QslService, string> = {
   lotw: "LoTW",
   card: "QSL card",
   eqsl: "eQSL",
   qrz: "QRZ",
+  clublog: "Club Log",
 };
 export const QSL_SERVICE_LETTER: Record<QslService, string> = {
   lotw: "L",
   card: "C",
   eqsl: "E",
   qrz: "Q",
+  clublog: "CL",
 };
 
 /** Where a QSO stands with one service, most advanced last. */
@@ -59,6 +61,15 @@ function letters(q: Qso, s: QslService) {
         rcvd: extra(q, "APP_QRZLOG_STATUS") === "C" ? "Y" : null,
         sentDate: q.qrz_upload_date,
         rcvdDate: extra(q, "APP_QRZLOG_QSLDATE"),
+      };
+    }
+    case "clublog": {
+      const up = q.clublog_upload_status;
+      return {
+        sent: up === "Y" || up === "M" ? "Y" : null,
+        rcvd: extra(q, "APP_CLUBLOG_MATCH") === "Y" ? "Y" : null,
+        sentDate: q.clublog_upload_date,
+        rcvdDate: extra(q, "APP_CLUBLOG_MATCH_DATE"),
       };
     }
   }
@@ -124,7 +135,7 @@ export function rowTint(q: Qso, sources: readonly QslService[]): RowTint {
 
 /** The change that sets one service's sent or received status, with today's date. */
 export function qslChange(
-  service: Exclude<QslService, "qrz">,
+  service: Exclude<QslService, "qrz" | "clublog">,
   side: "sent" | "rcvd",
   letter: string | null,
   today: string,
@@ -152,7 +163,15 @@ export interface ParsedSearch {
   unknown: string[];
 }
 
-const SERVICES: Record<string, QslService> = { lotw: "lotw", card: "card", qsl: "card", eqsl: "eqsl", qrz: "qrz" };
+const SERVICES: Record<string, QslService> = {
+  lotw: "lotw",
+  card: "card",
+  qsl: "card",
+  eqsl: "eqsl",
+  qrz: "qrz",
+  clublog: "clublog",
+  cl: "clublog",
+};
 const STATES: Record<string, QslState> = {
   rcvd: "rcvd",
   received: "rcvd",
@@ -166,6 +185,8 @@ const STATES: Record<string, QslState> = {
   queued: "to_send",
   requested: "requested",
   not_rcvd: "not_rcvd",
+  not_asked: "not_asked",
+  unasked: "not_asked",
   no: "not_rcvd",
 };
 
@@ -199,7 +220,8 @@ export function parseLogSearch(input: string): ParsedSearch {
       else {
         const s = SERVICES[key];
         const st = STATES[value.toLowerCase()];
-        if (s && st && !(s === "qrz" && (st === "to_send" || st === "requested"))) out.qsl.push(`${s}:${st}`);
+        if (s && st && !((s === "qrz" || s === "clublog") && (st === "to_send" || st === "requested")))
+          out.qsl.push(`${s}:${st}`);
         else out.unknown.push(raw);
       }
       continue;

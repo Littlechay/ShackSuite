@@ -12,6 +12,8 @@ Typical uses:
 - making a **backup** of the log;
 - giving your log to another program or a contest robot.
 
+![The Import / Export tab](images/import-export.png)
+
 ## Importing a file
 
 1. Choose **Choose an ADIF file, or drop it here**, and pick the file, or drag it onto that

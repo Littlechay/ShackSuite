@@ -8,6 +8,19 @@ const files = import.meta.glob("../../../manual/[0-9][0-9]-*.md", {
   eager: true,
 }) as Record<string, string>;
 
+// The pictures, bundled too: chapters name them as images/name.png.
+const pictures = import.meta.glob("../../../manual/images/*.png", {
+  query: "?url",
+  import: "default",
+  eager: true,
+}) as Record<string, string>;
+const pictureUrls = new Map(Object.entries(pictures).map(([path, url]) => [`images/${path.split("/").pop()}`, url]));
+
+/** Where the program keeps a picture the manual names. */
+export function imageUrl(href: string): string | undefined {
+  return pictureUrls.get(href);
+}
+
 /** Each chapter's Markdown, by chapter id. */
 export const sources = new Map<string, string>();
 

@@ -3,7 +3,7 @@
   // the distance and beam heading, the entity's band and mode slots (confirmed solid, worked
   // hatched, as on the map), earlier QSOs with the callsign itself, and the propagation
   // forecast for the path.
-  import { locatorToLatLon, pathBetween, placeStation, type Position, type SlotState, type StationCheck } from "@shacksuite/ui";
+  import { locatorToLatLon, pathBetween, placeStation, stationBands, type Position, type SlotState, type StationCheck } from "@shacksuite/ui";
   import NeedTags from "./NeedTags.svelte";
   import PathForecast from "./PathForecast.svelte";
   import { app } from "./state.svelte";
@@ -35,6 +35,12 @@
   const placedBy = $derived(
     there?.by === "dxcc" ? "to the middle of its country" : there?.by === "callbook" ? "to its callbook locator" : "to its locator",
   );
+
+  /** The slots on the station's bands (and the band being worked). */
+  const slots = $derived.by(() => {
+    const shown = stationBands(app.bands, check.history.slots.map((s) => s.band), band);
+    return check.history.slots.filter((s) => shown.includes(s.band));
+  });
 
   const ROWS: { key: "cw" | "phone" | "digital"; label: string }[] = [
     { key: "cw", label: "CW" },
@@ -70,12 +76,12 @@
     <PathForecast to={{ lat: there.lat, lon: there.lon }} name={check.call} {compact} />
   {/if}
 
-  {#if check.history.slots.length > 0}
+  {#if slots.length > 0}
     <table class="slots" aria-label="{check.entity?.name ?? check.call}: band and mode slots">
       <thead>
         <tr>
           <th></th>
-          {#each check.history.slots as s (s.band)}
+          {#each slots as s (s.band)}
             <th class:here={s.band === band} scope="col">{s.band.replace("m", "")}</th>
           {/each}
         </tr>
@@ -84,7 +90,7 @@
         {#each ROWS as row (row.key)}
           <tr>
             <th scope="row">{row.label}</th>
-            {#each check.history.slots as s (s.band)}
+            {#each slots as s (s.band)}
               <td
                 class="slot {s[row.key]}"
                 class:here={s.band === band}

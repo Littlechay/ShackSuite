@@ -33,6 +33,8 @@ export interface FilterState {
   /** "", "yes" or "no". */
   confirmed: "" | "yes" | "no";
   qsl: QslCondition[];
+  /** Only QSOs that would be a new confirmation: of the country, or of the country on the band. */
+  need: "" | "entity" | "band";
   sort: QsoSort;
   dir: "asc" | "desc";
 }
@@ -46,6 +48,7 @@ export const EMPTY: FilterState = {
   to: "",
   confirmed: "",
   qsl: [],
+  need: "",
   sort: "date",
   dir: "desc",
 };
@@ -78,6 +81,12 @@ export const BUILT_IN_VIEWS: LogViewDef[] = [
     qsl: ["card:to_send"],
   }),
   view("cards-out", "Cards out", "Card sent, none back yet", { qsl: ["card:sent", "card:not_rcvd"] }),
+  view(
+    "cards-to-ask",
+    "Cards to ask for",
+    "In the other station's Club Log log, no card and none asked for, and a country not confirmed yet: worth a card through their OQRS",
+    { qsl: ["clublog:rcvd", "card:not_asked"], need: "entity" },
+  ),
   view("confirmed", "Confirmed", "Confirmed by a source you count", { confirmed: "yes" }),
 ];
 
@@ -124,6 +133,7 @@ export function toQsoFilter(s: FilterState, today = utcDate()): QsoFilter {
     confirmed: s.confirmed === "" ? null : s.confirmed === "yes",
     text: parsed.text ?? "",
     qsl,
+    need: s.need || null,
     sort: s.sort,
     dir: s.dir,
   };
@@ -159,6 +169,7 @@ function read(raw: unknown): FilterState {
     to,
     confirmed: c === "yes" || c === "no" ? c : "",
     qsl: list("qsl") as QslCondition[],
+    need: text("need") === "entity" || text("need") === "band" ? (text("need") as "entity" | "band") : "",
     sort: (text("sort") || "date") as QsoSort,
     dir: text("dir") === "asc" ? "asc" : "desc",
   };

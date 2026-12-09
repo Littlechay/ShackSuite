@@ -590,7 +590,7 @@ async fn spots_carry_award_needs_and_tiers() {
     assert_eq!(body["awards"].as_array().unwrap().len(), 9);
     assert_eq!(
         body["confirm"],
-        json!({"lotw": true, "card": true, "eqsl": false, "qrz": false})
+        json!({"lotw": true, "card": true, "eqsl": false, "qrz": false, "clublog": false})
     );
 
     // England worked on 20m FT8, confirmed only by eQSL; New Zealand worked and confirmed by

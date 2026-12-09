@@ -27,6 +27,8 @@ export interface Chapter {
   sections: Section[];
   /** Every link target, as written. */
   links: string[];
+  /** Every picture, as written (images/name.png). */
+  images: string[];
   /** What is wrong with the chapter's form, if anything. */
   problems: string[];
 }
@@ -51,7 +53,12 @@ export const ANCHOR_PREFIX: string;
 export function slugify(text: string): string;
 export function parseChapter(file: string, source: string): Chapter;
 export function resolveHref(href: string, from: string): Target;
-export function renderChapter(chapter: Chapter, source: string): string;
+export const IMAGE_HREF: RegExp;
+export function renderChapter(
+  chapter: Chapter,
+  source: string,
+  imageUrl?: (href: string) => string | undefined,
+): string;
 export function searchWords(query: string): string[];
 export function searchManual(chapters: Chapter[], query: string, limit?: number): SearchHit[];
 export function snippet(text: string, words: string[]): string;
