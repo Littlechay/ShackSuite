@@ -23,9 +23,10 @@ server beside the Logbook.
 1. **Set the version** in all five places, the same in each:
    `Cargo.toml` (workspace), `clients/logbook/src-tauri/Cargo.toml`,
    `clients/logbook/src-tauri/tauri.conf.json`, `clients/logbook/package.json` and
-   `frontend/shack-ui/package.json`. Run `npm install` so `package-lock.json` follows, and
-   `cargo build` so the `Cargo.lock` files do. `node scripts/check-version.mjs v1.2.3` checks
-   them.
+   `frontend/shack-ui/package.json`. Run `npm install` so `package-lock.json` follows,
+   `cargo build` so the `Cargo.lock` files do, and `npm run gen:api` so the API description
+   (`frontend/shack-ui/openapi.json`, which carries the version) does; CI fails if it is out of
+   date. `node scripts/check-version.mjs v1.2.3` checks the five places.
 2. **Write the release notes** in `release-notes/v1.2.3.md` (Markdown, shown on the release page).
    Without one, GitHub writes notes from the commits.
 3. **Optionally, try the build first:** on GitHub, Actions, **Release**, **Run workflow**. It
