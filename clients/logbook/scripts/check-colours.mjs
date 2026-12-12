@@ -18,7 +18,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const cssPath = fileURLToPath(new URL("../src/app.css", import.meta.url));
-const css = readFileSync(cssPath, "utf8");
+// Line endings made plain, so the blocks are found the same on Windows (where Git may check
+// files out with CRLF) as elsewhere.
+const css = readFileSync(cssPath, "utf8").replace(/\r\n/g, "\n");
 
 // ---------------------------------------------------------------------------------------------
 // Colour maths
