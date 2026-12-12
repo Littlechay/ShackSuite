@@ -43,7 +43,8 @@ A few choices belong to this window rather than to the server, and are kept by t
 itself:
 
 - the **server address** (Settings, Server);
-- the **colour theme** (Settings, Appearance);
+- the **colour theme**, the **size of controls and text**, the **window layout** and the
+  **layout profiles** (Settings, Layout and appearance);
 - the **map's default centre, sources and layers**;
 - the **push-to-talk key**, and whether it is on;
 - which **alert sounds** play, and how loud;

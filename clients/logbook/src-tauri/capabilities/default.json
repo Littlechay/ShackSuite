@@ -1,7 +1,17 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions for the main window",
-  "windows": ["main"],
-  "permissions": ["core:default", "core:window:allow-set-fullscreen", "opener:default"]
+  "description": "Permissions for the main window and the screens opened in windows of their own",
+  "windows": ["main", "popout-*"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-set-always-on-top",
+    "core:window:allow-set-size",
+    "core:window:allow-set-position",
+    "core:window:allow-set-focus",
+    "core:webview:allow-set-webview-zoom",
+    "core:webview:allow-create-webview-window",
+    "opener:default"
+  ]
 }

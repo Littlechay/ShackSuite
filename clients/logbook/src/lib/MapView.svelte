@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PopOutButton from "./PopOutButton.svelte";
   import { onMount, untrack } from "svelte";
   import {
     formatLatLon,
@@ -807,9 +808,20 @@
 
   const km = (n: number) => `${Math.round(n).toLocaleString()} km`;
   const deg = (n: number) => `${String(Math.round(n) % 360).padStart(3, "0")}°`;
+
+  // A narrow screen (half a laptop, the companion strip): the shading and propagation controls
+  // fold into one button above the map, and the controls never go down the side.
+  let panelWidth = $state(1200);
+  let foldOpen = $state(false);
+  const foldControls = $derived(panelWidth < 760);
 </script>
 
-<section class="panel map-panel" class:side-controls={mapPrefs.controls === "side"}>
+<section
+  class="panel map-panel"
+  class:side-controls={mapPrefs.controls === "side" && !foldControls}
+  class:folded-controls={foldControls}
+  bind:clientWidth={panelWidth}
+>
   <div class="panel-head map-toolbar">
     <h2>World map</h2>
     <DropMenu title="What is plotted on the map, and its layers" ariaLabel="Show on the map">
@@ -865,6 +877,7 @@
         </label>
       {/each}
     </DropMenu>
+    {#snippet shadeAndProp()}
     <div class="shade-controls" role="group" aria-label="Shading">
       <label>
         Shade
@@ -1019,7 +1032,18 @@
         </DropMenu>
       {/if}
     </div>
+    {/snippet}
+    {#if foldControls}
+      <!-- A narrow screen: shading and propagation fold into one button, so the map gets the room. -->
+      <details class="map-fold" bind:open={foldOpen}>
+        <summary title="Shading and propagation">Shade · propagation <span aria-hidden="true">▾</span></summary>
+        <div class="map-fold-body">{@render shadeAndProp()}</div>
+      </details>
+    {:else}
+      {@render shadeAndProp()}
+    {/if}
     <div class="head-actions">
+      <PopOutButton view="map" />
       <div class="segmented projection" role="group" aria-label="Projection">
         <button
           class="icon"

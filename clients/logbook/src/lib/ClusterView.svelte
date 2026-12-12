@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PopOutButton from "./PopOutButton.svelte";
   import { onMount, untrack } from "svelte";
   import {
     ApiError,
@@ -326,9 +327,21 @@
   function log(spot: Spot) {
     app.logSpot(spotToEntry(spot));
   }
+
+  // A narrow screen (half a laptop, the companion strip) folds the mode and band chips into
+  // one button, so the spots get the room.
+  let panelWidth = $state(1200);
+  let filtersOpen = $state(false);
+  const foldFilters = $derived(panelWidth < 720);
+  const filterSummary = $derived(
+    [
+      view.modes.length ? `${view.modes.length} mode${view.modes.length === 1 ? "" : "s"}` : "all modes",
+      view.bands.length ? `${view.bands.length} band${view.bands.length === 1 ? "" : "s"}` : "all bands",
+    ].join(" · "),
+  );
 </script>
 
-<section class="panel">
+<section class="panel" bind:clientWidth={panelWidth}>
   <div class="panel-head">
     <h2>DX Cluster</h2>
     <div class="cluster-status" class:ok={connected} class:wait={busy || status.state === "reconnecting"}>
@@ -336,6 +349,7 @@
       <span>{statusText}</span>
     </div>
     <div class="head-actions">
+      <PopOutButton view="cluster" />
       <button onclick={() => (settingsOpen = !settingsOpen)} aria-expanded={settingsOpen}>
         Node settings
       </button>
@@ -405,7 +419,7 @@
     </form>
   {/if}
 
-  <div class="filters">
+  {#snippet chips()}
     <div class="band-chips" role="group" aria-label="Modes">
       {#each MODES as m (m)}
         <button class="chip" class:on={view.modes.includes(m)} aria-pressed={view.modes.includes(m)} onclick={() => toggleMode(m)}>
@@ -420,6 +434,17 @@
         </button>
       {/each}
     </div>
+  {/snippet}
+  <div class="filters">
+    {#if foldFilters}
+      <!-- A narrow window: the mode and band chips fold into one button that says what is on. -->
+      <details class="filter-fold" bind:open={filtersOpen}>
+        <summary title="Modes and bands to show">Filters · {filterSummary} <span aria-hidden="true">▾</span></summary>
+        <div class="filter-fold-body">{@render chips()}</div>
+      </details>
+    {:else}
+      {@render chips()}
+    {/if}
     <label class="inline">
       Callsign
       <input class="mono narrow-ish" bind:value={view.call} placeholder="VP8*" autocomplete="off" spellcheck="false" />

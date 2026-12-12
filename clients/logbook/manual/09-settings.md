@@ -1,16 +1,71 @@
 <!-- help-for: settings -->
 # Settings
 
-The **Settings** tab has thirteen sections: Server, Station, QRZ.com, PSK Reporter, Awards,
-Logbook of the World, eQSL, Club Log, QRZ.com background work, Alerts, Watch list, Appearance
-and Map.
+The **Settings** tab has thirteen sections: Layout and appearance (first, so it is quick to
+reach), Server, Station, QRZ.com, PSK Reporter, Awards, Logbook of the World, eQSL, Club Log,
+QRZ.com background work, Alerts, Watch list and Map.
 
 Station, QRZ.com (and its background work), PSK Reporter, Awards, LoTW, eQSL, Club Log and the
 watch list are kept by the Shack Server, so every program in the suite shares them. Server,
-Alerts, Appearance and Map are choices for this computer and are kept by the Logbook itself.
+Alerts, Layout and appearance, and Map are choices for this computer and are kept by the Logbook itself.
 
 The radio's settings are on the **Radio** tab, under **Radio settings** (see
 [The radio](07-radio.md#all-the-settings)), and so are the push-to-talk key settings.
+
+## Layout and appearance
+
+The first section, so it is quick to reach: how the Logbook sits on your screen and how it
+looks.
+
+![Settings, Appearance: the colour theme and where the operating panel goes](images/settings-appearance.png)
+
+**Layout profiles** keep whole setups under a name, such as *Home shack* and *Portable*. Type a
+name and click **Save the layout now** to keep the layout as it is: the window's place and size
+(or that it is docked as a strip or a bar), the size of controls and text, the colour theme and
+the operating panel. **Use** puts all of that back at once, **Update** saves the layout now over
+that profile, and **Delete** removes it. The profile in use has an outline. If a profile's
+window was on a screen that isn't connected now, the rest is applied and the window stays where
+it is; a docked profile docks on whichever screen the window is on.
+
+**Window** (in the Logbook's own window, not a browser):
+
+- **Side strip** makes the window a narrow strip down the right of the screen, and **Log bar** a
+  short bar along the bottom, both kept on top of other windows, for sharing one screen with
+  WSJT-X. **Normal window** (or **Full window** in the top bar) puts it back where it was, at the
+  size it was.
+- **Keep the Logbook on top of other windows** does just that, docked or not.
+
+**Size of controls** sets how big buttons and fields are, and the space between them. Text stays
+the same size.
+
+- **Automatic** uses Compact with a mouse and Comfy on a touch screen, and follows a 2-in-1
+  laptop as it changes between the two. The note underneath says which is in use.
+- **Compact** fits more on a small screen.
+- **Comfy** makes every button and field at least a fingertip high.
+
+**Text size** makes everything larger or smaller, from 80% to 150%. <kbd>Ctrl</kbd>+<kbd>+</kbd>
+and <kbd>Ctrl</kbd>+<kbd>−</kbd> do the same on any screen, and <kbd>Ctrl</kbd>+<kbd>0</kbd> goes
+back to 100%. The Logbook remembers it. A larger size leaves less room, so the window may take a
+narrower shape (see [Small screens and sharing the screen](01-getting-started.md#small-screens-and-sharing-the-screen)).
+
+**Colour theme** chooses how the Logbook looks:
+
+- **System** follows your computer's light or dark setting, and changes when it does. The note
+  underneath says which it is showing now.
+- **Light** or **Dark** stays that way whatever your computer is set to.
+- **High contrast** is white on black, with stronger lines and brighter colours, for bright
+  daylight on a laptop screen or for tired eyes.
+
+Every theme uses the same checked colours, so statuses and map marks are as easy to tell apart
+in any of them. See [Colours and accessibility](12-statuses-and-colours.md#colours-and-accessibility).
+
+**Operating panel** shows or hides the panel with the log form, the radio and the clock (also
+<kbd>F2</kbd>, or **Panel** in the top bar), and chooses where it goes: **Automatic** (beside the
+screens on a wide window, below them on a squarer one), **Right**, **Left**, **Above** or
+**Below**. See [The operating panel](03-new-qso.md#the-operating-panel).
+
+Below the lists on the DX Cluster and WSJT-X screens, **Key and notes** folds the colour key and
+the notes away to one line, giving the list the height; whether each is open is remembered.
 
 ## Server
 
@@ -168,27 +223,6 @@ Stations to look out for, kept by the server. Each entry is:
 
 Spots and decodes from a station on the list get a **★** tag with the note, and can sound the
 watch-list alert.
-
-## Appearance
-
-**Colour theme** chooses how the Logbook looks:
-
-![Settings, Appearance: the colour theme and where the operating panel goes](images/settings-appearance.png)
-
-- **System** follows your computer's light or dark setting, and changes when it does. The note
-  underneath says which it is showing now.
-- **Light** or **Dark** stays that way whatever your computer is set to.
-
-Both themes use the same checked colours, so statuses and map marks are as easy to tell apart in
-either. See [Colours and accessibility](12-statuses-and-colours.md#colours-and-accessibility).
-
-**Operating panel** shows or hides the panel with the log form, the radio and the clock (also
-<kbd>F2</kbd>, or **Panel** in the top bar), and chooses where it goes: **Automatic** (beside the
-screens on a wide window, below them on a squarer one), **Right**, **Left**, **Above** or
-**Below**. See [The operating panel](03-new-qso.md#the-operating-panel).
-
-Below the lists on the DX Cluster and WSJT-X screens, **Key and notes** folds the colour key and
-the notes away to one line, giving the list the height; whether each is open is remembered.
 
 ## Map
 

@@ -14,6 +14,7 @@
     grid = "",
     heard = null,
     compact = false,
+    foldForecast = true,
   }: {
     check: StationCheck;
     /** The band being worked, picked out in the slots. */
@@ -23,6 +24,9 @@
     /** Where the screen it came from placed the station (a point on the map, a spot), if it did. */
     heard?: Position | null;
     compact?: boolean;
+    /** The forecast as band buttons and one band's next 24 hours, with the whole day's chart
+     *  behind a button (the log forms); off for the full chart at once (the propagation card). */
+    foldForecast?: boolean;
   } = $props();
 
   const home = $derived(app.station?.grid_square ? locatorToLatLon(app.station.grid_square) : null);
@@ -73,7 +77,7 @@
   </div>
   <NeedTags tier={check.tier} needs={check.needs} max={compact ? 3 : 6} short={compact} watch={check.watch} />
   {#if home && there}
-    <PathForecast to={{ lat: there.lat, lon: there.lon }} name={check.call} {compact} />
+    <PathForecast to={{ lat: there.lat, lon: there.lon }} name={check.call} {compact} folded={foldForecast} {band} />
   {/if}
 
   {#if slots.length > 0}

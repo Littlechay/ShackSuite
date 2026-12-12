@@ -14,6 +14,11 @@ and beam heading.
 
 The coastlines and borders are built in, so the map works without an internet connection.
 
+On a narrow screen (under 760 pixels, such as half of a laptop screen or the companion strip)
+the **Shade** and **Propagation** controls fold into one button above the map, **Shade ·
+propagation**, so the map gets the room; click it for them. The controls always go above the map
+there, even if they are set to go down the side.
+
 ![The world map with DX cluster spots, the greyline, the key and the readout](images/map.png)
 
 ## Your station

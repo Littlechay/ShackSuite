@@ -3,7 +3,8 @@
   import type { Snippet } from "svelte";
   import NeedTags from "./NeedTags.svelte";
   import { cardForecasts } from "./cardForecast.svelte";
-  import { chanceWords } from "@shacksuite/ui";
+  import { chanceWords, describeSnr, type SnrSample } from "@shacksuite/ui";
+  import Sparkline from "./Sparkline.svelte";
 
   interface Props {
     call: string;
@@ -34,6 +35,11 @@
     oncontextmenu?: (e: MouseEvent) => void;
     /** For the forecast line: the band and mode it was spotted or heard on, and where it is. */
     path?: { band?: string | null; mode?: string | null; at?: { lat: number; lon: number } | null } | null;
+    /** The station's signal reports while we have been hearing it, for a sparkline beside
+     *  the figure; none drawn when not given. */
+    trend?: readonly SnrSample[] | null;
+    /** A silence longer than this breaks the sparkline (a few transmit periods). */
+    trendBreakMs?: number;
   }
   let {
     call,
@@ -55,6 +61,8 @@
     ondblclick,
     oncontextmenu,
     path = null,
+    trend = null,
+    trendBreakMs,
   }: Props = $props();
 
   const forecast = $derived(path ? cardForecasts.get(path.band, path.mode, path.at) : null);
@@ -66,7 +74,7 @@
   );
 
   const label = $derived(
-    [call, suspect ? "possibly misread" : "", watch ? `watch list: ${watch}` : "", TIER_LABEL[tier], ...needs.map(needText), leftTitle || left, right, forecastText].filter(Boolean).join(", "),
+    [call, suspect ? "possibly misread" : "", watch ? `watch list: ${watch}` : "", TIER_LABEL[tier], ...needs.map(needText), leftTitle || left, right, trend?.length ? describeSnr(trend) : "", forecastText].filter(Boolean).join(", "),
   );
 </script>
 
@@ -86,6 +94,7 @@
 >
   <span class="top">
     <span class="call">{call}</span>
+    {#if trend}<Sparkline samples={trend} breakMs={trendBreakMs} />{/if}
     <span class="snr" title={figureTitle}>{figure}</span>
   </span>
   <span class="line"><span title={leftTitle || undefined}>{left}</span><span>{right}</span></span>

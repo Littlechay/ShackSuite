@@ -30,6 +30,8 @@
     to,
     name,
     compact = false,
+    folded = false,
+    band = "",
   }: {
     /** Where to. */
     to: { lat: number; lon: number };
@@ -37,6 +39,11 @@
     name?: string;
     /** A line of the best bands now, with the day's chart behind a button. */
     compact?: boolean;
+    /** The bands as buttons: the one picked shows its next 24 hours in a strip, and the
+     *  whole day's chart is behind a button. For the log forms, where room is short. */
+    folded?: boolean;
+    /** The band being worked: picked first in the folded view. */
+    band?: string;
   } = $props();
 
   const SIGNAL_LABEL: Record<ForecastSignal, string> = { ssb: "SSB", cw: "CW", ft8: "FT8" };
@@ -48,7 +55,7 @@
   let hourTick = $state(0);
   /** The time now, moved on every minute so greyline windows open and close on time. */
   let nowMs = $state(Date.now());
-  const showChart = $derived(!compact || open);
+  const showChart = $derived((!compact && !folded) || open);
 
   // The forecast for this place and kind of signal, again every ten minutes (the hour moves
   // on and new ionosonde readings come in). Waits a moment so typing a call doesn't send a
@@ -120,6 +127,32 @@
   const cell = (band: string, hour: number) =>
     forecast?.hours[hour]?.bands.find((b) => b.band === band) ?? null;
 
+  // Folded: the band buttons are the best bands now, and the band being worked; picking one
+  // shows its next 24 hours. Only the display changes: the radio is never retuned from here.
+  let picked = $state("");
+  const choices = $derived.by(() => {
+    if (!forecast) return [];
+    const top = [...forecast.now.bands]
+      .filter((b) => worked.includes(b.band) && (b.reliability >= 10 || b.band === band))
+      .sort((a, b) => b.reliability - a.reliability)
+      .slice(0, compact ? 4 : 6);
+    const own = forecast.now.bands.find((b) => b.band === band);
+    if (own && !top.includes(own)) top.push(own);
+    return top;
+  });
+  const shownBand = $derived(
+    choices.some((b) => b.band === picked) ? picked : choices.some((b) => b.band === band) ? band : (choices[0]?.band ?? ""),
+  );
+  /** The picked band's next 24 hours, from this hour on. */
+  const ahead = $derived.by(() => {
+    if (!forecast || !shownBand || nowHour < 0) return [];
+    return Array.from({ length: 24 }, (_, i) => {
+      const h = (nowHour + i) % 24;
+      const c = cell(shownBand, h);
+      return { h, pct: c?.reliability ?? 0, snr: c?.snr, grey: byCell.get(`${shownBand}/${h}`) ?? [] };
+    });
+  });
+
   // Greyline windows that raise the chance enough to matter: those not yet closed, the one
   // open now (the strongest, if several), or else the next; and for the chart, each band's
   // windows by the hours they touch.
@@ -164,6 +197,11 @@
       >
         {#each FORECAST_SIGNALS as m (m)}<option value={m}>{SIGNAL_LABEL[m]}</option>{/each}
       </select>
+      {#if folded}
+        <span class="muted mono" title="MUF and LUF now; {hops(forecast.now.hops)} by the {forecast.now.layer} layer"
+          >MUF {forecast.now.muf.toFixed(0)}{forecast.now.luf ? ` · LUF ${forecast.now.luf.toFixed(0)}` : ""}</span
+        >
+      {:else}
       {#each best as b (b.band)}
         <span class="pf-band" title="{b.band}: {b.reliability}%, {chanceWords(b.reliability)}{snrText(b.snr)}"
           >{b.band} <span class="mono">{b.reliability}%</span>{#if heard.has(b.band)}<span class="pf-heard" aria-label="heard now"
@@ -175,6 +213,7 @@
       <span class="muted mono" title="MUF and LUF now; {hops(forecast.now.hops)} by the {forecast.now.layer} layer"
         >MUF {forecast.now.muf.toFixed(0)}{forecast.now.luf ? ` · LUF ${forecast.now.luf.toFixed(0)}` : ""} MHz</span
       >
+      {/if}
       {#if openNow}
         <span class="pf-grey open" title="Greyline window open now: {windowText(openNow, there)}. Until {utcHhmm(openNow.end)} UTC"
           ><span class="pf-grey-mark" aria-hidden="true"></span>Greyline now: {openNow.band}
@@ -186,10 +225,45 @@
           <span class="mono">{utcHhmm(next.start)}</span></span
         >
       {/if}
-      {#if compact}
-        <button class="link" onclick={() => (open = !open)} aria-expanded={open}>{open ? "Hide day" : "Day chart"}</button>
+      {#if compact || folded}
+        <button class="link pf-full" onclick={() => (open = !open)} aria-expanded={open}>{open ? "Hide day" : "Day chart"}</button>
       {/if}
     </div>
+    {#if folded}
+      {#if choices.length}
+        <div class="pf-pick" role="radiogroup" aria-label="Band to show the next 24 hours of">
+          {#each choices as b (b.band)}
+            <button
+              type="button"
+              role="radio"
+              class="pf-choice"
+              aria-checked={b.band === shownBand}
+              onclick={() => (picked = b.band)}
+              title="{b.band}: {b.reliability}% now, {chanceWords(b.reliability)}{snrText(b.snr)}{heard.has(b.band) ? '. Heard on this path in the last 30 minutes' : ''}. Click to see its next 24 hours (the radio isn't changed)"
+              >{b.band} <span class="mono pf-pct">{b.reliability}%</span>{#if heard.has(b.band)}<span class="pf-heard" aria-label="heard now"
+                ></span>{/if}</button
+            >
+          {/each}
+        </div>
+        <div class="pf-ahead" role="img" aria-label="{shownBand}, the next 24 hours: {ahead.filter((a) => a.pct >= 50).length} hours likely">
+          <span class="mono pf-ahead-band">{shownBand}</span>
+          <span class="pf-ahead-cells">
+            {#each ahead as a, i (a.h)}
+              <span
+                class="pf-ahead-cell"
+                class:now={i === 0}
+                class:grey={a.grey.length > 0}
+                style="--strength: {strength(a.pct)}%"
+                title="{String(a.h).padStart(2, '0')} UTC, {shownBand}: {a.pct}%, {chanceWords(a.pct)}{snrText(a.snr)}{greyTitle(a.grey)}"
+              ></span>
+            {/each}
+          </span>
+        </div>
+        <div class="pf-ahead-ticks mono" aria-hidden="true"><span>now</span><span>+6 h</span><span>+12 h</span><span>+18 h</span><span>+24 h</span></div>
+      {:else}
+        <span class="muted small">No band likely on this path now.</span>
+      {/if}
+    {/if}
     {#if showChart}
       <table class="pf-chart" aria-label="Chance of a usable {SIGNAL_LABEL[forecast.mode]} signal by band and UTC hour">
         <thead>

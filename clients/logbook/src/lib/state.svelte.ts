@@ -1,3 +1,4 @@
+import { popoutView, sendPrefill } from "./popout";
 import {
   ApiError,
   createApi,
@@ -16,6 +17,7 @@ import {
   wsjtDial,
 } from "@shacksuite/ui";
 import { layout } from "./layoutPrefs.svelte";
+import { snrTrends } from "./snrTrend.svelte";
 
 export type TabId =
   | "log"
@@ -185,6 +187,11 @@ class AppState {
   /** Starts a QSO with the given station: in the operating panel when it is shown (so the
    *  list stays in view), otherwise on the New QSO screen. */
   logSpot(prefill: EntryPrefill): void {
+    // A screen in its own window passes the QSO to the main window's log form.
+    if (popoutView) {
+      sendPrefill(prefill);
+      return;
+    }
     this.prefill = prefill;
     const shown = this.tab === "log" ? layout.panel && layout.panelOnLog : layout.panel;
     if (!shown) this.tab = "entry";
@@ -311,7 +318,10 @@ class AppState {
         api
           .getWsjtxDecodes()
           .then((list) => {
-            if (api === this.api) this.noteHeard(list.flatMap((d) => (d.heard ? [d.heard] : [])));
+            if (api !== this.api) return;
+            this.noteHeard(list.flatMap((d) => (d.heard ? [d.heard] : [])));
+            // The band isn't known yet at this point; the first live decode sets it.
+            snrTrends.load(list, null);
           })
           .catch(() => {});
         api

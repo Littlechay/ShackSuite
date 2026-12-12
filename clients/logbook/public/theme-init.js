@@ -11,6 +11,19 @@
   }
   var light =
     choice === "light" ||
-    (choice !== "dark" && window.matchMedia("(prefers-color-scheme: light)").matches);
-  document.documentElement.dataset.theme = light ? "light" : "dark";
+    (choice !== "dark" && choice !== "contrast" && window.matchMedia("(prefers-color-scheme: light)").matches);
+  document.documentElement.dataset.theme = choice === "contrast" ? "contrast" : light ? "light" : "dark";
+
+  // Control density the same way (src/lib/display.svelte.ts): Comfy on a touch screen, Compact
+  // with a mouse, unless one is chosen.
+  var density = "auto";
+  try {
+    density = (JSON.parse(localStorage.getItem("shacksuite.display") || "null") || {}).density || "auto";
+  } catch (e) {
+    // Storage unavailable or unreadable: automatic.
+  }
+  if (density !== "compact" && density !== "comfy") {
+    density = window.matchMedia("(pointer: coarse)").matches ? "comfy" : "compact";
+  }
+  document.documentElement.dataset.density = density;
 })();

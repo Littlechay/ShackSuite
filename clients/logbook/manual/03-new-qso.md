@@ -191,7 +191,12 @@ chance of a usable signal on each (*15m 85%*), and the path's **MUF** and **LUF*
 and lowest frequencies likely to work). Choose **SSB**, **CW** or **FT8** beside it: FT8 gets
 through on much weaker signals.
 
-The **day chart** (on the operating panel, **Day chart** opens it) shows the whole UTC day:
+The bands are buttons. The band you are on is picked to start with; click another to see its
+**next 24 hours** in the strip underneath, from now (outlined) on the left to the same time
+tomorrow on the right, each cell as strong as the chance that hour. Clicking a band only changes
+what is shown: it never retunes the radio or WSJT-X.
+
+The **day chart** (**Day chart** opens it) shows the whole UTC day:
 bands up the side, hours along the top, each cell as strong as the chance on that band at that
 hour. Point at a cell for the figure and the expected signal-to-noise ratio. The current hour is
 outlined; a **dot** in it marks a band someone near you was heard on to (or from) near the
@@ -257,16 +262,18 @@ watch the cluster, the decodes or the map and log without changing screens. It h
 **Working a station in WSJT-X or WS.** When WSJT-X has a *DX Call* (the station you are
 working), it goes into the form, here and on New QSO, as long as the form is free (empty, or
 holding the station WSJT-X was working before): QRZ.com fills in name, QTH, grid and country, and
-the check shows what it would add, its slots and the distance. A line under the form says so.
-WSJT-X logs the QSO itself, so don't log it here too, or it will be in the log twice: when
+the check shows what it would add, its slots and the distance. **In WS** (or *In WSJT-X*)
+above the form says so.
+WSJT-X logs the QSO itself, so while it works the station the form is **read-only**, there just
+for its details, and **Log** is off: logging it here too would put it in the log twice. When
 WSJT-X logs it, the form is cleared by itself. **Clear** empties the form and keeps it empty
 for that station until WSJT-X moves on to another. Anything you have typed for another contact
 is left alone.
 
 On a wide window (3:2 or wider, such as 16:9 or 16:10) it sits at the right; on a squarer one
 (4:3 or 5:4) it is a strip below the screens, laid out left to right as the check against your
-log, the log form, then the time above the radio. **Settings, Appearance** can put it at either side,
-above or below instead, or hide it (see [Appearance](09-settings.md#appearance)). <kbd>F2</kbd>,
+log, the log form, then the time above the radio. **Settings, Layout and appearance** can put it at either side,
+above or below instead, or hide it (see [Layout and appearance](09-settings.md#layout-and-appearance)). <kbd>F2</kbd>,
 or **Panel** in the top bar, shows or hides it at any time. While it is shown, the top bar leaves
 out the radio and the clock, which the panel has.
 

@@ -12,6 +12,9 @@ or <kbd>Enter</kbd> presses the button that has the focus.
 | <kbd>F1</kbd> | Opens the manual at the chapter for the screen you are on. Pressed in the manual, goes back to that screen |
 | <kbd>F2</kbd> | Shows or hides the operating panel (log form, radio and clock). On the Log it is hidden to start with. See [The operating panel](03-new-qso.md#the-operating-panel) |
 | <kbd>F11</kbd> | Full screen: the Logbook fills the screen, with no title bar or taskbar. <kbd>F11</kbd> again goes back to a window |
+| <kbd>Ctrl</kbd>+<kbd>1</kbd> to <kbd>Ctrl</kbd>+<kbd>9</kbd> | The screens in the order of the tabs: <kbd>1</kbd> the Log, <kbd>2</kbd> New QSO, and so on, even those in **More**. In the companion strip, the strip's own buttons |
+| <kbd>Ctrl</kbd>+<kbd>+</kbd>, <kbd>Ctrl</kbd>+<kbd>−</kbd> | Text larger or smaller. See [Layout and appearance](09-settings.md#layout-and-appearance) |
+| <kbd>Ctrl</kbd>+<kbd>0</kbd> | Text back to 100% |
 | <kbd>`</kbd> (held) | Push to talk: transmits while held, once the radio is connected. The key can be changed or switched off on the Radio tab. See [Push to talk](07-radio.md#push-to-talk) |
 
 ## Log

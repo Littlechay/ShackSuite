@@ -1,6 +1,7 @@
 :root {
-  /* Dark is the default. The light theme below applies when <html data-theme="light">,
-     which src/lib/theme.svelte.ts sets from the choice in Settings (System, Light or Dark). */
+  /* Dark is the default. The light theme below applies when <html data-theme="light">, and
+     high contrast when "contrast", which src/lib/theme.svelte.ts sets from the choice in
+     Settings (System, Light, Dark or High contrast). */
   color-scheme: dark;
   --bg: #0f1317;
   --panel: #171d23;
@@ -186,6 +187,49 @@
   --qsl-ink: #ffffff;
 }
 
+/* High contrast (Settings, Appearance): the dark theme on black, with white text, light grey
+   lines and brighter controls, for daylight on a laptop or tired eyes. Everything not set here
+   is the dark theme's. */
+:root[data-theme="contrast"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --panel: #000000;
+  --panel-2: #101214;
+  --line: #9aa4ad;
+  --text: #ffffff;
+  --muted: #d6dde3;
+  --accent: #ffc56b;
+  --accent-text: #000000;
+  --focus: #7cc4ff;
+  --ok: #7df0b2;
+  --warn: #ffa060;
+  --bad: #ff6fb4;
+  --row-confirmed: #0f2a1b;
+  --row-verified: #0f2036;
+}
+
+/* Density (src/lib/display.svelte.ts): Compact for a mouse, Comfy for touch, with targets
+   at least 44px high. Text stays the same size; controls and the space between them change. */
+:root {
+  --ctl-py: 5px;
+  --ctl-px: 11px;
+  --field-py: 5px;
+  --space: 12px;
+  /* Around the screen's panel, and between panels: kept small so the panel gets the room. */
+  --main-pad: 6px;
+  --panel-pad: 10px 14px 14px;
+  --topbar-h: 44px;
+}
+:root[data-density="comfy"] {
+  --ctl-py: 11px;
+  --ctl-px: 16px;
+  --field-py: 11px;
+  --space: 16px;
+  --main-pad: 8px;
+  --panel-pad: 14px 18px 18px;
+  --topbar-h: 54px;
+}
+
 * { box-sizing: border-box; }
 
 html, body {
@@ -211,8 +255,8 @@ code { font-size: 12.5px; }
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 0 16px;
-  height: 48px;
+  padding: 0 var(--space);
+  height: var(--topbar-h);
   background: var(--panel);
   border-bottom: 1px solid var(--line);
   flex: none;
@@ -222,7 +266,27 @@ code { font-size: 12.5px; }
 .brand-mark { display: block; flex: none; }
 .brand-name { font-weight: 700; color: var(--accent); letter-spacing: 0.04em; }
 .brand-app { color: var(--muted); }
-.tabs { display: flex; gap: 0; height: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tabs { display: flex; gap: 0; height: 100%; min-width: 0; flex: 1 1 0; scrollbar-width: none; }
+/* Tabs that don't fit go into More (TabBar.svelte), so the row never scrolls or cuts a name. */
+.tabs-measure { position: absolute; visibility: hidden; pointer-events: none; height: 0; overflow: hidden; flex: none; }
+.tabs-more { position: relative; height: 100%; flex: none; }
+.tabs-more > summary, .tabs-more > button {
+  margin: 0; list-style: none; display: flex; align-items: center; height: 100%; padding: 0 10px; color: var(--muted);
+  cursor: pointer; white-space: nowrap; border: 0; border-bottom: 2px solid transparent; background: none; border-radius: 0;
+}
+.tabs-more > summary::-webkit-details-marker { display: none; }
+.tabs-more > summary:hover, .tabs-more[open] > summary { color: var(--text); }
+.tabs-more-menu {
+  position: absolute; top: 100%; left: 0; z-index: 70; min-width: 200px; display: flex; flex-direction: column; padding: 4px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / 0.3);
+}
+.tabs-more-menu button {
+  display: flex; justify-content: space-between; gap: 16px; border: 0; background: none; text-align: left;
+  padding: var(--ctl-py) 10px; border-radius: 4px; color: var(--text);
+}
+.tabs-more-menu button:hover, .tabs-more-menu button:focus-visible { background: color-mix(in srgb, var(--accent) 16%, transparent); outline: none; }
+.zoom-row { display: flex; align-items: center; gap: 8px; }
+.zoom-now { min-width: 5ch; text-align: center; }
 .tabs button {
   border: 0;
   border-bottom: 2px solid transparent;
@@ -234,13 +298,14 @@ code { font-size: 12.5px; }
   white-space: nowrap;
   flex: none;
 }
-/* Narrower windows: drop what can go, so the tabs stay on one line. */
-@media (max-width: 1500px) {
-  .brand-app, .clock-date { display: none; }
-}
-@media (max-width: 1250px) {
-  .conn .conn-text { display: none; }
-}
+/* Narrower windows drop what can go, by tier (App.svelte sets data-tier on the top bar, with a
+   little hysteresis so the bar doesn't flick between two layouts at one width). */
+.topbar:not([data-tier="wide"]) :is(.brand-name, .brand-app, .clock-date, .conn-text, .callsign) { display: none; }
+.topbar[data-tier="wide"] .brand-app { display: none; }
+@media (min-width: 1500px) { .topbar[data-tier="wide"] .brand-app { display: inline; } }
+.topbar[data-tier="narrow"] .clock { display: none; }
+.topbar[data-tier="narrow"] { gap: 10px; }
+.topbar[data-tier="narrow"] .status { gap: 10px; }
 .tabs button:hover { color: var(--text); background: none; }
 .tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
 .status { margin-left: auto; display: flex; align-items: center; gap: 16px; white-space: nowrap; }
@@ -267,10 +332,10 @@ main {
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: 16px;
+  padding: var(--main-pad);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--main-pad);
 }
 main > * { flex: none; }
 /* Pages (settings, import, new QSO, radio) keep a comfortable reading width. */
@@ -285,7 +350,7 @@ main.fill > .panel > .table-wrap { flex: 1 1 auto; min-height: 120px; max-height
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 12px 16px 16px;
+  padding: var(--panel-pad);
 }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .pager { display: flex; align-items: center; gap: 8px; }
@@ -300,7 +365,7 @@ button {
   background: var(--panel-2);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 6px 12px;
+  padding: var(--ctl-py) var(--ctl-px);
   cursor: pointer;
 }
 button:hover:not(:disabled) { border-color: var(--muted); }
@@ -310,13 +375,13 @@ button.primary {
   border-color: var(--accent);
   color: var(--accent-text);
   font-weight: 600;
-  padding: 8px 20px;
+  padding: calc(var(--ctl-py) + 1px) 20px;
 }
 input, select {
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 6px 8px;
+  padding: var(--field-py) 8px;
   width: 100%;
   min-width: 0;
 }
@@ -555,7 +620,7 @@ button.link { background: none; border: 0; padding: 0; color: inherit; text-deco
 
 /* Segmented choice (radio buttons drawn as joined buttons) */
 .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; width: fit-content; }
-.segment { display: flex; align-items: center; flex-direction: row; padding: 6px 16px; font-size: 14px; color: var(--text); cursor: pointer; background: var(--panel-2); }
+.segment { display: flex; align-items: center; flex-direction: row; padding: var(--ctl-py) 16px; font-size: 14px; color: var(--text); cursor: pointer; background: var(--panel-2); }
 .segment + .segment { border-left: 1px solid var(--line); }
 .segment input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .segment.on { background: var(--accent); color: var(--accent-text); font-weight: 600; }
@@ -785,6 +850,15 @@ label.check.inline-check input { width: auto; }
 .card .top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 .card .call { font: 700 14.5px/1.2 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card .snr { font: 600 13.5px/1.2 var(--mono); }
+/* Signal sparkline between the callsign and the report: takes only the room left over (the
+   callsign keeps its width), and that room is kept even before there is a line to draw. */
+.card .spark { flex: 1 1 0; min-width: 0; max-width: 84px; height: 16px; align-self: center; display: block; }
+.card .spark svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.card .spark path { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+.card .spark .spark-line { stroke: var(--muted); stroke-width: 1.5; }
+.card .spark .spark-end { stroke: var(--text); stroke-width: 4; }
+.card.needed-tier .spark .spark-line { stroke: color-mix(in srgb, var(--text) 70%, transparent); }
+.card.busy .spark .spark-end { stroke: var(--muted); }
 .card .line { display: flex; justify-content: space-between; gap: 6px; color: var(--muted); white-space: nowrap; overflow: hidden; }
 .card .line > :first-child { overflow: hidden; text-overflow: ellipsis; }
 .card .need-tags { margin-top: 3px; align-content: flex-start; }
@@ -858,6 +932,18 @@ label.check.inline-check input { width: auto; }
 /* Narrow windows: the message goes first, then the frequency (the panel and top bar have it). */
 @media (max-width: 900px) {
   .tx-bar .tx-where { display: none; }
+}
+/* Half a laptop screen and the strip: Stop TX always stays in view; the message, then Log…
+   and After this one, make room for it (WSJT-X has the message anyway). */
+@media (max-width: 680px) {
+  .tx-bar { gap: 8px; padding: 0 8px; }
+  .tx-bar .tx-message { display: none; }
+  .tx-bar .tx-state { min-width: 0; }
+  .tx-bar .tx-working { flex: 1 1 auto; min-width: 0; }
+  .tx-bar .stop-tx { margin-left: auto; }
+}
+@media (max-width: 519px) {
+  .tx-bar .tx-log, .tx-bar .stop-tx > button:not(.stop-now) { display: none; }
 }
 .card.busy { border-style: dashed; }
 .card.busy .call, .card.busy .snr { color: var(--muted); }
@@ -1013,7 +1099,7 @@ details.menu .menu-body hr { border: none; border-top: 1px solid var(--line); ma
   display: grid;
   /* Award progress (the check against the log) | the log form | the time over the radio.
      The check is left of the form, as on New QSO. */
-  grid-template-columns: minmax(240px, 1.3fr) minmax(340px, 2fr) auto;
+  grid-template-columns: minmax(240px, 1.3fr) minmax(340px, 2fr) minmax(200px, 280px);
   grid-template-rows: auto 1fr;
   grid-template-areas:
     "check form clock"
@@ -1021,6 +1107,9 @@ details.menu .menu-body hr { border: none; border-top: 1px solid var(--line); ma
   align-items: start;
   border-top: 1px solid var(--line);
 }
+/* Never scrolls sideways: the columns above are capped, and anything longer wraps. */
+.ops-panel.across { overflow-x: hidden; }
+.ops-panel.across .ops-clock, .ops-panel.across .ops-radio { min-width: 0; }
 .workspace > .ops-panel.across:first-child { border-top: none; border-bottom: 1px solid var(--line); }
 .ops-panel.across .ops-check { grid-area: check; }
 .ops-panel.across .ops-form { grid-area: form; }
@@ -1029,7 +1118,7 @@ details.menu .menu-body hr { border: none; border-top: 1px solid var(--line); ma
 /* Narrower windows: the check and the form give up width first, so the strip never needs
    scrolling sideways. */
 @media (max-width: 1150px) {
-  .ops-panel.across { grid-template-columns: minmax(200px, 1fr) minmax(300px, 1.6fr) auto; }
+  .ops-panel.across { grid-template-columns: minmax(180px, 1fr) minmax(300px, 1.6fr) minmax(190px, 250px); }
 }
 .ops-panel .small { font-size: 12px; margin: 0; }
 .ops-panel .big { font-size: 22px; font-weight: 600; letter-spacing: 0.01em; }
@@ -1059,7 +1148,7 @@ details.menu .menu-body hr { border: none; border-top: 1px solid var(--line); ma
   align-content: start;
 }
 .ops-form label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted); min-width: 0; }
-.ops-form input, .ops-form select { font-size: 13px; padding: 4px 6px; min-width: 0; }
+.ops-form input, .ops-form select { font-size: 13px; padding: calc(var(--field-py) - 1px) 6px; min-width: 0; }
 .ops-form .call, .ops-form .name, .ops-form .comment, .ops-conditions, .ops-actions, .ops-messages { grid-column: 1 / -1; }
 .ops-form .callsign-input { font-size: 20px; font-weight: 700; padding: 6px 8px; letter-spacing: 0.04em; }
 .ops-panel.across .ops-form { grid-template-columns: 2fr 0.8fr 0.8fr 1.6fr; }
@@ -1505,3 +1594,154 @@ fieldset.station-bands p { margin: 0; }
 .iota-strength.likely { background: var(--panel); font-weight: 600; }
 .iota-strength.possible { color: var(--muted); border-style: dashed; }
 label.button-like { display: inline-flex; align-items: center; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; background: var(--panel); }
+
+/* While WSJT-X works the station in the form it logs the QSO, so the form is for reading:
+   the fields look like text rather than places to type. */
+.ws-strip { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-size: 12px; margin: 0; grid-column: 1 / -1; }
+.ws-tag {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  padding: 1px 6px; border-radius: 4px; background: var(--accent); color: var(--accent-text);
+}
+:is(.ops-form, .entry) :is(input[readonly], select:disabled) {
+  background: transparent; border-style: dashed; opacity: 1; color: var(--text);
+}
+
+/* The companion strip and the log bar (App.svelte): a slim top bar, and the operating panel
+   filling the window. */
+.topbar.slim { height: calc(var(--topbar-h) - 8px); gap: 10px; padding: 0 10px; }
+.topbar.slim .grow { flex: 1; }
+.topbar.slim .slim-clock { font-size: 13px; display: inline; }
+.topbar.slim .slim-name { font-size: 12px; }
+.topbar.slim .rig-readout { font-size: 13px; }
+.strip-tabs.topbar { height: auto; padding: 0 4px; gap: 0; }
+.strip-tabs .tabs { height: calc(var(--topbar-h) - 10px); }
+.workspace.in-strip, .workspace.in-bar { flex-direction: column; }
+.workspace.in-strip > main { padding: var(--main-pad); gap: var(--main-pad); }
+.ops-panel.in-strip { flex: 1 1 auto; width: 100%; flex-direction: column; border: 0; }
+.ops-panel.in-bar {
+  flex: 1 1 auto; width: 100%; border: 0;
+  display: grid; gap: 6px 14px; padding: 8px 12px; align-items: start;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "radio form";
+}
+.ops-panel.in-bar .ops-clock { display: none; }
+.ops-panel.in-bar .ops-radio { grid-area: radio; min-width: 150px; }
+.ops-panel.in-bar .ops-form { grid-area: form; grid-template-columns: 1.4fr 0.5fr 0.5fr 1.2fr 1fr 0.8fr 1.6fr; }
+.ops-panel.in-bar .ops-form :is(.call, .name, .comment) { grid-column: auto; }
+.ops-panel.in-bar .ops-form :is(.ops-conditions) { grid-column: 1 / 4; }
+.ops-panel.in-bar .ops-form :is(.ops-actions) { grid-column: 4 / -1; }
+.ops-panel.in-bar .ops-form .callsign-input { font-size: 17px; padding: 3px 8px; }
+.ops-panel.in-bar .ops-check { display: none; }
+/* A wide bar has room for the station against the log, beside the form. */
+@media (min-width: 1200px) {
+  .ops-panel.in-bar { grid-template-columns: auto minmax(0, 1fr) minmax(260px, 0.5fr); grid-template-areas: "radio form check"; }
+  .ops-panel.in-bar .ops-check { display: block; grid-area: check; max-height: 100%; overflow: auto; }
+}
+
+/* The forecast folded for the log forms (PathForecast `folded`): the bands as buttons, each
+   showing its next 24 hours in the strip below. Buttons only change what is shown. */
+.pf-pick { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.pf-choice {
+  display: inline-flex; align-items: center; gap: 4px; padding: calc(var(--ctl-py) - 2px) 8px; font-size: 12px;
+  background: var(--panel); border: 1px solid var(--line); color: var(--text);
+}
+.pf-choice:hover { background: color-mix(in srgb, var(--map-coverage) 14%, var(--panel)); }
+.pf-choice .pf-pct { color: var(--muted); }
+.pf-choice[aria-checked="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+.pf-choice[aria-checked="true"] .pf-pct { color: var(--text); }
+.pf-ahead { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.pf-ahead-band { font-size: 11px; font-weight: 700; width: 3.2em; flex: none; }
+.pf-ahead-cells { flex: 1; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 1px; min-width: 0; }
+.pf-ahead-cell {
+  height: 12px; border-radius: 1.5px; position: relative;
+  border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  background: color-mix(in srgb, var(--map-coverage) var(--strength), transparent);
+}
+.pf-ahead-cell.now { outline: 1.5px solid var(--accent); }
+.pf-ahead-cell.grey::before { content: ""; position: absolute; top: -1px; right: -1px; border-top: 5px solid var(--accent); border-left: 5px solid transparent; }
+.pf-ahead-ticks { display: flex; justify-content: space-between; font-size: 9.5px; color: var(--muted); margin: 1px 0 0 calc(3.2em + 6px); }
+.pf-full { margin-left: auto; }
+
+/* DX Cluster on a narrow screen: mode and band chips behind one button, and the spotter and
+   comment columns left out of the table. */
+.filter-fold { position: relative; }
+.filter-fold > summary {
+  margin: 0; list-style: none; cursor: pointer; padding: calc(var(--ctl-py) - 1px) 12px; border-radius: 999px; font-size: 12.5px;
+  background: var(--panel-2); border: 1px solid var(--line); white-space: nowrap;
+}
+.filter-fold > summary::-webkit-details-marker { display: none; }
+.filter-fold[open] > summary { border-color: var(--accent); }
+.filter-fold-body {
+  position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: min(340px, 80vw);
+  display: flex; flex-direction: column; gap: 8px; padding: 10px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / 0.3);
+}
+@container screen (max-width: 760px) {
+  .table-wrap.spots :is(th, td):is(:nth-child(7), :nth-child(8)) { display: none; }
+  .filters { gap: 6px 10px; margin: 6px 0; }
+  .filters .view-controls { margin-left: 0; }
+}
+@container screen (max-width: 520px) {
+  .table-wrap.spots :is(th, td):is(:nth-child(1), :nth-child(6)) { display: none; }
+  .cards { grid-template-columns: 1fr; }
+}
+/* A short window: the worked-before list and other notes take less height. */
+@media (max-height: 560px) {
+  .wb-scroll { max-height: 4.6em; }
+}
+
+/* The map on a narrow screen: shading and propagation behind one button (MapView). */
+.map-panel.folded-controls > .map-toolbar { gap: 6px 8px; }
+.map-panel.folded-controls > .map-toolbar > h2 { display: none; }
+.map-fold { position: relative; }
+.map-fold > summary {
+  margin: 0; list-style: none; cursor: pointer; padding: calc(var(--ctl-py) - 1px) 10px; font-size: 12.5px; white-space: nowrap;
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.map-fold > summary::-webkit-details-marker { display: none; }
+.map-fold[open] > summary { border-color: var(--accent); }
+.map-fold-body {
+  position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: min(360px, 86vw);
+  display: flex; flex-direction: column; gap: 10px; padding: 10px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / 0.3);
+}
+.map-fold-body :is(.shade-controls, .prop-controls) { flex-wrap: wrap; }
+.ops-panel.in-bar .ops-form .call { align-self: end; }
+/* Half a laptop screen or less: the panel below the screens puts the time beside the radio
+   along the top, and the form beside the station check, so nothing is cut off at the side. */
+@media (max-width: 759px) {
+  .ops-panel.across {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    grid-template-areas: "clock radio" "form check";
+  }
+  .ops-panel.across .big { font-size: 18px; }
+}
+/* New QSO in the companion strip: the contact fields two to a row. */
+@container screen (max-width: 520px) {
+  fieldset.entry-contact {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "call call"
+      "sent rcvd"
+      "name name"
+      "qth grid"
+      "country country"
+      "comment comment"
+      "source source"
+      "note note";
+  }
+}
+
+/* Layout profiles (Settings, Layout and appearance). */
+.profile-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.profile-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius); }
+.profile-list li.current { border-color: var(--accent); }
+.profile-list .profile-name { font-weight: 600; }
+.profile-list .grow { flex: 1; }
+.profile-new { display: flex; gap: 8px; max-width: 520px; }
+.profile-new input { flex: 1; }
+.profile-new button { flex: none; }
+
+/* Open a screen in its own window (PopOutButton). */
+.popout-button { width: 30px; padding: 0; display: inline-grid; place-items: center; }
+.popout-button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

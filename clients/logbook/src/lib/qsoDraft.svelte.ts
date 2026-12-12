@@ -96,6 +96,13 @@ export class QsoDraft {
    *  form still holds it. WSJT-X logs that QSO itself; the form shows its details. */
   fromWorking = $state("");
 
+  /** The form holds the station WSJT-X is working, which logs the QSO itself: the form only
+   *  shows its details (lookup, worked before, the forecast), read-only, and isn't logged
+   *  from here. Clear gives the form back for a QSO by hand. */
+  get wsOwned(): boolean {
+    return !this.editing && !!this.fromWorking && this.callsign.trim().toUpperCase() === this.fromWorking;
+  }
+
   /** Following the radio right now: connected, tuned, and not overridden. */
   get radioLive(): boolean {
     return !this.editing && this.followRadio && app.rig?.link === "connected" && !!app.rig.freq_hz;
@@ -509,6 +516,10 @@ export class QsoDraft {
   /** Logs the QSO (or saves the edit). True when it worked. */
   async submit(): Promise<boolean> {
     this.logged = null;
+    if (this.wsOwned) {
+      this.problems = [`${app.wsjtx?.program ?? "WSJT-X"} logs this QSO itself. Clear the form (Esc) to log another by hand.`];
+      return false;
+    }
     const { qso, errors } = this.#qso();
     if (errors.length > 0) {
       this.problems = errors;

@@ -2,7 +2,18 @@
   import { onMount, untrack } from "svelte";
   import BrandMark from "./lib/BrandMark.svelte";
   import { toggleFullscreen } from "./lib/fullscreen";
-  import { bandForFreq, expireCallers, noteCaller, spotWithin, subscribeEvents, utcDate, utcTime, type Position } from "@shacksuite/ui";
+  import {
+    bandForFreq,
+    expireCallers,
+    noteCaller,
+    spotWithin,
+    subscribeEvents,
+    utcDate,
+    utcTime,
+    windowShape,
+    type Position,
+    type WindowShape,
+  } from "@shacksuite/ui";
   import { alertForStation, playCallAlert } from "./lib/alerts.svelte";
   import { ptt } from "./lib/ptt.svelte";
   import RadioView from "./lib/RadioView.svelte";
@@ -26,12 +37,32 @@
   import { layout, wideEnough } from "./lib/layoutPrefs.svelte";
   import { position } from "./lib/position.svelte";
   import { batched } from "./lib/batch";
+  import { snrTrends } from "./lib/snrTrend.svelte";
+  import TabBar from "./lib/TabBar.svelte";
+  import { display } from "./lib/display.svelte";
+  import { onPrefill, popoutView, POPOUT_TITLES } from "./lib/popout";
+
+  // A screen opened in a window of its own shows just that screen.
+  if (popoutView) app.tab = popoutView;
+  // QSOs started in those windows come to this one's log form.
+  $effect(() => (popoutView ? undefined : onPrefill((p) => app.logSpot(p))));
   // The QSO being entered lives for the whole session, so spots can be sent to it from any
   // screen.
-  import "./lib/qsoDraft.svelte";
+  import { draft } from "./lib/qsoDraft.svelte";
 
   let windowWidth = $state(window.innerWidth);
   let windowHeight = $state(window.innerHeight);
+
+  /** The window's shape (layoutShape in @shacksuite/ui): a normal window in three widths, a
+   *  narrow companion strip, or a short log bar. It changes a little past each step when the
+   *  window grows, so it doesn't flick between two at one size. */
+  let shape = $state<WindowShape>(windowShape(window.innerWidth, window.innerHeight));
+  $effect(() => {
+    const next = windowShape(windowWidth, windowHeight, untrack(() => shape));
+    if (next !== untrack(() => shape)) shape = next;
+  });
+  /** The top bar's tier: what it has room for. */
+  const tier = $derived(shape === "wide" || shape === "mid" ? shape : "narrow");
   /** Where the operating panel goes now: its setting, with `auto` decided by the window. */
   const panelPlace = $derived(
     layout.place === "auto" ? (wideEnough(windowWidth, windowHeight) ? "right" : "bottom") : layout.place,
@@ -55,34 +86,100 @@
     } else layout.panel = !layout.panel;
   }
 
-  const tabs = [
+  /** The screens, in order of importance: when they don't all fit, the last go into More. */
+  const tabs: readonly { id: TabId; label: string; short?: string; title?: string }[] = [
     { id: "log", label: "Log" },
-    { id: "entry", label: "New QSO" },
-    { id: "cluster", label: "DX Cluster" },
+    { id: "entry", label: "New QSO", short: "QSO" },
+    { id: "cluster", label: "DX Cluster", short: "Cluster" },
     { id: "map", label: "Map" },
     { id: "awards", label: "Awards" },
     { id: "wsjtx", label: "WSJT-X" },
     { id: "radio", label: "Radio" },
+    { id: "adif", label: "Import / Export", short: "Import" },
+    { id: "settings", label: "Settings" },
+    { id: "help", label: "Help", title: "The manual (F1 opens the page for the screen you are on)" },
+  ];
+
+  /** In the strip, the operating panel is a pane of its own, first, with the screens after it. */
+  type StripPane = TabId | "ops";
+  let stripPane = $state<StripPane>("ops");
+  const stripTabs: readonly { id: StripPane; label: string; short?: string; title?: string }[] = [
+    { id: "ops", label: "QSO", title: "The log form, the radio and the station against your log" },
+    { id: "cluster", label: "Spots" },
+    { id: "map", label: "Map" },
+    { id: "wsjtx", label: "WSJT-X" },
+    { id: "log", label: "Log" },
+    { id: "awards", label: "Awards" },
+    { id: "radio", label: "Radio" },
+    { id: "entry", label: "All fields", title: "The New QSO screen, with every field" },
     { id: "adif", label: "Import / Export" },
     { id: "settings", label: "Settings" },
     { id: "help", label: "Help" },
-  ] as const;
+  ];
 
-  function choose(id: (typeof tabs)[number]["id"]) {
+  function choose(id: TabId) {
     if (id === "help" && app.tab !== "help") app.helpReturn = app.tab;
     app.tab = id;
+    stripPane = id;
+  }
+  function chooseStrip(id: StripPane) {
+    if (id === "ops") stripPane = "ops";
+    else choose(id);
+  }
+  // Becoming the strip: the screen that was open, if the strip has a button for it near the
+  // front; otherwise (New QSO among them) the operating panel, which is the strip's log form.
+  $effect(() => {
+    if (shape !== "strip") return;
+    const tab = untrack(() => app.tab);
+    stripPane = (["cluster", "map", "wsjtx", "log"] as TabId[]).includes(tab) ? tab : "ops";
+  });
+  // A spot or decode clicked in the strip starts a QSO: show the form it filled in.
+  $effect(() => {
+    void draft.focusTick;
+    if (untrack(() => shape) === "strip") stripPane = "ops";
+  });
+
+  /** Ctrl 1 to 9: a screen by its place in the tabs. Ctrl + and Ctrl −: text size. */
+  function ctrlKey(event: KeyboardEvent): boolean {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return false;
+    if (/^[1-9]$/.test(event.key) && !popoutView) {
+      const list = shape === "strip" ? stripTabs : tabs;
+      const t = list[Number(event.key) - 1];
+      if (!t) return false;
+      event.preventDefault();
+      if (shape === "strip") chooseStrip(t.id);
+      else choose(t.id as TabId);
+      return true;
+    }
+    if (event.key === "+" || event.key === "=") {
+      event.preventDefault();
+      void display.stepZoom(1);
+      return true;
+    }
+    if (event.key === "-" || event.key === "_") {
+      event.preventDefault();
+      void display.stepZoom(-1);
+      return true;
+    }
+    if (event.key === "0") {
+      event.preventDefault();
+      void display.setZoomTo(1);
+      return true;
+    }
+    return false;
   }
 
   /** F1: the manual's chapter for this screen, or back from the manual to the screen.
    *  F2: the operating panel. F11: full screen. */
   function keydown(event: KeyboardEvent) {
     ptt.keydown(event);
+    if (ctrlKey(event)) return;
     if (event.key === "F11") {
       event.preventDefault();
       toggleFullscreen().catch((e) => app.showNotice(`Couldn't change full screen: ${e instanceof Error ? e.message : e}`, 6, true));
       return;
     }
-    if (event.key === "F2") {
+    if (event.key === "F2" && !popoutView) {
       // Shows or hides the operating panel.
       event.preventDefault();
       togglePanel();
@@ -150,15 +247,17 @@
         if (r.callers.length > 0 || app.callers.length > 0) {
           app.callers = r.callers;
           // No sound during a contact; the card waits until it is over.
-          if (r.isNew && !app.inQso) playCallAlert();
+          if (r.isNew && !app.inQso && !popoutView) playCallAlert();
         }
         // A new country, another country need or a watched station, heard: not one calling
         // us (that has its own sound), the one being worked, or ourselves.
         const heard = decode.heard;
         if (heard) heardBatch.push(heard);
+        const dial = app.wsjtx?.status?.dial_freq_hz;
+        // Every station's signal over time, for the sparklines on the WSJT-X cards.
+        snrTrends.note(decode, dial ? (bandForFreq(dial / 1e6) ?? null) : null);
         const own = (app.wsjtx?.status?.de_call || app.station?.callsign || "").toUpperCase();
-        if (heard && !decode.to_me && !decode.off_air && heard.call !== app.working && heard.call !== own) {
-          const dial = app.wsjtx?.status?.dial_freq_hz;
+        if (!popoutView && heard && !decode.to_me && !decode.off_air && heard.call !== app.working && heard.call !== own) {
           alertForStation({
             call: heard.call,
             band: dial ? bandForFreq(dial / 1e6) : null,
@@ -169,7 +268,7 @@
       },
       onSpot: (spot) => {
         // Spots listed for sh/dx are history, not news: only recent ones sound an alert.
-        if (!spotWithin(spot, 10)) return;
+        if (popoutView || !spotWithin(spot, 10)) return;
         alertForStation({ call: spot.dx_call, band: spot.band, tier: spot.tier, watch: spot.watch });
       },
     }),
@@ -228,51 +327,102 @@
   bind:innerHeight={windowHeight}
 />
 
-<header class="topbar">
+{#snippet radioReadout()}
+  {#if app.rig && app.rig.link !== "off"}
+    <button
+      class="rig-readout"
+      class:tx={app.rig.ptt}
+      class:down={app.rig.link !== "connected"}
+      onclick={() => choose("radio")}
+      title={app.rig.link === "connected" ? "The radio: open the Radio screen" : (app.rig.message ?? "The radio isn't connected")}
+    >
+      {#if app.rig.link === "connected" && app.rig.freq_hz}
+        <span class="mono">{formatFreq(app.rig.freq_hz)}</span>
+        <span>{app.rig.rig_mode ?? ""}</span>
+        {#if app.rig.ptt}<span class="tx-badge">TX</span>{/if}
+      {:else}
+        <span>Radio: {app.rig.link === "connecting" ? "connecting…" : "not connected"}</span>
+      {/if}
+    </button>
+  {/if}
+{/snippet}
+
+{#snippet connection()}
+  <span
+    class="conn"
+    class:ok={app.connection.state === "ok"}
+    class:down={app.connection.state === "down"}
+    title={app.connection.state === "down" ? app.connection.message : `Server ${app.serverUrl}`}
+  >
+    <span class="dot"></span>
+    <span class="conn-text">
+      {#if app.connection.state === "ok"}
+        Server {app.connection.health.server_version}
+      {:else if app.connection.state === "down"}
+        Server not reachable
+      {:else}
+        Connecting…
+      {/if}
+    </span>
+  </span>
+{/snippet}
+
+{#snippet undockButton()}
+  {#if display.dock !== "none"}
+    <button class="panel-toggle" onclick={() => void display.setDock("none")} title="Put the window back as it was before it was docked"
+      >Full window</button
+    >
+  {/if}
+{/snippet}
+
+{#if popoutView}
+  <!-- A screen in a window of its own: its name, the radio and the time; the main window has
+       the rest. -->
+  <header class="topbar slim" data-tier="narrow">
+    <BrandMark height={14} />
+    <span class="slim-name">{POPOUT_TITLES[popoutView]}</span>
+    {@render radioReadout()}
+    <span class="grow"></span>
+    <span class="clock slim-clock" title="Current UTC time, {utcDate(now)}">{utcTime(now).slice(0, 5)}Z</span>
+    {@render connection()}
+  </header>
+{:else if shape === "strip" || shape === "bar"}
+  <!-- The strip and the bar: just what is needed alongside WSJT-X. -->
+  <header class="topbar slim" data-tier="narrow" data-shape={shape}>
+    <BrandMark height={14} />
+    {#if shape === "bar"}<span class="muted slim-name">Log bar</span>{/if}
+    {@render radioReadout()}
+    <span class="grow"></span>
+    <span class="clock slim-clock" title="Current UTC time, {utcDate(now)}">{utcTime(now).slice(0, 5)}Z</span>
+    {@render undockButton()}
+    {@render connection()}
+  </header>
+  {#if shape === "strip"}
+    <nav class="strip-tabs topbar" data-tier="narrow">
+      <TabBar tabs={stripTabs} active={stripPane} choose={chooseStrip} />
+    </nav>
+  {/if}
+{:else}
+<header class="topbar" data-tier={tier}>
   <div class="brand">
     <BrandMark height={18} />
     <span class="brand-name">Shack Suite</span>
     <span class="brand-app">Logbook</span>
   </div>
 
-  <div class="tabs" role="tablist" aria-label="Views">
-    {#each tabs as t (t.id)}
-      <button
-        role="tab"
-        aria-selected={app.tab === t.id}
-        class:active={app.tab === t.id}
-        title={t.id === "help" ? "The manual (F1 opens the page for the screen you are on)" : undefined}
-        onclick={() => choose(t.id)}>{t.label}</button
-      >
-    {/each}
-  </div>
+  <TabBar {tabs} active={app.tab} short={tier !== "wide"} {choose} />
 
   <div class="status">
     <!-- With the operating panel shown, the radio and the clock are there instead. Stop TX is in
          the transmit strip below, on every screen. -->
-    {#if !panelShown && app.rig && app.rig.link !== "off"}
-      <button
-        class="rig-readout"
-        class:tx={app.rig.ptt}
-        class:down={app.rig.link !== "connected"}
-        onclick={() => (app.tab = "radio")}
-        title={app.rig.link === "connected" ? "The radio: open the Radio screen" : (app.rig.message ?? "The radio isn't connected")}
-      >
-        {#if app.rig.link === "connected" && app.rig.freq_hz}
-          <span class="mono">{formatFreq(app.rig.freq_hz)}</span>
-          <span>{app.rig.rig_mode ?? ""}</span>
-          {#if app.rig.ptt}<span class="tx-badge">TX</span>{/if}
-        {:else}
-          <span>Radio: {app.rig.link === "connecting" ? "connecting…" : "not connected"}</span>
-        {/if}
-      </button>
-    {/if}
+    {#if !panelShown}{@render radioReadout()}{/if}
     {#if app.station}
       <span class="callsign">{app.station.callsign}</span>
     {/if}
     {#if !panelShown}
       <span class="clock" title="Current UTC time, {utcDate(now)}"><span class="clock-date">{utcDate(now)}</span>{utcTime(now)} UTC</span>
     {/if}
+    {@render undockButton()}
     <button
       class="panel-toggle"
       aria-pressed={panelShown}
@@ -284,32 +434,17 @@
           : "Show the operating panel: log form, radio and clock (F2)"}
       >Panel</button
     >
-    <span
-      class="conn"
-      class:ok={app.connection.state === "ok"}
-      class:down={app.connection.state === "down"}
-      title={app.connection.state === "down" ? app.connection.message : app.serverUrl}
-    >
-      <span class="dot"></span>
-      <span class="conn-text">
-        {#if app.connection.state === "ok"}
-          Server {app.connection.health.server_version}
-        {:else if app.connection.state === "down"}
-          Server not reachable
-        {:else}
-          Connecting…
-        {/if}
-      </span>
-    </span>
+    {@render connection()}
   </div>
 </header>
+{/if}
 
 <TxBar />
 
 <!-- Short messages float over the screen, so nothing moves when one comes or goes. -->
 <div class="toasts" aria-live="polite">
   <!-- Stations calling you, while no contact is going on: during one, they wait. -->
-  {#if app.callers.length > 0 && !app.inQso}
+  {#if app.callers.length > 0 && !app.inQso && !popoutView}
     <div class="caller-alert" role="alert" aria-label="Stations calling you">
       {#each app.callers.slice(0, 3) as c (c.call)}
         <div class="caller">
@@ -341,9 +476,7 @@
   {/if}
 </div>
 
-<div class="workspace" class:across={panelAcross}>
-{#if panelShown && panelFirst}<OpsPanel shape={panelAcross ? "across" : "side"} />{/if}
-<main class:fill={FILL_TABS.includes(app.tab)}>
+{#snippet screen()}
   {#if app.connection.state === "down"}
     <div class="banner error" role="alert">
       {app.connection.message}
@@ -372,9 +505,32 @@
   {:else}
     <SettingsView />
   {/if}
-</main>
+{/snippet}
+
+{#if popoutView}
+  <div class="workspace">
+    <main class="fill">{@render screen()}</main>
+  </div>
+{:else if shape === "bar"}
+  <div class="workspace in-bar">
+    <OpsPanel shape="bar" />
+  </div>
+{:else if shape === "strip"}
+  <div class="workspace in-strip">
+    {#if stripPane === "ops"}
+      <OpsPanel shape="strip" />
+    {:else}
+      <main class:fill={FILL_TABS.includes(app.tab)}>{@render screen()}</main>
+    {/if}
+  </div>
+{:else}
+<div class="workspace" class:across={panelAcross}>
+{#if panelShown && panelFirst}<OpsPanel shape={panelAcross ? "across" : "side"} />{/if}
+<main class:fill={FILL_TABS.includes(app.tab)}>
+{@render screen()}</main>
 {#if panelShown && !panelFirst}<OpsPanel shape={panelAcross ? "across" : "side"} />{/if}
 </div>
+{/if}
 
 <!-- Over every screen: the menu a right-click on a station opens, and the card it leads to. -->
 <PropagationCard />

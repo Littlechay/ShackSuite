@@ -90,7 +90,7 @@
         <PathForecast to={spot} />
       </div>
     {:else if check}
-      <StationCheckCard {check} band={target.band ?? ""} grid={target.grid ?? ""} heard={target.heard ?? null} />
+      <StationCheckCard {check} band={target.band ?? ""} grid={target.grid ?? ""} heard={target.heard ?? null} foldForecast={false} />
     {:else if error}
       <p class="error-text small">Couldn't check {target.call}: {error}</p>
     {:else}

@@ -346,7 +346,7 @@ tries again after two minutes.
 ### The operating panel takes too much room
 
 Press <kbd>F2</kbd> (or **Panel** in the top bar) to hide it, and again to bring it back. On a
-squarer screen **Settings, Appearance** can put it at a side instead of below, or the other way
+squarer screen **Settings, Layout and appearance** can put it at a side instead of below, or the other way
 round. See [The operating panel](03-new-qso.md#the-operating-panel).
 
 ## Still stuck?

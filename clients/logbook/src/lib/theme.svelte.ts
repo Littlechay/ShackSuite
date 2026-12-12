@@ -1,19 +1,19 @@
 // The colour theme: follow the system, or always light, or always dark. Kept in local storage
 // like the server address, since it is a choice for this computer.
 //
-// The chosen theme is applied as `data-theme="light"` or `"dark"` on the <html> element;
-// app.css keys its light colours on that. public/theme-init.js applies it before the first
+// The chosen theme is applied as `data-theme="light"`, `"dark"` or `"contrast"` (high
+// contrast) on the <html> element; app.css keys its colours on that. public/theme-init.js applies it before the first
 // paint, and this module keeps it up to date afterwards, including when the system switches
 // between light and dark while "System" is chosen.
 
-export type ThemeChoice = "system" | "light" | "dark";
+export type ThemeChoice = "system" | "light" | "dark" | "contrast";
 
 const KEY = "shacksuite.theme";
 
 function load(): ThemeChoice {
   try {
     const stored = localStorage.getItem(KEY);
-    return stored === "light" || stored === "dark" ? stored : "system";
+    return stored === "light" || stored === "dark" || stored === "contrast" ? stored : "system";
   } catch {
     return "system";
   }
@@ -34,7 +34,7 @@ class Theme {
   }
 
   /** The theme actually shown. */
-  get resolved(): "light" | "dark" {
+  get resolved(): "light" | "dark" | "contrast" {
     if (this.choice !== "system") return this.choice;
     return this.#systemLight ? "light" : "dark";
   }

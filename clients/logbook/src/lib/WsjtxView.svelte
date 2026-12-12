@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PopOutButton from "./PopOutButton.svelte";
   import { onMount, untrack } from "svelte";
   import {
     ACTIVITY_LABEL,
@@ -24,6 +25,7 @@
   } from "@shacksuite/ui";
   import { app } from "./state.svelte";
   import { propCard } from "./propCard.svelte";
+  import { snrTrends } from "./snrTrend.svelte";
   import NeedTags from "./NeedTags.svelte";
   import StationCard from "./StationCard.svelte";
   import TierKey from "./TierKey.svelte";
@@ -242,6 +244,7 @@
       <span>{statusText}</span>
     </div>
     <div class="head-actions">
+      <PopOutButton view="wsjtx" />
       <button onclick={() => (settingsOpen = !settingsOpen)} aria-expanded={settingsOpen}>
         Listener settings
       </button>
@@ -374,6 +377,8 @@
               onclick={() => void app.callInWsjtx(st.call)}
               oncontextmenu={(e) => propCard.openMenu(e, { call: st.call, heard: st.heard.position, grid: st.heard.grid, band: wsjtxBand, mode: link?.status?.mode })}
               path={{ band: wsjtxBand, mode: link?.status?.mode ?? "FT8", at: st.heard.position }}
+              trend={snrTrends.get(st.call)}
+              trendBreakMs={period * 6 * 1000}
             />
           </div>
         {:else}
@@ -460,7 +465,9 @@
     <p class="muted note">
       Contacts you log in {link?.program ?? "WSJT-X"} are added to the Log automatically, and merged if the
       same contact is already there. Status and country are for the station sending each message; the
-      coloured bar says what it would add to your log.
+      coloured bar says what it would add to your log. On a station card, the small line beside the
+      signal report traces that station's signal for as long as you have been hearing it on this band
+      (louder is higher; hover it for the figures).
       <strong>Call</strong> (or double-click a row) asks {link?.program ?? "WSJT-X"} to answer that station, as
       double-clicking it there would; this needs <em>Accept UDP requests</em> ticked in its Settings,
       Reporting.

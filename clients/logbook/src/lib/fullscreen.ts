@@ -2,9 +2,14 @@
 // hiding the title bar and the taskbar; in a plain browser (`npm run dev`), the browser's own
 // full screen.
 
-type TauriInternals = { invoke: (cmd: string, args: Record<string, unknown>) => Promise<unknown> };
+type TauriInternals = {
+  invoke: (cmd: string, args: Record<string, unknown>) => Promise<unknown>;
+  metadata?: { currentWindow?: { label?: string } };
+};
 
-const WINDOW = "main";
+/** This window: the main one, or a screen opened in its own (popout.ts). */
+const WINDOW =
+  (globalThis as { __TAURI_INTERNALS__?: TauriInternals }).__TAURI_INTERNALS__?.metadata?.currentWindow?.label ?? "main";
 
 /** Switches full screen on or off. */
 export async function toggleFullscreen(): Promise<void> {

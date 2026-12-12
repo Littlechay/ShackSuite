@@ -23,6 +23,9 @@
   });
   const d = $derived(editDraft ?? draft);
   const editing = $derived(d.editing);
+  /** WSJT-X is working the station in the form and logs the QSO: the form is for reading. */
+  const ro = $derived(d.wsOwned);
+  const program = $derived(app.wsjtx?.program ?? "WSJT-X");
 
   let callsignInput: HTMLInputElement | undefined = $state();
   $effect(() => {
@@ -101,7 +104,7 @@
              other fields are placed around them by the grid. -->
         <label class="f-call">
           Callsign
-          <input
+          <input readonly={ro}
             class="mono callsign-input"
             bind:this={callsignInput}
             bind:value={d.callsign}
@@ -115,31 +118,31 @@
         </label>
         <label class="f-sent">
           RST sent
-          <input class="mono rst" bind:value={d.rstSent} autocomplete="off" />
+          <input readonly={ro} class="mono rst" bind:value={d.rstSent} autocomplete="off" />
         </label>
         <label class="f-rcvd">
           RST received
-          <input class="mono rst" bind:value={d.rstRcvd} autocomplete="off" onkeydown={toLog} />
+          <input readonly={ro} class="mono rst" bind:value={d.rstRcvd} autocomplete="off" onkeydown={toLog} />
         </label>
         <label class="f-comment">
           Comment
-          <input bind:value={d.comment} autocomplete="off" />
+          <input readonly={ro} bind:value={d.comment} autocomplete="off" />
         </label>
         <label class="f-name">
           Name
-          <input bind:value={d.name} autocomplete="off" class:from-log={d.fromLog.includes("name")} />
+          <input readonly={ro} bind:value={d.name} autocomplete="off" class:from-log={d.fromLog.includes("name")} />
         </label>
         <label class="f-qth">
           QTH
-          <input bind:value={d.qth} autocomplete="off" class:from-log={d.fromLog.includes("qth")} />
+          <input readonly={ro} bind:value={d.qth} autocomplete="off" class:from-log={d.fromLog.includes("qth")} />
         </label>
         <label class="f-grid">
           Grid
-          <input class="mono" bind:value={d.grid} autocomplete="off" spellcheck="false" placeholder="IO91wm" class:from-log={d.fromLog.includes("grid")} />
+          <input readonly={ro} class="mono" bind:value={d.grid} autocomplete="off" spellcheck="false" placeholder="IO91wm" class:from-log={d.fromLog.includes("grid")} />
         </label>
         <label class="f-country">
           Country
-          <input bind:value={d.country} autocomplete="off" class:from-log={d.fromLog.includes("country") || d.countryFromCty} />
+          <input readonly={ro} bind:value={d.country} autocomplete="off" class:from-log={d.fromLog.includes("country") || d.countryFromCty} />
         </label>
         {#if !editing}
           <div class="f-source small" aria-live="polite">
@@ -170,10 +173,10 @@
             {/if}
           </div>
         {/if}
-        {#if !editing && d.fromWorking && d.callsign.trim().toUpperCase() === d.fromWorking}
-          <p class="f-note muted small">
-            Working {d.fromWorking} in {app.wsjtx?.program ?? "WSJT-X"}, which logs this QSO itself: shown here for its
-            details. Logging it here too would add it twice.
+        {#if ro}
+          <p class="f-note ws-strip" role="status">
+            <span class="ws-tag">In {program}</span>
+            <span class="muted">{program} logs this QSO itself, so the form is read-only: shown for its details. Clear (Esc) to log another by hand.</span>
           </p>
         {/if}
       </fieldset>
@@ -203,7 +206,7 @@
       </legend>
       <label>
         Band
-        <select bind:value={d.band} onchange={() => d.byHand()}>
+        <select disabled={ro} bind:value={d.band} onchange={() => d.byHand()}>
           <option value="">(none)</option>
           {#each BAND_LIST as b (b)}
             <option value={b}>{b}</option>
@@ -212,7 +215,7 @@
       </label>
       <label>
         Frequency (MHz)
-        <input
+        <input readonly={ro}
           class="mono"
           bind:value={d.freq}
           oninput={() => {
@@ -226,7 +229,7 @@
       </label>
       <label>
         Mode
-        <select
+        <select disabled={ro}
           value={d.mode}
           onchange={(e) => {
             d.byHand();
@@ -240,7 +243,7 @@
       </label>
       <label>
         Submode
-        <input bind:value={d.submode} oninput={() => d.byHand()} list="submodes" autocomplete="off" placeholder="USB" />
+        <input readonly={ro} bind:value={d.submode} oninput={() => d.byHand()} list="submodes" autocomplete="off" placeholder="USB" />
         <datalist id="submodes">
           <option value="USB"></option>
           <option value="LSB"></option>
@@ -248,7 +251,7 @@
       </label>
       <label>
         Power (W)
-        <input class="mono" bind:value={d.power} inputmode="decimal" autocomplete="off" />
+        <input readonly={ro} class="mono" bind:value={d.power} inputmode="decimal" autocomplete="off" />
       </label>
     </fieldset>
 
@@ -256,15 +259,15 @@
       <legend>Time (UTC)</legend>
       <label>
         Date
-        <input class="mono" bind:value={d.date} oninput={() => (d.live = false)} placeholder="YYYY-MM-DD" />
+        <input readonly={ro} class="mono" bind:value={d.date} oninput={() => (d.live = false)} placeholder="YYYY-MM-DD" />
       </label>
       <label>
         Time
-        <input class="mono" bind:value={d.time} oninput={() => (d.live = false)} placeholder="HH:MM" />
+        <input readonly={ro} class="mono" bind:value={d.time} oninput={() => (d.live = false)} placeholder="HH:MM" />
       </label>
       {#if !editing}
         <div class="live">
-          <button type="button" onclick={() => (d.live = true)} disabled={d.live}>
+          <button type="button" onclick={() => (d.live = true)} disabled={d.live || ro}>
             {d.live ? "Following the clock" : "Use current time"}
           </button>
         </div>
@@ -273,7 +276,7 @@
     </div>
 
     <div class="actions">
-      <button class="primary" type="submit" bind:this={logButton} disabled={d.busy || !app.connected}>
+      <button class="primary" type="submit" bind:this={logButton} disabled={d.busy || !app.connected || ro}>
         {#if editing}{d.busy ? "Saving…" : "Save changes"}{:else}{d.busy ? "Logging…" : "Log QSO"}{/if}
       </button>
       {#if editing}

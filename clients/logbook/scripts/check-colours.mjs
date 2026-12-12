@@ -1,4 +1,4 @@
-// Checks the Logbook's colours for legibility and for colour blindness, in both themes.
+// Checks the Logbook's colours for legibility and for colour blindness, in every theme.
 //
 //   node scripts/check-colours.mjs            (or: npm run check:colours)
 //
@@ -65,14 +65,16 @@ function over(hex, rgba) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The two themes, read from app.css
+// The three themes, read from app.css (high contrast is the dark theme with its own overrides)
 
 function themes() {
   const varsIn = (text) => Object.fromEntries([...text.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
   const start = css.indexOf(':root[data-theme="light"]');
   const dark = varsIn(css.slice(0, start));
   const light = { ...dark, ...varsIn(css.slice(start, css.indexOf("\n}\n", start))) };
-  return { dark, light };
+  const hc = css.indexOf(':root[data-theme="contrast"]');
+  const contrast = { ...dark, ...varsIn(css.slice(hc, css.indexOf("\n}\n", hc))) };
+  return { dark, light, "high contrast": contrast };
 }
 
 // ---------------------------------------------------------------------------------------------

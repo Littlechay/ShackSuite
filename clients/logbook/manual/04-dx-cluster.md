@@ -146,6 +146,11 @@ The filters above the list combine: a spot is shown only if it passes all of the
   click again to turn one off. With none chosen, every mode is shown, including spots whose mode
   isn't known. With any chosen, spots with no known mode are hidden.
 - **Band chips** (160m to 70cm): the same, for bands.
+
+  On a narrow screen, such as half of a laptop screen or the companion strip, the mode and band
+  chips fold into one button, **Filters**, which says how many of each are chosen (*Filters ·
+  3 modes · 6 bands*). Click it for the chips. The spotter and comment columns are left out of
+  the table there, so the rest fits.
 - **Callsign**: a callsign or pattern. Without wildcards it matches the start, so `VP8` finds
   `VP8LP` and `VP8/G4ABC`. `*` matches any run of characters and `?` any single character; with
   a wildcard the whole callsign must match, so `*/P` finds portables and `G?ABC` finds `G4ABC`

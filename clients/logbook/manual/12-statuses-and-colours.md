@@ -173,7 +173,7 @@ Nothing in the Logbook is shown by colour alone.
   always named in the toolbar, the key and the readout, and showing one or two bands at a time
   removes any doubt.
 - **Text** meets the WCAG 2 AA contrast level (4.5 to 1) against every background it appears on,
-  in both themes.
+  in every theme.
 - **Map marks** meet the 3 to 1 contrast level for non-text graphics against the ring they sit
   on.
 - **Colours that must be told apart**, such as needed and worked, or confirmed and unconfirmed,
@@ -185,4 +185,4 @@ anything harder to read is caught. If you still find two things hard to tell apa
 report it: that is a bug.
 
 The **dark theme** uses its own colours, checked in the same way, rather than simply inverting
-the light ones. See [Appearance](09-settings.md#appearance).
+the light ones, and the **high contrast** theme is checked the same way too. See [Layout and appearance](09-settings.md#layout-and-appearance).

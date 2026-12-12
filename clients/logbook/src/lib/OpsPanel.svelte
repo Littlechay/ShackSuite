@@ -19,8 +19,12 @@
   import { draft as d } from "./qsoDraft.svelte";
   import StationCheckCard from "./StationCheckCard.svelte";
 
-  /** `side`: a column beside the screens; `across`: a strip above or below them. */
-  let { shape }: { shape: "side" | "across" } = $props();
+  /** `side`: a column beside the screens; `across`: a strip above or below them; `strip`:
+   *  the whole of a narrow companion window; `bar`: the whole of a short log bar. */
+  let { shape }: { shape: "side" | "across" | "strip" | "bar" } = $props();
+  /** While WSJT-X works the station in the form, it logs the QSO: the form is for reading. */
+  const ro = $derived(d.wsOwned);
+  const program = $derived(app.wsjtx?.program ?? "WSJT-X");
 
   let now = $state(new Date());
   $effect(() => {
@@ -107,7 +111,7 @@
   }
 </script>
 
-<aside class="ops-panel {shape}" aria-label="Operating panel">
+<aside class="ops-panel {shape === 'bar' ? 'in-bar' : shape === 'strip' ? 'in-strip' : shape}" aria-label="Operating panel">
   <section class="ops-clock" aria-label="Time">
     <div class="utc">
       <span class="mono big">{utcTime(now)}</span><span class="unit">UTC</span>
@@ -159,7 +163,13 @@
 
   <!-- Esc in any field clears the QSO; Enter logs it. -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <form class="ops-form" onsubmit={submit} onkeydown={formKey} aria-label="Log a QSO">
+  <form class="ops-form" class:ws-owned={ro} onsubmit={submit} onkeydown={formKey} aria-label="Log a QSO">
+    {#if ro}
+      <div class="ws-strip" role="status">
+        <span class="ws-tag">In {program}</span>
+        <span class="muted">{program} logs this QSO: shown for its details.</span>
+      </div>
+    {/if}
     <label class="call">
       <span class="visually-hidden">Callsign</span>
       <input
@@ -169,6 +179,7 @@
         oninput={() => d.callsignTyped()}
         onblur={() => void d.runLookup()}
         placeholder="Callsign"
+        readonly={ro}
         autocomplete="off"
         autocapitalize="characters"
         spellcheck="false"
@@ -177,32 +188,33 @@
     </label>
     <label class="rst">
       <span>Sent</span>
-      <input class="mono" bind:value={d.rstSent} autocomplete="off" />
+      <input class="mono" bind:value={d.rstSent} autocomplete="off" readonly={ro} />
     </label>
     <label class="rst">
       <span>Rcvd</span>
-      <input class="mono" bind:value={d.rstRcvd} autocomplete="off" onkeydown={toLog} />
+      <input class="mono" bind:value={d.rstRcvd} autocomplete="off" onkeydown={toLog} readonly={ro} />
     </label>
     <label class="name">
       <span>Name</span>
-      <input bind:value={d.name} autocomplete="off" />
+      <input bind:value={d.name} autocomplete="off" readonly={ro} />
     </label>
     <label class="qth">
       <span>QTH</span>
-      <input bind:value={d.qth} autocomplete="off" />
+      <input bind:value={d.qth} autocomplete="off" readonly={ro} />
     </label>
     <label class="grid">
       <span>Grid</span>
-      <input class="mono" bind:value={d.grid} autocomplete="off" spellcheck="false" />
+      <input class="mono" bind:value={d.grid} autocomplete="off" spellcheck="false" readonly={ro} />
     </label>
     <label class="comment">
       <span>Comment</span>
-      <input bind:value={d.comment} autocomplete="off" />
+      <input bind:value={d.comment} autocomplete="off" readonly={ro} />
     </label>
     <div class="ops-conditions">
       <select
         bind:value={d.band}
         onchange={() => d.byHand()}
+        disabled={ro}
         aria-label="Band"
         title={d.radioLive ? "Following the radio" : "Band"}
       >
@@ -216,6 +228,7 @@
           d.freqChanged();
         }}
         inputmode="decimal"
+        readonly={ro}
         placeholder="MHz"
         aria-label="Frequency, MHz"
       />
@@ -225,6 +238,7 @@
           d.byHand();
           d.changeMode(e.currentTarget.value);
         }}
+        disabled={ro}
         aria-label="Mode"
       >
         {#each COMMON_MODES as m (m)}<option value={m}>{m}</option>{/each}
@@ -232,8 +246,12 @@
       <span class="mono time" title={d.live ? "Following the clock" : "Time typed on the New QSO screen"}>{d.time.slice(0, 5)}</span>
     </div>
     <div class="ops-actions">
-      <button class="primary" type="submit" bind:this={logButton} disabled={d.busy || !app.connected}>{d.busy ? "Logging…" : "Log"}</button>
-      <button type="button" onclick={() => d.clear()} title="Start afresh (Esc)">Clear</button>
+      {#if ro}
+        <button type="button" onclick={() => d.clear()} title="Let {program} carry on, and clear the form for a QSO by hand (Esc)">Clear</button>
+      {:else}
+        <button class="primary" type="submit" bind:this={logButton} disabled={d.busy || !app.connected}>{d.busy ? "Logging…" : "Log"}</button>
+        <button type="button" onclick={() => d.clear()} title="Start afresh (Esc)">Clear</button>
+      {/if}
       <button type="button" class="link" onclick={() => (app.tab = "entry")} title="The full form: power, submode, date and time">
         More fields
       </button>
@@ -250,11 +268,6 @@
       {/if}
     </div>
     <div class="ops-messages" aria-live="polite">
-      {#if d.fromWorking && d.callsign.trim().toUpperCase() === d.fromWorking}
-        <p class="muted small">
-          Working {d.fromWorking} in {app.wsjtx?.program ?? "WSJT-X"}, which logs it: shown here for its details.
-        </p>
-      {/if}
       {#if d.logged}<p class="ok-text small">{d.logged}</p>{/if}
       {#if d.problems.length > 0}
         <p class="error-text small" role="alert">{d.problems.join("; ")}</p>
@@ -275,7 +288,12 @@
       <p class="muted small">Looking {d.callsign} up…</p>
     {:else if !d.callsign && workingCheck}
       <p class="muted small working-label">Working <strong class="mono">{workingCheck.call}</strong> in {app.wsjtx?.program ?? "WSJT-X"}</p>
-      <StationCheckCard check={workingCheck} grid={app.wsjtx?.status?.dx_grid ?? ""} compact />
+      <StationCheckCard
+        check={workingCheck}
+        grid={app.wsjtx?.status?.dx_grid ?? ""}
+        band={app.wsjtx?.status ? (bandForFreq(app.wsjtx.status.dial_freq_hz / 1e6) ?? "") : ""}
+        compact
+      />
     {:else}
       <p class="muted small hint">
         Type a callsign, or click a spot, card or decode, to see what it would add and when you last worked it.

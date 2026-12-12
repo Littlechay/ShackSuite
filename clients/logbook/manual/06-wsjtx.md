@@ -139,7 +139,7 @@ right, above the list, help:
 
   | Where | What |
   |---|---|
-  | Top | The callsign, and its latest signal report in dB |
+  | Top | The callsign, its signal over time (below), and its latest signal report in dB |
   | Second line | Its country, and the distance from you (or its locator, if your own isn't set) |
   | Third line | What it is doing (below), its audio frequency, and how long ago it was last heard |
   | Forecast | The chance your signal reaches it now on this band, and **● heard** if the band has been heard on the path in the last 30 minutes. See [the forecast line](04-dx-cluster.md#busy-bands-compact-rows-and-station-cards) |
@@ -162,6 +162,17 @@ right, above the list, help:
   The table lists every decode, so it shows a station once for each message heard; the cards
 show each station once. A station drops off the cards after eight periods (two minutes for FT8) without a decode, and its card
   gets a dotted edge once it hasn't been heard for two periods.
+
+  The **small line between the callsign and the signal report** traces the station's signal for
+  as long as you have been hearing it on this band: time runs left to right, louder is higher, and
+  the dot at the right end is the latest report. A gap in the line is a few periods without a
+  decode. Hover over it for the figures (how long it has been heard, the weakest and strongest
+  reports, and whether it is rising, falling or steady). A station heard once shows just the dot.
+  The line is scaled to each station, at least 10 dB top to bottom, so a steady signal stays
+  flat; compare stations by their reports, not by the height of their lines. The history
+  starts afresh when you change band, and for a station not heard for 15 minutes. It is kept
+  while the Logbook is open, whichever tab you are on, and filled in from the server's recent
+  decodes when the Logbook starts.
 
 Cards can be sorted by **Most needed**, **Strongest signal**, **Furthest away**, **Audio
 frequency** (which puts them in the same order as the waterfall) or **Most recently heard**.

@@ -84,7 +84,10 @@ From left to right:
 
 - **Shack Suite Logbook**, the program's name.
 - **The tabs**: Log, New QSO, DX Cluster, Map, Awards, WSJT-X, Radio, Import / Export,
-  Settings and Help. Click one to change screen.
+  Settings and Help. Click one to change screen, or press <kbd>Ctrl</kbd>+<kbd>1</kbd> to
+  <kbd>Ctrl</kbd>+<kbd>9</kbd> for the first nine. When they don't all fit, the last ones go into
+  **More** at the end of the row, and come back as the window widens. The screen you are on is
+  always in the row.
 - **The radio**, once rig control is set up: its frequency and mode, and **TX** while
   transmitting. Click it to go to the Radio tab.
 - **Your callsign**, once it has been set in Settings.
@@ -92,6 +95,37 @@ From left to right:
 - **The server status**: a green dot and *Server* with its version when connected; *Connecting…*
   while it is looking; a red dot and *Server not reachable* when it cannot be found. Point at it
   to see the server's address or the error.
+
+### Small screens and sharing the screen
+
+The Logbook fits itself to the size of its window, so it works on a laptop beside WSJT-X as well
+as full screen on a big monitor. Snap it to half the screen (<kbd>Win</kbd>+<kbd>←</kbd> or
+<kbd>→</kbd> on Windows), or drag its edge, and it changes shape as it goes:
+
+| Window | What changes |
+|---|---|
+| 1100 pixels wide and over | Everything shows in the top bar |
+| 760 to 1100 | The program's name, your callsign and the date go, and the tabs get shorter names (*QSO*, *Cluster*, *Import*) |
+| 520 to 760 (half of a laptop screen) | The clock goes from the top bar (the operating panel has it). The DX Cluster's mode and band chips, and the map's shading and propagation controls, fold into one button each. The transmit strip drops the message being sent |
+| Under 520 | The **companion strip**: a narrow window for beside WSJT-X. A row of buttons (QSO, Spots, Map, WSJT-X, Log, More) changes what it shows; **QSO** is the operating panel, filling the strip |
+| Under 300 high, 520 or more wide | The **log bar**: a short window, for along the bottom of the screen under WSJT-X. It is the log form in one row, the radio beside it and, on a wide screen, the station against your log |
+
+The shape changes a little past each width when the window grows, so a window left at one of
+these widths doesn't flick between two layouts. **Stop TX** stays in view at every size.
+
+**Settings, Layout and appearance** can dock the window as a side strip or a log bar for you,
+kept on top of WSJT-X, and put it back afterwards; it also has the size of the controls and the
+text, and layout profiles that keep whole setups (*Home shack*, *Portable*) under a name. See
+[Layout and appearance](09-settings.md#layout-and-appearance).
+
+### Screens in windows of their own
+
+The **Map**, **DX Cluster** and **WSJT-X** screens each have a button at the top right (a square
+with an arrow) that opens that screen in a window of its own, to put on a second screen or beside
+the Logbook. Click it again to bring that window to the front. The window shows just that screen,
+with the radio, the UTC time and the transmit strip, and keeps itself up to date from the server
+as the main window does. Double-clicking a spot or card there starts the QSO in the main window's
+log form. Alerts sound from the main window only, so you don't hear them twice.
 
 ### The transmit strip
 
