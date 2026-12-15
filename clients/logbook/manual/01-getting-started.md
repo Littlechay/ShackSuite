@@ -46,7 +46,9 @@ and **Run anyway**. On a Mac, the first time, right-click the app in Application
 Your log lives in your own data folder, not where the program is installed, so updating or
 removing the program leaves it alone (see [Where your data is](13-data-and-privacy.md#where-your-data-is)).
 
-Radio control needs [Hamlib](https://hamlib.github.io) installed; it isn't included.
+Radio control needs [Hamlib](https://hamlib.github.io), which isn't included. On Windows the
+Logbook can install it for you from the radio settings (see
+[Choosing Hamlib](07-radio.md#choosing-hamlib)).
 
 ## First run
 

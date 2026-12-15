@@ -215,8 +215,18 @@ async fn reads_tunes_and_keys_a_managed_radio() {
         })
     };
     let s = wait_for(&mut heard, "the time-out", |s| !s.ptt).await;
-    renew.abort();
     assert!(s.message.unwrap().contains("time-out"));
+    // The key still held doesn't key the radio again: it has to be let go first.
+    sleep(Duration::from_millis(1500)).await;
+    renew.abort();
+    assert!(!state.rig.state().ptt, "not keyed again by a held key");
+    let (status, body) = send(&app, "POST", "/api/v1/rig/ptt", json!({"on": true})).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(body["error"].as_str().unwrap().contains("let go"));
+    send(&app, "POST", "/api/v1/rig/ptt", json!({"on": false})).await;
+    let (status, _) = send(&app, "POST", "/api/v1/rig/ptt", json!({"on": true})).await;
+    assert_eq!(status, StatusCode::OK, "let go, it keys again");
+    send(&app, "POST", "/api/v1/rig/ptt", json!({"on": false})).await;
 
     // Off: rigctld is stopped.
     let mut off = managed(port);
@@ -255,8 +265,9 @@ async fn shares_an_external_rigctld_and_lists_models() {
     })
     .await;
     assert_eq!(
-        s.model_name, None,
-        "an external rigctld's model isn't known"
+        s.model_name.as_deref(),
+        Some("Hamlib Dummy"),
+        "an external rigctld describes its radio"
     );
     assert!(s.strength_db.is_some(), "the dummy has an S-meter");
 
@@ -288,4 +299,260 @@ async fn shares_an_external_rigctld_and_lists_models() {
             .iter()
             .any(|m| m["number"] == 2021 && m["maker"] == "Elecraft")
     );
+}
+
+/// The setting of a control in a state, as (value, read from the radio).
+fn control(s: &shackcore::rig::RigState, id: &str) -> Option<(f64, bool)> {
+    s.controls.get(id).and_then(|c| Some((c.value?, c.read)))
+}
+
+#[tokio::test]
+async fn describes_the_radio_and_sets_its_controls() {
+    if !have_rigctld() {
+        return;
+    }
+    let (app, state) = setup().await;
+    let mut heard = state.events.subscribe();
+    let port = free_port().await;
+    send(&app, "PUT", "/api/v1/rig/settings", managed(port)).await;
+    let s = wait_for(&mut heard, "the radio's controls", |s| {
+        s.link == RigLink::Connected && s.features.is_some()
+    })
+    .await;
+    let f = s.features.unwrap();
+    assert!(s.hamlib_version.is_some());
+    assert!(f.split.is_some() && f.rit.is_some() && f.xit.is_some());
+    assert!(f.levels.iter().any(|l| l.id == "level.PREAMP"));
+    assert!(f.funcs.iter().any(|l| l.id == "func.NB" && l.read));
+    assert!(f.bands.contains(&"20m".to_owned()));
+    let (status, caps) = send(&app, "GET", "/api/v1/rig/caps", Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(caps["model_name"], "Dummy");
+
+    // Split up 1 kHz from 145 MHz.
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/rig/control",
+        json!({"id": "split_offset", "value": 1000}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let s = wait_for(&mut heard, "split", |s| {
+        control(s, "split") == Some((1.0, true)) && control(s, "split_freq").is_some_and(|f| f.1)
+    })
+    .await;
+    assert_eq!(control(&s, "split_freq"), Some((145_001_000.0, true)));
+
+    // A function, a level and RIT: each read back from the radio.
+    for (req, id, want) in [
+        (json!({"id": "func.NB", "value": 1}), "func.NB", 1.0),
+        (
+            json!({"id": "level.PREAMP", "value": 10}),
+            "level.PREAMP",
+            10.0,
+        ),
+        (json!({"id": "rit", "value": -120}), "rit", -120.0),
+    ] {
+        let (status, body) = send(&app, "POST", "/api/v1/rig/control", req).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        wait_for(&mut heard, id, |s| control(s, id) == Some((want, true))).await;
+    }
+
+    // What the radio lacks, or can't take, is refused.
+    for req in [
+        json!({"id": "level.PREAMP", "value": 7}),
+        json!({"id": "func.NOPE", "value": 1}),
+        json!({"id": "band", "text": "3cm"}),
+        json!({"id": "vfo_op", "text": "BAND_UP"}),
+    ] {
+        let (status, _) = send(&app, "POST", "/api/v1/rig/control", req.clone()).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{req}");
+    }
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/api/v1/rig/control",
+        json!({"id": "func.NB; set_ptt 1", "value": 1}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn switches_bands_and_remembers_where_it_was() {
+    if !have_rigctld() {
+        return;
+    }
+    let (app, state) = setup().await;
+    let mut heard = state.events.subscribe();
+    send(
+        &app,
+        "PUT",
+        "/api/v1/rig/settings",
+        managed(free_port().await),
+    )
+    .await;
+    wait_for(&mut heard, "the radio", |s| {
+        s.link == RigLink::Connected && s.features.is_some()
+    })
+    .await;
+    let band = |b: &str| json!({"id": "band", "text": b});
+
+    // First time on 20 m: the usual phone frequency.
+    let (status, body) = send(&app, "POST", "/api/v1/rig/control", band("20m")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let s = wait_for(&mut heard, "20 m", |s| s.freq_hz == Some(14_200_000)).await;
+    assert_eq!(s.rig_mode.as_deref(), Some("USB"));
+    // Move about on 20 m, go to 40 m, and come back.
+    send(
+        &app,
+        "POST",
+        "/api/v1/rig/tune",
+        json!({"freq": "14025", "mode": "CW"}),
+    )
+    .await;
+    wait_for(&mut heard, "14.025", |s| s.freq_hz == Some(14_025_000)).await;
+    send(&app, "POST", "/api/v1/rig/control", band("40m")).await;
+    let s = wait_for(&mut heard, "40 m", |s| s.freq_hz == Some(7_100_000)).await;
+    assert_eq!(s.rig_mode.as_deref(), Some("LSB"));
+    send(&app, "POST", "/api/v1/rig/control", band("20m")).await;
+    let s = wait_for(&mut heard, "back on 20 m", |s| {
+        s.band.as_deref() == Some("20m")
+    })
+    .await;
+    assert_eq!(
+        (s.freq_hz, s.rig_mode.as_deref()),
+        (Some(14_025_000), Some("CW"))
+    );
+
+    // The memory is kept in the database.
+    let rows: Vec<(String, i64)> =
+        sqlx::query_as("SELECT band, freq_hz FROM rig_band_memory ORDER BY band")
+            .fetch_all(&state.db)
+            .await
+            .unwrap();
+    assert!(rows.contains(&("20m".to_owned(), 14_025_000)), "{rows:?}");
+    assert!(rows.iter().any(|(b, _)| b == "40m"));
+}
+
+/// A stand-in for GitHub: the release list, and a release's zip.
+async fn fake_github(zip: Vec<u8>, digest: String) -> String {
+    use axum::routing::get;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let list = json!([{
+        "tag_name": "9.9.9", "prerelease": false, "published_at": "2026-12-01T00:00:00Z",
+        "assets": [{"name": "hamlib-w64-9.9.9.zip", "size": zip.len(),
+                    "browser_download_url": format!("{base}/download/hamlib-w64-9.9.9.zip"),
+                    "digest": digest}]
+    }]);
+    let app = Router::new()
+        .route("/releases", get(move || async move { axum::Json(list) }))
+        .route(
+            "/download/hamlib-w64-9.9.9.zip",
+            get(move || async move { zip.clone() }),
+        );
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    base
+}
+
+fn release_zip() -> Vec<u8> {
+    use std::io::Write;
+    let mut buf = std::io::Cursor::new(Vec::new());
+    let mut zip = zip::ZipWriter::new(&mut buf);
+    let exe = zip::write::SimpleFileOptions::default().unix_permissions(0o755);
+    zip.start_file("hamlib-w64-9.9.9/bin/rigctld", exe).unwrap();
+    zip.write_all(b"#!/bin/sh\necho 'rigctld Hamlib 9.9.9 from a test'\n")
+        .unwrap();
+    zip.start_file("hamlib-w64-9.9.9/../../escape.txt", exe)
+        .unwrap();
+    zip.write_all(b"kept out").unwrap();
+    zip.finish().unwrap();
+    buf.into_inner()
+}
+
+#[tokio::test]
+async fn installs_a_hamlib_release() {
+    use sha2::Digest;
+    let zip = release_zip();
+    let digest = format!(
+        "sha256:{}",
+        sha2::Sha256::digest(&zip)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    );
+    let base = fake_github(zip, digest).await;
+    let dir = std::env::temp_dir().join(format!("shack-hamlib-{}", free_port().await));
+    let _ = std::fs::remove_dir_all(&dir);
+    let (app, state) = setup().await;
+    state
+        .rig
+        .set_hamlib_source(shack_server::hamlib::HamlibSource {
+            releases_url: format!("{base}/releases"),
+            dir: Some(dir.join("hamlib")),
+            asset_prefix: Some("hamlib-w64-".into()),
+        });
+
+    let (status, list) = send(&app, "GET", "/api/v1/rig/hamlib/releases", Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(list[0]["version"], "9.9.9");
+    assert_eq!(list[0]["installed"], false);
+    assert!(list[0]["download"]["sha256"].is_string());
+
+    let (status, info) = send(
+        &app,
+        "POST",
+        "/api/v1/rig/hamlib/install",
+        json!({"version": "9.9.9"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{info}");
+    let path = info["in_use"]["path"].as_str().unwrap().to_owned();
+    assert!(path.ends_with("rigctld"), "{path}");
+    assert_eq!(info["in_use"]["source"], "configured");
+    if cfg!(unix) {
+        assert_eq!(info["in_use"]["version"], "9.9.9");
+    }
+    assert!(!dir.join("escape.txt").exists() && !dir.join("hamlib").join("escape.txt").exists());
+    let (_, settings) = send(&app, "GET", "/api/v1/rig/settings", Value::Null).await;
+    assert_eq!(settings["rigctld_path"], path);
+    let (_, list) = send(&app, "GET", "/api/v1/rig/hamlib/releases", Value::Null).await;
+    assert_eq!(list[0]["installed"], true);
+
+    // Something not a version is refused before anything is fetched.
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/api/v1/rig/hamlib/install",
+        json!({"version": "../../x"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn refuses_a_download_that_fails_its_checksum() {
+    let base = fake_github(release_zip(), format!("sha256:{}", "0".repeat(64))).await;
+    let dir = std::env::temp_dir().join(format!("shack-hamlib-{}", free_port().await));
+    let (app, state) = setup().await;
+    state
+        .rig
+        .set_hamlib_source(shack_server::hamlib::HamlibSource {
+            releases_url: format!("{base}/releases"),
+            dir: Some(dir.clone()),
+            asset_prefix: Some("hamlib-w64-".into()),
+        });
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/rig/hamlib/install",
+        json!({"version": "9.9.9"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(body["error"].as_str().unwrap().contains("checksum"));
+    assert!(!dir.join("9.9.9").exists());
 }

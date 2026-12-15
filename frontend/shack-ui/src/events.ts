@@ -45,6 +45,8 @@ export interface EventHandlers {
   onIonosondes?: (set: IonosondeSet) => void;
   /** The server worked out the MUF map for now again. */
   onMuf?: (map: MufMap) => void;
+  /** New DXpedition reports, or a change in who is followed: ask again for the window. */
+  onDxpedChanged?: () => void;
   /** The stream opened (or reopened after a break). */
   onOpen?: () => void;
   /** The stream broke. The browser retries by itself. */
@@ -94,6 +96,7 @@ export function subscribeEvents(
   listen<IonosondeSet>("ionosondes", handlers.onIonosondes);
   listen<MufMap>("muf", handlers.onMuf);
   listen<RigState>("rig_state", handlers.onRigState);
+  listen<Record<string, never>>("dxped_changed", handlers.onDxpedChanged ? () => handlers.onDxpedChanged?.() : undefined);
   source.onopen = () => handlers.onOpen?.();
   source.onerror = () => handlers.onError?.();
   return () => source.close();

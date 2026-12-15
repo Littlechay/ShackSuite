@@ -8,6 +8,10 @@ The **Radio** tab connects the Logbook to your transceiver. Once it is set up:
 - **New QSO** takes its band, frequency and mode from the radio (see
   [Following the radio](03-new-qso.md#following-the-radio));
 - **Tune** on a DX cluster spot puts the radio on the spot's frequency and mode;
+- the **band buttons** switch band, back to where you last were on each;
+- the radio's **other controls** that Hamlib can reach (VFOs and split, RIT and XIT, preamp,
+  attenuator, noise blanker, power, antenna, FM repeater settings and so on) are on the Radio
+  tab, and only those your radio has;
 - holding the **PTT key** (<kbd>`</kbd> unless you choose another) transmits.
 
 ## How it works
@@ -25,10 +29,9 @@ closed, and every program in the suite sees the same radio.
 
 ## Setting up
 
-You need Hamlib installed. On Windows, download the installer (`hamlib-w64-….exe`) from
-[hamlib.github.io](https://hamlib.github.io) and run it; the server finds rigctld in Hamlib's
-usual folder, or on the PATH. If you installed it somewhere else, give rigctld's full path in the
-settings.
+You need Hamlib. On Windows the Logbook can install it for you: see
+[Choosing Hamlib](#choosing-hamlib). Otherwise the server finds rigctld in Hamlib's usual
+folder or on the PATH, and you can choose any other copy, such as the one WS carries.
 
 Then, on the **Radio** tab, open **Radio settings** (they open by themselves the first time):
 
@@ -55,7 +58,7 @@ frequency appears. If not, see [Troubleshooting](14-troubleshooting.md#the-radio
 | **Radio model** | Hamlib's model. Models Hamlib marks *Beta* or *Untested* say so |
 | **Serial port** | The radio's CAT port, such as `COM3` or `/dev/ttyUSB0` |
 | **Speed (baud)** | The radio's CAT speed |
-| **rigctld** | rigctld's path. Leave empty to have it found |
+| **rigctld** | rigctld's path. Leave empty to have it found, or choose one under **Hamlib** (see [Choosing Hamlib](#choosing-hamlib)) |
 | **Extra rigctld options** | Further options for rigctld, for unusual set-ups. For example `--set-conf=rts_state=OFF` for an interface that keys the radio on RTS |
 | **rigctld address**, **rigctld port** | Where rigctld listens (`127.0.0.1` and `4532` normally). Other programs sharing the radio connect here too |
 | **Read the radio every (ms)** | How often the radio is read: 250 to 5000 milliseconds, 1000 normally. Older radios at slow serial speeds may need longer |
@@ -63,6 +66,37 @@ frequency appears. If not, see [Troubleshooting](14-troubleshooting.md#the-radio
 | **Mode for FT8 and other data when tuning to a spot** | *USB* works with every radio. *Data USB (PKTUSB)* selects the radio's data mode, where it has one (it routes the rear audio input, and on some radios narrows the filters) |
 
 Changes take effect as soon as you save: rigctld is restarted with the new settings.
+
+### Choosing Hamlib
+
+Under **Hamlib**, in the radio settings, the Logbook shows the Hamlib it is using and its
+version, and every rigctld it found on this computer:
+
+| Found | Meaning |
+|---|---|
+| *Installed by the Shack Suite* | A release installed from here (below) |
+| *Hamlib's own install* | Installed with Hamlib's own installer, in `Program Files` |
+| *WSJT-X's or WS's copy* | The rigctld that WSJT-X and WS carry (`rigctld-wsjtx.exe`), which is often newer than Hamlib's last release |
+| *On the PATH* | Found on the system PATH |
+| *Chosen in the settings* | The path typed in **rigctld** |
+
+**Use this one** puts that rigctld in the settings; choose **Save** to switch to it.
+
+**Installing a release (Windows).** Choose **Install a Hamlib release…**. The Logbook asks
+GitHub for Hamlib's releases; pick one (the newest full release is chosen for you; *test
+release* marks the others) and choose **Install and use**. The server downloads Hamlib's
+Windows build, checks it against the checksum Hamlib publishes with it, unpacks it into the
+Shack Suite's own data folder, and switches the radio to it straight away. It doesn't touch
+any other Hamlib on the computer, so WS and other programs carry on as they were. You can keep
+several versions and switch between them with **Use this one**.
+
+Hamlib publishes no ready-built programs for Linux or macOS. There, install the system's
+package (`sudo apt install libhamlib-utils` on Debian, Ubuntu and Raspberry Pi OS;
+`brew install hamlib` on macOS), or build a newer one from the source.
+
+Which Hamlib you use matters: each release adds and fixes radios. For example, Hamlib's
+current development code can set the FT-857's preamp and attenuator, which 4.7.2 can't. The
+controls on the Radio tab always follow what the Hamlib in use can do.
 
 ## Sharing the radio with WS
 
@@ -116,6 +150,63 @@ keep their size:
   the bar fills as the transmission runs towards the transmit time limit (see
   [All the settings](#all-the-settings)).
 
+## Bands
+
+The band buttons under the frequency switch band. Each band returns to where the radio was
+last on it, frequency and mode, as a radio's own band stack does; the first time, it goes to a
+usual frequency (14.200 USB on 20 m, 7.100 LSB on 40 m, 10.120 CW on 30 m, and so on). The
+server remembers each band as the radio moves about, whoever tunes it (you, the Logbook or
+WS), and keeps the memory between sessions.
+
+Only the bands the radio transmits on are offered, narrowed to the bands you work if you have
+chosen them (**Settings**, *Station*). Band switching tunes by frequency, so it works the same
+on every radio.
+
+## The radio's controls
+
+Below the band buttons are the radio's other controls, in groups. When the radio connects, the
+server asks Hamlib what this radio can do, and only those controls appear: a radio without XIT
+has no XIT, one without an antenna switch has no antenna buttons.
+
+| Group | Controls, where the radio has them |
+|---|---|
+| **VFO and split** | VFO A and B; *A / B*, *Swap A and B*, *A to B*. **Split** on and off, and *Up 1*, *Up 2*, *Up 5*, *Up 10*: transmit that many kHz above the receive frequency (split is switched on too). *TX* shows the transmit frequency while split is on |
+| **RIT and XIT** | The offset, on and off where the radio switches it separately, steps of 10 and 100 Hz, and **Clear** |
+| **Receive** | Preamp, attenuator, AGC, volume, RF gain and squelch; noise blanker, noise reduction, notch and filters |
+| **Transmit** | Power (with watts where Hamlib knows the radio's full power), mic gain; speech processor, VOX, antenna tuner in line, monitor; **Tune ATU (transmits)** starts the radio's antenna tuner |
+| **Antenna and lock** | Antenna 1, 2…; the dial lock |
+| **FM repeater** | Shift (−, simplex, +), offset, CTCSS tone and DCS code, and the tone and squelch switches |
+
+The display also shows *Split* and the RIT offset beside the mode when they are on.
+
+### Dashed controls
+
+Some radios can be told a setting but can't report it: the FT-857 can switch its dial lock or
+RIT on, but can't say whether they are on. Such controls are drawn **dashed**. They show what
+the Logbook last set, so a change made on the radio's own front panel won't show there.
+Controls that aren't dashed are read back from the radio a few at a time, so a change made on
+the radio appears within a few seconds.
+
+### The FT-857 and the K2
+
+With Hamlib 4.7.2, the two radios used to test the Logbook offer these:
+
+| | FT-857 | K2 |
+|---|---|---|
+| VFO A and B, split, *Up 1* and so on | Yes (*A / B* too) | Yes |
+| RIT | Set only (dashed) | Read and set |
+| XIT | No | Read and set |
+| Preamp, attenuator | No (Hamlib's development code adds them) | Yes, read and set |
+| Noise blanker | No | Yes |
+| Power | No (it can only be read while transmitting, on the meter) | Yes |
+| Antenna tuner | No | **Tune ATU** (KAT2) |
+| Antenna 1 and 2 | No | Yes (KAT100 or KAT2) |
+| Dial lock | Set only (dashed) | Read and set |
+| FM repeater | Shift, offset, CTCSS, DCS: set only (dashed) | No FM |
+| AGC | No | Not offered: Hamlib doesn't list the K2's AGC settings |
+
+The K2 also takes about ten seconds to connect: Hamlib checks which filters are fitted.
+
 ## Tuning
 
 - **Frequency** and **Tune**: type a frequency and press <kbd>Enter</kbd> or choose **Tune**.
@@ -163,6 +254,11 @@ The radio is never left transmitting by accident:
 - No transmission keyed from the Logbook lasts longer than **Longest transmission** (three
   minutes unless changed). When it is cut off, the Radio tab says *Transmit time-out*.
 
+- After a time-out, holding the key down doesn't transmit again: let go of it first, then
+  press it again.
+- **Tune ATU** transmits for as long as the radio's tuner takes. The radio controls that, not
+  the Logbook.
+
 These apply only to transmissions keyed from the Logbook. WS's own transmissions are WS's to
 control, as before.
 
@@ -180,6 +276,6 @@ The line beside the Radio title says how the link stands:
 
 ## Still to come
 
-The radio work is built to grow. Planned next: clicking a spot on the map to tune to it,
-following split operation, memories and band stacks, and Doppler correction for satellite work,
+The radio work is built to grow. Planned next: CW (sending text and messages, keyer speed),
+clicking a spot on the map to tune to it, memories, and Doppler correction for satellite work,
 which retunes the radio continuously as a satellite passes.

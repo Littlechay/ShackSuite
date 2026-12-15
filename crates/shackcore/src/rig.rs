@@ -9,8 +9,12 @@
 //! reading `rigctld`'s extended responses, Hamlib's error codes, and the translation between
 //! Hamlib's modes (`USB`, `PKTUSB`) and the log's (`SSB`, `FT8`).
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+
+use crate::rigcaps::{RigFeatures, RigSetting};
 
 /// The radio, as the server has it configured.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -153,6 +157,14 @@ pub struct RigState {
     pub tx_timeout_s: u32,
     /// When the server last read the radio, ISO 8601 UTC.
     pub updated: Option<String>,
+    /// Hamlib's version, as `rigctld` reports it.
+    pub hamlib_version: Option<String>,
+    /// The controls this radio has, from Hamlib's description of it; `None` until connected,
+    /// or when `rigctld` can't describe the radio.
+    pub features: Option<RigFeatures>,
+    /// The controls' values as last known, by control id (`split`, `rit`, `func.NB`,
+    /// `level.PREAMP`…; see `ControlRequest`).
+    pub controls: BTreeMap<String, RigSetting>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

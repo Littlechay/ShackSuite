@@ -784,6 +784,40 @@ tr.working td { font-weight: 600; }
 .model-picker { display: grid; gap: 6px; }
 .model-picker select { width: 100%; font-family: inherit; }
 @media (prefers-reduced-motion: reduce) { .meter-fill { transition: none; } }
+/* The radio's other controls (RigControls.svelte). Dashed: a setting the radio can't report,
+   showing what the Logbook last set. */
+.rig-flag { color: var(--accent); font-weight: 600; }
+.rig-bands { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 4px; }
+.rig-bands button { min-width: 4.5ch; padding: 4px 10px; font-variant-numeric: tabular-nums; }
+.rig-bands button[aria-pressed="true"], .rig-toggle[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+.rig-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 12px; }
+.rig-card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); padding: 10px 12px 12px; display: grid; gap: 10px; align-content: start; }
+.rig-card h3 { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.rig-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.rig-level, .rig-offset { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.rig-level-name { min-width: 7.5ch; font-size: 13px; color: var(--muted); }
+.rig-level input[type="range"] { flex: 1; min-width: 120px; accent-color: var(--accent); }
+.rig-level-value { min-width: 10ch; text-align: right; }
+.rig-offset-value { min-width: 9ch; font-weight: 600; }
+.rig-steps { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.rig-steps button { padding: 3px 8px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.rig-tx-freq { margin-left: auto; font-weight: 600; }
+.rig-small-input { width: 9ch; }
+.rig-toggle.unread, .rig-level.unread .segmented, .rig-level.unread select { border-style: dashed; }
+.rig-offset.unread .rig-offset-value, .rig-tx-freq.unread-box { border: 1px dashed var(--muted); border-radius: var(--radius); padding: 1px 6px; }
+/* Filled when on, so the dash goes round the outside. */
+.rig-toggle.unread[aria-pressed="true"], .rig-level.unread .segmented button[aria-pressed="true"] { outline: 1px dashed var(--accent); outline-offset: 2px; }
+.rig-tune { border-color: var(--bad); color: var(--bad); }
+.rig-unread-key { display: inline-block; width: 1.6em; height: 0.9em; border: 1px dashed var(--muted); border-radius: 3px; vertical-align: -0.1em; }
+.rig-unread-note { margin: 10px 0 0; }
+.hamlib { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; gap: 8px; }
+.hamlib p { margin: 0; }
+.hamlib .path { word-break: break-all; font-size: 12.5px; }
+.hamlib-found { border-collapse: collapse; font-size: 13px; width: 100%; }
+.hamlib-found th { text-align: left; font-weight: 600; color: var(--muted); padding: 2px 8px 4px 0; }
+.hamlib-found td { padding: 3px 8px 3px 0; border-top: 1px solid var(--line); vertical-align: top; }
+.hamlib label { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
+
 .follow-note { font-weight: 400; font-size: 12px; color: var(--muted); margin-left: 8px; }
 .spot-actions { white-space: nowrap; display: flex; gap: 4px; }
 

@@ -25,6 +25,7 @@ export type TabId =
   | "cluster"
   | "map"
   | "awards"
+  | "dxped"
   | "wsjtx"
   | "radio"
   | "adif"

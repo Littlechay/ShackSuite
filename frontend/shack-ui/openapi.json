@@ -762,6 +762,254 @@
         }
       }
     },
+    "/api/v1/dxped/activity": {
+      "get": {
+        "tags": [],
+        "summary": "The followed DXpeditions actually reported within the window: one row per call, band and\nmode, with the frequency, where it is being heard, whether this station heard it, and the\nmodel's forecast for the path to this station on that band. Followed calls not reported in\nthe window are listed separately.",
+        "operationId": "get_dxped_activity",
+        "parameters": [
+          {
+            "name": "minutes",
+            "in": "query",
+            "description": "The window, in minutes back from now (1 to 180, default 30).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "bands",
+            "in": "query",
+            "description": "Comma-separated bands (`20m,40m`); all when absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "modes",
+            "in": "query",
+            "description": "Comma-separated modes or mode groups (`FT8`, `CW`, `phone`, `digital`); all when absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sources",
+            "in": "query",
+            "description": "Comma-separated sources (`local`, `cluster`, `rbn`, `pskreporter`); all when absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "call",
+            "in": "query",
+            "description": "One call only.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The activity, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DxpedActivity"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dxped/directory": {
+      "get": {
+        "tags": [],
+        "summary": "Every operation known: announced by NG3K, active in Club Log or added by hand. On now\nfirst, then upcoming by start date.",
+        "operationId": "get_dxped_directory",
+        "responses": {
+          "200": {
+            "description": "The operations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Dxpedition"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dxped/manual/{call}": {
+      "put": {
+        "tags": [],
+        "summary": "Adds a call by hand, or changes or hides one (by the call in the path).",
+        "operationId": "put_dxped_manual",
+        "parameters": [
+          {
+            "name": "call",
+            "in": "path",
+            "description": "The callsign",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The entry as saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a callsign, or a bad date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "summary": "Removes a call added or hidden by hand.",
+        "operationId": "delete_dxped_manual",
+        "parameters": [
+          {
+            "name": "call",
+            "in": "path",
+            "description": "The callsign",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "404": {
+            "description": "No such entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dxped/refresh": {
+      "post": {
+        "tags": [],
+        "summary": "Fetches NG3K's and Club Log's lists again now.",
+        "operationId": "refresh_dxped",
+        "responses": {
+          "202": {
+            "description": "Fetching"
+          }
+        }
+      }
+    },
+    "/api/v1/dxped/settings": {
+      "get": {
+        "tags": [],
+        "summary": "Whether DXpeditions are followed, and from which sources.",
+        "operationId": "get_dxped_settings",
+        "responses": {
+          "200": {
+            "description": "The settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DxpedSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "summary": "Switches the module and its sources on or off.",
+        "operationId": "put_dxped_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DxpedSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The settings as saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DxpedSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dxped/status": {
+      "get": {
+        "tags": [],
+        "summary": "The DXpedition module: its settings, how each source is doing, and the calls followed.",
+        "operationId": "get_dxped_status",
+        "responses": {
+          "200": {
+            "description": "The module's state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DxpedStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/eqsl/download": {
       "post": {
         "tags": [],
@@ -2779,6 +3027,164 @@
         }
       }
     },
+    "/api/v1/rig/caps": {
+      "get": {
+        "tags": [],
+        "summary": "What the connected radio can do, as Hamlib describes it (`rigctld`'s `dump_caps`).",
+        "operationId": "get_rig_caps",
+        "responses": {
+          "200": {
+            "description": "The radio's capabilities",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RigCaps"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No radio connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rig/control": {
+      "post": {
+        "tags": [],
+        "summary": "Changes one of the radio's controls, or its band: `{\"id\": \"split_offset\", \"value\": 1000}`,\n`{\"id\": \"func.NB\", \"value\": 1}`, `{\"id\": \"band\", \"text\": \"20m\"}`. Which controls a radio has\nis in the rig state's `features`; see `ControlRequest` for every id.",
+        "operationId": "set_rig_control",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ControlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RigState"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The radio isn't connected, hasn't this control, or refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rig/hamlib": {
+      "get": {
+        "tags": [],
+        "summary": "The Hamlib `rigctld` programs on this computer, the one in use, and whether Hamlib can be\ninstalled from here.",
+        "operationId": "get_hamlib",
+        "responses": {
+          "200": {
+            "description": "Hamlib on this computer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HamlibInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rig/hamlib/install": {
+      "post": {
+        "tags": [],
+        "summary": "Downloads a Hamlib release from GitHub, checks it against its published checksum, unpacks it\ninto the server's data folder, and switches the radio settings to its `rigctld`\n(reconnecting).",
+        "operationId": "install_hamlib",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HamlibInstallRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Installed and in use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HamlibInfo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Couldn't install it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rig/hamlib/releases": {
+      "get": {
+        "tags": [],
+        "summary": "Hamlib's releases on GitHub, newest first, with the build for this computer where Hamlib\npublishes one (Windows).",
+        "operationId": "list_hamlib_releases",
+        "responses": {
+          "200": {
+            "description": "Releases",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HamlibRelease"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "GitHub couldn't be reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/rig/mode": {
       "post": {
         "tags": [],
@@ -3529,6 +3935,165 @@
   },
   "components": {
     "schemas": {
+      "ActivityRow": {
+        "type": "object",
+        "description": "One followed call heard on one band and mode within the window.",
+        "required": [
+          "call",
+          "reported_as",
+          "band",
+          "first_heard",
+          "last_heard",
+          "age_minutes",
+          "reports",
+          "hearers",
+          "sources",
+          "heard_here",
+          "continents"
+        ],
+        "properties": {
+          "age_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Minutes since the latest report.",
+            "minimum": 0
+          },
+          "band": {
+            "type": "string"
+          },
+          "best_snr": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The best signal reported in the window, and the best this station decoded."
+          },
+          "call": {
+            "type": "string"
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The latest cluster comment (`UP 2`, `QSX 7.165`), which often says where to call."
+          },
+          "continents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContinentReports"
+            },
+            "description": "Where it is being heard: continents, most reports first."
+          },
+          "dx_grid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The latest locator the DXpedition sent, if any."
+          },
+          "first_heard": {
+            "type": "string",
+            "description": "The first and latest reports in the window (ISO 8601 UTC)."
+          },
+          "forecast": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BandForecast",
+                "description": "Filled in by the server."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "freq_khz": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The latest frequency reported (kHz)."
+          },
+          "heard_here": {
+            "type": "boolean",
+            "description": "This station's own WSJT-X decoded it in the window."
+          },
+          "hearers": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Different stations hearing it.",
+            "minimum": 0
+          },
+          "here_snr": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "last_heard": {
+            "type": "string"
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`CW`, `SSB`, `FT8`…; absent when only spots without a mode were seen."
+          },
+          "nearest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NearestHearer",
+                "description": "The hearer nearest this station, when hearers' positions and the station's are known."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reported_as": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Other forms it was reported as (`VP8TAA/P`), if any."
+          },
+          "reports": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SightingSource"
+            }
+          }
+        }
+      },
+      "AntennaFeature": {
+        "type": "object",
+        "description": "Antenna selection.",
+        "required": [
+          "choices",
+          "read"
+        ],
+        "properties": {
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "description": "`value` is the antenna's number, `1`, `2`…"
+          },
+          "read": {
+            "type": "boolean"
+          }
+        }
+      },
       "AuroraMap": {
         "type": "object",
         "description": "The forecast as last fetched.",
@@ -3781,6 +4346,85 @@
           },
           "confirm": {
             "$ref": "#/components/schemas/ConfirmSources"
+          }
+        }
+      },
+      "BandForecast": {
+        "type": "object",
+        "description": "The built-in model's view of the path from the DXpedition to this station on the row's\nband. Filled in by the server.",
+        "required": [
+          "mode",
+          "reliability",
+          "muf",
+          "next_hours",
+          "distance_km",
+          "bearing",
+          "placed_by"
+        ],
+        "properties": {
+          "bearing": {
+            "type": "number",
+            "format": "double"
+          },
+          "best_hour": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HourChance",
+                "description": "The best whole hour on this band in the 24 hours from now, and its chance."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "distance_km": {
+            "type": "number",
+            "format": "double",
+            "description": "Short and long path distance (km) and the beam heading from this station (degrees)."
+          },
+          "greyline": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GreylineHint",
+                "description": "A greyline window on this band within the next 24 hours: when, and how much it lifts."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "muf": {
+            "type": "number",
+            "format": "double",
+            "description": "The path's MUF now (MHz)."
+          },
+          "next_hours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HourChance"
+            },
+            "description": "The chance at each of the next six whole hours (UTC), for a short trend."
+          },
+          "placed_by": {
+            "type": "string",
+            "description": "Where the DXpedition was placed for the forecast: `grid` (a locator it sent) or\n`entity` (the middle of its DXCC entity)."
+          },
+          "reliability": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The chance (0 to 100 %) of a usable signal now.",
+            "minimum": 0
+          },
+          "snr": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The median signal-to-noise ratio now (dB in the mode's bandwidth), when below the MUF."
           }
         }
       },
@@ -4040,6 +4684,22 @@
           "prefix": {
             "type": "string",
             "description": "The DXCC entity's primary prefix."
+          }
+        }
+      },
+      "Choice": {
+        "type": "object",
+        "description": "A choice in a list: what to send, and how to show it.",
+        "required": [
+          "value",
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
           }
         }
       },
@@ -4461,6 +5121,73 @@
           }
         }
       },
+      "ContinentReports": {
+        "type": "object",
+        "description": "How many reports came from one continent, and the best signal among them.",
+        "required": [
+          "continent",
+          "reports",
+          "stations"
+        ],
+        "properties": {
+          "best_snr": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "continent": {
+            "type": "string"
+          },
+          "reports": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "stations": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Different stations hearing it.",
+            "minimum": 0
+          }
+        }
+      },
+      "ControlGroup": {
+        "type": "string",
+        "description": "Where a control belongs on the panel.",
+        "enum": [
+          "receive",
+          "transmit",
+          "general"
+        ]
+      },
+      "ControlRequest": {
+        "type": "object",
+        "description": "A request to change one control.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Which control:\n\n- `vfo` (text `VFOA`, `VFOB`), `vfo_op` (text `TOGGLE`, `XCHG`, `CPY`, `TUNE`)\n- `split` (0 or 1), `split_offset` (hertz above the receive frequency; turns split on),\n  `split_freq` (the transmit frequency in hertz; turns split on)\n- `rit`, `xit` (offset in hertz; 0 clears it), `rit_on`, `xit_on` (0 or 1)\n- `func.NB` and the like (0 or 1), `level.PREAMP` and the like (the level's value)\n- `ant` (the antenna's number), `band` (text: `20m`)\n- `rptr_shift` (text `+`, `-` or `none`), `rptr_offs` (hertz), `ctcss_tone`,\n  `ctcss_sql` (hertz; 0 for none), `dcs_code`, `dcs_sql` (the code; 0 for none)"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "Count": {
         "type": "object",
         "description": "A value and how many QSOs have it.",
@@ -4809,6 +5536,216 @@
           }
         }
       },
+      "DxpedActivity": {
+        "type": "object",
+        "description": "What a client asks for: the activity in its window, and the calls followed but not heard\nin it.",
+        "required": [
+          "minutes",
+          "time",
+          "rows",
+          "quiet",
+          "no_station"
+        ],
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The window (minutes).",
+            "minimum": 0
+          },
+          "no_station": {
+            "type": "boolean",
+            "description": "Set when the station has no grid square, so neither forecasts nor distances can be\ngiven."
+          },
+          "quiet": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuietCall"
+            },
+            "description": "Followed calls with no report in the window, and when each was last heard (if in the\nlast three hours)."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityRow"
+            }
+          },
+          "time": {
+            "type": "string",
+            "description": "When this was put together (ISO 8601 UTC)."
+          }
+        }
+      },
+      "DxpedSettings": {
+        "type": "object",
+        "description": "What the server tells clients about the module.",
+        "required": [
+          "enabled",
+          "ng3k",
+          "clublog",
+          "pskreporter",
+          "rbn"
+        ],
+        "properties": {
+          "clublog": {
+            "type": "boolean",
+            "description": "Read Club Log's expedition list and Live Streams."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Collect reports at all. With this off nothing is fetched or followed."
+          },
+          "ng3k": {
+            "type": "boolean",
+            "description": "Read NG3K's announcements."
+          },
+          "pskreporter": {
+            "type": "boolean",
+            "description": "Follow the followed calls on PSK Reporter's live feed."
+          },
+          "rbn": {
+            "type": "boolean",
+            "description": "Follow the Reverse Beacon Network's CW/RTTY and FT8 skimmer feeds."
+          }
+        }
+      },
+      "DxpedState": {
+        "type": "string",
+        "description": "Where an operation stands today.",
+        "enum": [
+          "on_now",
+          "upcoming",
+          "ended"
+        ]
+      },
+      "DxpedStatus": {
+        "type": "object",
+        "required": [
+          "settings",
+          "sources",
+          "followed",
+          "credit"
+        ],
+        "properties": {
+          "credit": {
+            "type": "string"
+          },
+          "followed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Calls being followed now."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/DxpedSettings"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceStatus"
+            }
+          }
+        }
+      },
+      "Dxpedition": {
+        "type": "object",
+        "description": "One operation in the directory, from every source that mentions it.",
+        "required": [
+          "call",
+          "sources",
+          "state",
+          "hidden",
+          "followed"
+        ],
+        "properties": {
+          "call": {
+            "type": "string"
+          },
+          "clublog_last_qso": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The latest QSO in its Club Log expedition log (ISO 8601 UTC), and how many QSOs it holds."
+          },
+          "clublog_qsos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "entity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "followed": {
+            "type": "boolean",
+            "description": "Its reports are being collected: on now and not hidden."
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Hidden by the operator."
+          },
+          "info": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "link": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "livestream": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its Club Log Live Stream, when it has been active recently."
+          },
+          "qsl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reported_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Where it came from: `ng3k`, `clublog`, `manual`."
+          },
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/DxpedState"
+          }
+        }
+      },
       "Entity": {
         "type": "object",
         "description": "A DXCC entity (or, for Country Files entries marked `*`, a WAE-only area).",
@@ -5115,6 +6052,132 @@
           }
         }
       },
+      "FmFeature": {
+        "type": "object",
+        "description": "FM repeater operation.",
+        "required": [
+          "shift",
+          "shift_read",
+          "offset",
+          "offset_read",
+          "ctcss_tones_hz",
+          "ctcss_read",
+          "dcs_codes",
+          "dcs_read",
+          "funcs"
+        ],
+        "properties": {
+          "ctcss_read": {
+            "type": "boolean"
+          },
+          "ctcss_tones_hz": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "CTCSS tones to choose from, in Hz."
+          },
+          "dcs_codes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          "dcs_read": {
+            "type": "boolean"
+          },
+          "funcs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FuncFeature"
+            },
+            "description": "Tone and squelch switches (`func.TONE`, `func.TSQL`, `func.CSQL`), as functions."
+          },
+          "offset": {
+            "type": "boolean"
+          },
+          "offset_read": {
+            "type": "boolean"
+          },
+          "shift": {
+            "type": "boolean"
+          },
+          "shift_read": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FreqRange": {
+        "type": "object",
+        "description": "A frequency range the radio receives or transmits on.",
+        "required": [
+          "start_hz",
+          "end_hz",
+          "modes",
+          "antennas"
+        ],
+        "properties": {
+          "antennas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "end_hz": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "high_power_w": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Full power on this range, in watts, where Hamlib knows it."
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "start_hz": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "FuncFeature": {
+        "type": "object",
+        "description": "An on/off function: noise blanker, lock, speech processor…",
+        "required": [
+          "id",
+          "label",
+          "group",
+          "read"
+        ],
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/ControlGroup"
+          },
+          "id": {
+            "type": "string",
+            "description": "The control's id: `func.NB`."
+          },
+          "label": {
+            "type": "string"
+          },
+          "read": {
+            "type": "boolean",
+            "description": "The radio reports it; otherwise only what was last set here is known."
+          }
+        }
+      },
       "GlobalFeedStatus": {
         "type": "object",
         "description": "How the worldwide feed is doing.",
@@ -5148,6 +6211,33 @@
           "from",
           "to"
         ]
+      },
+      "GreylineHint": {
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "reliability",
+          "reliability_without"
+        ],
+        "properties": {
+          "end": {
+            "type": "string"
+          },
+          "reliability": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "reliability_without": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "start": {
+            "type": "string"
+          }
+        }
       },
       "GreylineWindow": {
         "type": "object",
@@ -5257,6 +6347,133 @@
           }
         }
       },
+      "HamlibAsset": {
+        "type": "object",
+        "description": "A downloadable Hamlib build.",
+        "required": [
+          "name",
+          "url",
+          "size"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The SHA-256 checksum GitHub gives, in hex, where it gives one."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "HamlibInfo": {
+        "type": "object",
+        "description": "The `rigctld` programs on this computer, and whether Hamlib can be installed here.",
+        "required": [
+          "found",
+          "can_install"
+        ],
+        "properties": {
+          "can_install": {
+            "type": "boolean",
+            "description": "Hamlib publishes builds for this computer, so the server can install one."
+          },
+          "found": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RigctldInfo"
+            },
+            "description": "Every one found, the one in use included."
+          },
+          "in_use": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RigctldInfo",
+                "description": "The one the server uses (or would use, with rig control off)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "install_dir": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where Hamlib releases are installed."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How to get Hamlib where it can't be installed from here."
+          }
+        }
+      },
+      "HamlibInstallRequest": {
+        "type": "object",
+        "description": "A Hamlib release to install.",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "`4.7.2`"
+          }
+        }
+      },
+      "HamlibRelease": {
+        "type": "object",
+        "description": "A Hamlib release.",
+        "required": [
+          "version",
+          "prerelease",
+          "installed"
+        ],
+        "properties": {
+          "download": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HamlibAsset",
+                "description": "The build for this computer, if Hamlib publishes one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "installed": {
+            "type": "boolean",
+            "description": "Already installed by the Shack Suite."
+          },
+          "prerelease": {
+            "type": "boolean"
+          },
+          "published": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was published, ISO 8601."
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
       "HealthResponse": {
         "type": "object",
         "description": "Response body of the server health endpoint.",
@@ -5350,6 +6567,24 @@
               "null"
             ],
             "description": "When the station is on the watch list: the entry's note, or its pattern."
+          }
+        }
+      },
+      "HourChance": {
+        "type": "object",
+        "required": [
+          "time",
+          "reliability"
+        ],
+        "properties": {
+          "reliability": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "time": {
+            "type": "string",
+            "description": "The hour, ISO 8601 UTC."
           }
         }
       },
@@ -5823,6 +7058,99 @@
           "F2"
         ]
       },
+      "LevelFeature": {
+        "type": "object",
+        "description": "A level: a choice of steps (preamp, AGC) or a range (power, squelch).",
+        "required": [
+          "id",
+          "label",
+          "group",
+          "read",
+          "choices",
+          "min",
+          "max",
+          "step",
+          "percent"
+        ],
+        "properties": {
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NumChoice"
+            },
+            "description": "Steps to choose from; empty for a range."
+          },
+          "full_scale_w": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "For power: the radio's full power in watts, where known, to show watts beside the\npercentage."
+          },
+          "group": {
+            "$ref": "#/components/schemas/ControlGroup"
+          },
+          "id": {
+            "type": "string",
+            "description": "The control's id: `level.PREAMP`."
+          },
+          "label": {
+            "type": "string"
+          },
+          "max": {
+            "type": "number",
+            "format": "double"
+          },
+          "min": {
+            "type": "number",
+            "format": "double"
+          },
+          "percent": {
+            "type": "boolean",
+            "description": "Show the range as a percentage (Hamlib's 0 to 1 levels)."
+          },
+          "read": {
+            "type": "boolean"
+          },
+          "step": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "LevelSpec": {
+        "type": "object",
+        "description": "A level as Hamlib describes it: `RFPOWER(0.05..1/0.01)`.",
+        "required": [
+          "name",
+          "min",
+          "max",
+          "step",
+          "float"
+        ],
+        "properties": {
+          "float": {
+            "type": "boolean",
+            "description": "A fractional level (0 to 1, say) rather than a whole number."
+          },
+          "max": {
+            "type": "number",
+            "format": "double"
+          },
+          "min": {
+            "type": "number",
+            "format": "double"
+          },
+          "name": {
+            "type": "string"
+          },
+          "step": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "ListenerState": {
         "type": "string",
         "description": "What the WSJT-X listener is doing.",
@@ -6241,6 +7569,47 @@
           }
         }
       },
+      "ManualEntry": {
+        "type": "object",
+        "description": "A call the operator added or hid.",
+        "required": [
+          "call"
+        ],
+        "properties": {
+          "call": {
+            "type": "string"
+          },
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "entity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Hidden: never followed or listed as on now, even when announced."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "First and last days (`YYYY-MM-DD`); with neither, the call is followed until removed."
+          }
+        }
+      },
       "Mode": {
         "type": "string",
         "description": "What kind of signal: it sets the bandwidth and the signal-to-noise ratio needed.",
@@ -6277,6 +7646,40 @@
           "time": {
             "type": "string",
             "description": "The moment (UTC, ISO 8601)."
+          }
+        }
+      },
+      "NearestHearer": {
+        "type": "object",
+        "description": "The receiver nearest this station that heard the row's signal.",
+        "required": [
+          "call",
+          "km",
+          "time",
+          "source"
+        ],
+        "properties": {
+          "call": {
+            "type": "string"
+          },
+          "km": {
+            "type": "number",
+            "format": "double",
+            "description": "From this station (km)."
+          },
+          "snr": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SightingSource"
+          },
+          "time": {
+            "type": "string",
+            "description": "When (ISO 8601 UTC)."
           }
         }
       },
@@ -6369,6 +7772,51 @@
           },
           "label": {
             "type": "string"
+          }
+        }
+      },
+      "NumChoice": {
+        "type": "object",
+        "description": "A numbered choice: a preamp or attenuator step, an AGC setting.",
+        "required": [
+          "value",
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "OffsetFeature": {
+        "type": "object",
+        "description": "RIT or XIT: a receive (or transmit) offset.",
+        "required": [
+          "max_hz",
+          "read",
+          "toggle",
+          "toggle_read"
+        ],
+        "properties": {
+          "max_hz": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "read": {
+            "type": "boolean",
+            "description": "The radio reports the offset."
+          },
+          "toggle": {
+            "type": "boolean",
+            "description": "It can be switched on and off on its own (the FT-857's RIT can; on the K2, Hamlib\nsets only the offset, so clearing it is zero)."
+          },
+          "toggle_read": {
+            "type": "boolean"
           }
         }
       },
@@ -7880,12 +9328,312 @@
           }
         }
       },
+      "QuietCall": {
+        "type": "object",
+        "required": [
+          "call"
+        ],
+        "properties": {
+          "call": {
+            "type": "string"
+          },
+          "entity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_heard": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RigCaps": {
+        "type": "object",
+        "description": "What a radio model can do, as Hamlib's `dump_caps` describes it.",
+        "required": [
+          "model_name",
+          "mfg_name",
+          "hamlib_version",
+          "backend_status",
+          "get_funcs",
+          "set_funcs",
+          "get_levels",
+          "set_levels",
+          "modes",
+          "vfos",
+          "vfo_ops",
+          "preamp_db",
+          "attenuator_db",
+          "agc_levels",
+          "max_rit_hz",
+          "max_xit_hz",
+          "ctcss_tones_hz",
+          "dcs_codes",
+          "tx_ranges",
+          "rx_ranges",
+          "can",
+          "emulated"
+        ],
+        "properties": {
+          "agc_levels": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": false,
+              "prefixItems": [
+                {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "AGC settings, as (Hamlib's number, name)."
+          },
+          "attenuator_db": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "backend_status": {
+            "type": "string"
+          },
+          "can": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The abilities Hamlib lists as `Can set Split VFO: Y`, as `set_split_vfo`: those it has."
+          },
+          "ctcss_tones_hz": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "dcs_codes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          "emulated": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Abilities Hamlib provides by emulation (`E`) rather than the radio doing them itself:\nsplit frequency on many radios, by switching VFOs. Also in `can`."
+          },
+          "get_funcs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "get_levels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LevelSpec"
+            }
+          },
+          "hamlib_version": {
+            "type": "string",
+            "description": "Hamlib's own version, as `rigctld` reports it."
+          },
+          "max_rit_hz": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "max_xit_hz": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "mfg_name": {
+            "type": "string"
+          },
+          "model_name": {
+            "type": "string"
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "preamp_db": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "The preamplifier's steps in dB (none: no preamp, or Hamlib doesn't list them)."
+          },
+          "rx_ranges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FreqRange"
+            }
+          },
+          "set_funcs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "set_levels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LevelSpec"
+            }
+          },
+          "tx_ranges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FreqRange"
+            }
+          },
+          "vfo_ops": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "vfos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "RigConnection": {
         "type": "string",
         "enum": [
           "managed",
           "external"
         ]
+      },
+      "RigFeatures": {
+        "type": "object",
+        "description": "The controls a radio has, worked out from its Hamlib capabilities. Anything the radio\nlacks is absent.",
+        "required": [
+          "modes",
+          "vfos",
+          "vfo_ops",
+          "funcs",
+          "levels",
+          "tune",
+          "bands"
+        ],
+        "properties": {
+          "antennas": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AntennaFeature"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Amateur bands the radio transmits on (or receives on, for a receiver), for band\nswitching."
+          },
+          "fm": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FmFeature"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "funcs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FuncFeature"
+            }
+          },
+          "levels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LevelFeature"
+            }
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The radio's modes, for the mode list."
+          },
+          "rit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OffsetFeature"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "split": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SplitFeature"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tune": {
+            "type": "boolean",
+            "description": "The radio can start its antenna tuner (`vfo_op TUNE`). This transmits."
+          },
+          "vfo_ops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "description": "VFO operations: swap, copy, A/B. Tuning an ATU, which transmits, is `tune` instead."
+          },
+          "vfos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "description": "VFOs that can be chosen directly (`VFOA`, `VFOB`)."
+          },
+          "xit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OffsetFeature"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "RigLink": {
         "type": "string",
@@ -7942,6 +9690,31 @@
           "status": {
             "type": "string",
             "description": "Hamlib's own view of its support: `Stable`, `Beta`, `Alpha`, `Untested`."
+          }
+        }
+      },
+      "RigSetting": {
+        "type": "object",
+        "description": "A control's value as last known. `read` says whether it came from the radio; otherwise it\nis what the Shack Suite last set (the radio can't report it, and it may since have been\nchanged on the radio's front panel).",
+        "required": [
+          "read"
+        ],
+        "properties": {
+          "read": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
           }
         }
       },
@@ -8028,7 +9801,8 @@
         "required": [
           "link",
           "ptt",
-          "tx_timeout_s"
+          "tx_timeout_s",
+          "controls"
         ],
         "properties": {
           "alc": {
@@ -8046,6 +9820,27 @@
             ],
             "description": "The band of the frequency, such as `20m`."
           },
+          "controls": {
+            "type": "object",
+            "description": "The controls' values as last known, by control id (`split`, `rit`, `func.NB`,\n`level.PREAMP`…; see `ControlRequest`).",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RigSetting"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "features": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RigFeatures",
+                "description": "The controls this radio has, from Hamlib's description of it; `None` until connected,\nor when `rigctld` can't describe the radio."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "freq_hz": {
             "type": [
               "integer",
@@ -8053,6 +9848,13 @@
             ],
             "format": "int64",
             "minimum": 0
+          },
+          "hamlib_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hamlib's version, as `rigctld` reports it."
           },
           "link": {
             "$ref": "#/components/schemas/RigLink",
@@ -8145,6 +9947,45 @@
           }
         }
       },
+      "RigctldInfo": {
+        "type": "object",
+        "description": "A `rigctld` on this computer.",
+        "required": [
+          "path",
+          "source",
+          "in_use"
+        ],
+        "properties": {
+          "in_use": {
+            "type": "boolean",
+            "description": "The server uses this one."
+          },
+          "path": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/RigctldSource"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hamlib's version, from `rigctld --version`: `4.7.2`."
+          }
+        }
+      },
+      "RigctldSource": {
+        "type": "string",
+        "description": "Where a `rigctld` was found.",
+        "enum": [
+          "configured",
+          "installed",
+          "path",
+          "hamlib",
+          "wsjtx"
+        ]
+      },
       "SeasonPoint": {
         "type": "object",
         "description": "Where the log has reached at about this time of day and year: one point per band and\nsquare, with how many QSOs and the latest date.",
@@ -8201,6 +10042,16 @@
             "type": "boolean"
           }
         }
+      },
+      "SightingSource": {
+        "type": "string",
+        "description": "Where a report came from.",
+        "enum": [
+          "local",
+          "cluster",
+          "rbn",
+          "pskreporter"
+        ]
       },
       "SlotCount": {
         "type": "object",
@@ -8341,6 +10192,67 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "SourceStatus": {
+        "type": "object",
+        "description": "How each source is doing.",
+        "required": [
+          "source",
+          "state",
+          "reports_last_hour"
+        ],
+        "properties": {
+          "last": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When last fetched, or when the last report came (ISO 8601 UTC)."
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reports_last_hour": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Reports of followed calls in the last hour.",
+            "minimum": 0
+          },
+          "source": {
+            "type": "string",
+            "description": "`ng3k`, `clublog`, `livestreams`, `pskreporter`, `rbn_cw`, `rbn_ft8`, `cluster`, `wsjtx`."
+          },
+          "state": {
+            "type": "string",
+            "description": "`off`, `waiting`, `ok`, `connecting`, `connected`, `retrying`, `error`."
+          }
+        }
+      },
+      "SplitFeature": {
+        "type": "object",
+        "description": "Split: receive on one VFO, transmit on the other.",
+        "required": [
+          "read",
+          "set_freq",
+          "read_freq"
+        ],
+        "properties": {
+          "read": {
+            "type": "boolean",
+            "description": "The radio reports whether split is on."
+          },
+          "read_freq": {
+            "type": "boolean",
+            "description": "The radio reports the transmit frequency itself. Where Hamlib emulates it, by\nswitching VFOs, it isn't read, which would flick the radio's VFOs every poll."
+          },
+          "set_freq": {
+            "type": "boolean",
+            "description": "The transmit frequency can be set (split offsets: up 1 kHz, up 5…)."
           }
         }
       },

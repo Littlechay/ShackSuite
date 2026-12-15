@@ -52,6 +52,9 @@ pub enum ServerEvent {
     /// The server changed many QSOs at once (confirmations downloaded, countries fixed), so
     /// clients showing the log should reload it.
     LogChanged,
+    /// New DXpedition reports, or a change in who is followed: clients showing the
+    /// DXpeditions screen should ask again for their window. Sent at most every five seconds.
+    DxpedChanged,
 }
 
 impl ServerEvent {
@@ -75,6 +78,7 @@ impl ServerEvent {
             Self::PskReport(r) => ("psk_report", serde_json::to_string(r)),
             Self::RigState(r) => ("rig_state", serde_json::to_string(r)),
             Self::LogChanged => ("log_changed", Ok("{}".to_owned())),
+            Self::DxpedChanged => ("dxped_changed", Ok("{}".to_owned())),
         };
         Event::default()
             .event(name)

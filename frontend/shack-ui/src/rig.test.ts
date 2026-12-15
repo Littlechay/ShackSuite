@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { formatFreq, logModeFor, meterFraction, parseFreq, rigMeter, sUnits, wsjtDial } from "./rig";
+import {
+  controlsInGroup,
+  dcsLabel,
+  formatFreq,
+  formatOffset,
+  levelText,
+  logModeFor,
+  meterFraction,
+  parseFreq,
+  rigBands,
+  rigMeter,
+  rigModeChoices,
+  rigOn,
+  rigSetting,
+  sUnits,
+  wsjtDial,
+} from "./rig";
+import type { RigFeatures, RigLevelFeature } from "./api";
 
 describe("rig display", () => {
   it("shows and reads frequencies as the server does", () => {
@@ -56,5 +73,56 @@ describe("wsjtDial", () => {
     expect(wsjtDial(14074.05, "FT8")).toBeNull();
     expect(wsjtDial(14200, "FT8")).toBeNull();
     expect(wsjtDial(14075.5, "CW")).toBeNull();
+  });
+});
+
+const power: RigLevelFeature = {
+  id: "level.RFPOWER", label: "Power", group: "transmit", read: true, choices: [],
+  min: 0.05, max: 1, step: 0.01, percent: true, full_scale_w: 15,
+};
+const preamp: RigLevelFeature = {
+  id: "level.PREAMP", label: "Preamp", group: "receive", read: true,
+  choices: [{ value: 0, label: "Off" }, { value: 14, label: "14 dB" }],
+  min: 0, max: 20, step: 10, percent: false, full_scale_w: null,
+};
+const k2: RigFeatures = {
+  modes: ["CW", "USB", "LSB", "CWR", "PKTLSB", "PKTUSB"],
+  vfos: [], vfo_ops: [], funcs: [
+    { id: "func.NB", label: "Noise blanker", group: "receive", read: true },
+    { id: "func.LOCK", label: "Dial lock", group: "general", read: true },
+  ],
+  levels: [preamp, power], tune: true,
+  bands: ["160m", "80m", "40m", "30m", "20m", "17m", "15m", "12m", "10m"],
+};
+
+describe("the radio's other controls", () => {
+  it("reads settings from the state", () => {
+    const rig = { controls: { split: { value: 1, read: false }, "func.NB": { value: 0, read: true } } };
+    expect(rigSetting(rig, "split")?.read).toBe(false);
+    expect(rigOn(rig, "split")).toBe(true);
+    expect(rigOn(rig, "func.NB")).toBe(false);
+    expect(rigOn(rig, "rit")).toBeNull();
+    expect(rigOn(null, "rit")).toBeNull();
+  });
+
+  it("shows offsets and levels", () => {
+    expect([formatOffset(120), formatOffset(-1250), formatOffset(0), formatOffset(2000)]).toEqual([
+      "+120 Hz", "−1.25 kHz", "0 Hz", "+2.0 kHz",
+    ]);
+    expect(levelText(power, 0.5)).toBe("50% · 8 W");
+    expect(levelText(preamp, 14)).toBe("14 dB");
+    expect(levelText(preamp, null)).toBe("—");
+  });
+
+  it("groups controls and offers the radio's modes and bands", () => {
+    expect(controlsInGroup(k2, "receive").funcs.map((f) => f.id)).toEqual(["func.NB"]);
+    expect(controlsInGroup(k2, "transmit").levels).toEqual([power]);
+    expect(controlsInGroup(null, "general")).toEqual({ funcs: [], levels: [] });
+    expect(rigModeChoices(k2.modes, "USB").map((m) => m.mode)).toEqual(["USB", "LSB", "CW", "CWR", "PKTUSB", "PKTLSB"]);
+    expect(rigModeChoices(k2.modes, "AM")[0]!.mode).toBe("AM");
+    expect(rigModeChoices([], null).length).toBeGreaterThan(5);
+    expect(rigBands(k2, [], "20m")).toEqual(k2.bands);
+    expect(rigBands(k2, ["20m", "2m"], "40m")).toEqual(["40m", "20m"]);
+    expect(dcsLabel(23)).toBe("023");
   });
 });

@@ -10,10 +10,12 @@ pub mod cluster;
 pub mod db;
 pub mod drap;
 pub mod dxcc;
+pub mod dxped;
 pub mod eqsl;
 pub mod events;
 pub mod feed;
 pub mod forecast;
+pub mod hamlib;
 pub mod ionosondes;
 pub mod iota;
 pub mod lotw;
@@ -86,6 +88,8 @@ pub struct AppState {
     pub ionosondes: ionosondes::Ionosondes,
     /// Propagation forecasts from the built-in model.
     pub forecast: forecast::Forecast,
+    /// DXpeditions on the air now, and where they are being heard.
+    pub dxped: dxped::Dxpeditions,
 }
 
 impl AppState {
@@ -143,6 +147,8 @@ impl AppState {
             solar.clone(),
             ionosondes.clone(),
         );
+        let dxped =
+            dxped::Dxpeditions::start(db.clone(), events.clone(), dxcc.clone(), forecast.clone());
         let wsjtx = WsjtxHandle::start(db.clone(), events.clone(), dxcc.clone());
         let cluster = ClusterHandle::start(db.clone(), events.clone(), dxcc.clone());
         let lotw = Lotw::start(db.clone(), key.clone(), lotw_urls, events.clone());
@@ -175,6 +181,7 @@ impl AppState {
             drap,
             ionosondes,
             forecast,
+            dxped,
         }
     }
 }

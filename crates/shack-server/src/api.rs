@@ -101,6 +101,14 @@ const MAX_PAGE_SIZE: i64 = 1000;
         put_prop_settings,
         get_prop_status,
         get_prop_season,
+        get_dxped_status,
+        get_dxped_settings,
+        put_dxped_settings,
+        get_dxped_directory,
+        get_dxped_activity,
+        put_dxped_manual,
+        delete_dxped_manual,
+        refresh_dxped,
         check_station,
         get_wsjtx_settings,
         put_wsjtx_settings,
@@ -163,6 +171,11 @@ const MAX_PAGE_SIZE: i64 = 1000;
         tune_rig,
         set_rig_mode,
         set_rig_ptt,
+        set_rig_control,
+        get_rig_caps,
+        get_hamlib,
+        list_hamlib_releases,
+        install_hamlib,
         events
     ),
     components(schemas(
@@ -197,6 +210,21 @@ const MAX_PAGE_SIZE: i64 = 1000;
         shackcore::propagation::PropSettings,
         shackcore::propagation::GlobalFeedStatus,
         shackcore::propagation::SeasonPoint,
+        shackcore::dxped::Dxpedition,
+        shackcore::dxped::DxpedState,
+        shackcore::dxped::DxpedSettings,
+        shackcore::dxped::DxpedStatus,
+        shackcore::dxped::SourceStatus,
+        shackcore::dxped::ManualEntry,
+        shackcore::dxped::ActivityRow,
+        shackcore::dxped::SightingSource,
+        shackcore::dxped::ContinentReports,
+        shackcore::dxped::NearestHearer,
+        shackcore::dxped::BandForecast,
+        shackcore::dxped::HourChance,
+        shackcore::dxped::GreylineHint,
+        crate::dxped::DxpedActivity,
+        crate::dxped::QuietCall,
         shackcore::history::WorkedSet,
         shackcore::history::IslandMark,
         shackcore::history::StationHistory,
@@ -299,7 +327,28 @@ const MAX_PAGE_SIZE: i64 = 1000;
         RigModel,
         TuneRequest,
         RigModeRequest,
-        PttRequest
+        PttRequest,
+        shackcore::rigcaps::RigCaps,
+        shackcore::rigcaps::LevelSpec,
+        shackcore::rigcaps::FreqRange,
+        shackcore::rigcaps::RigFeatures,
+        shackcore::rigcaps::Choice,
+        shackcore::rigcaps::NumChoice,
+        shackcore::rigcaps::ControlGroup,
+        shackcore::rigcaps::FuncFeature,
+        shackcore::rigcaps::LevelFeature,
+        shackcore::rigcaps::SplitFeature,
+        shackcore::rigcaps::OffsetFeature,
+        shackcore::rigcaps::AntennaFeature,
+        shackcore::rigcaps::FmFeature,
+        shackcore::rigcaps::RigSetting,
+        shackcore::rigcaps::ControlRequest,
+        crate::hamlib::HamlibInfo,
+        crate::hamlib::RigctldInfo,
+        crate::hamlib::RigctldSource,
+        crate::hamlib::HamlibRelease,
+        crate::hamlib::HamlibAsset,
+        HamlibInstallRequest
     )),
     info(
         title = "Shack Suite API",
@@ -1459,6 +1508,162 @@ async fn get_prop_status(
     State(state): State<AppState>,
 ) -> Json<shackcore::propagation::GlobalFeedStatus> {
     Json(state.prop.feed_status())
+}
+
+/// The DXpedition module: its settings, how each source is doing, and the calls followed.
+#[utoipa::path(
+    get,
+    path = "/api/v1/dxped/status",
+    responses((status = 200, description = "The module's state", body = shackcore::dxped::DxpedStatus))
+)]
+async fn get_dxped_status(State(state): State<AppState>) -> Json<shackcore::dxped::DxpedStatus> {
+    Json(state.dxped.status().await)
+}
+
+/// Whether DXpeditions are followed, and from which sources.
+#[utoipa::path(
+    get,
+    path = "/api/v1/dxped/settings",
+    responses((status = 200, description = "The settings", body = shackcore::dxped::DxpedSettings))
+)]
+async fn get_dxped_settings(
+    State(state): State<AppState>,
+) -> Result<Json<shackcore::dxped::DxpedSettings>, ApiError> {
+    Ok(Json(state.dxped.settings().await?))
+}
+
+/// Switches the module and its sources on or off.
+#[utoipa::path(
+    put,
+    path = "/api/v1/dxped/settings",
+    request_body = shackcore::dxped::DxpedSettings,
+    responses((status = 200, description = "The settings as saved", body = shackcore::dxped::DxpedSettings))
+)]
+async fn put_dxped_settings(
+    State(state): State<AppState>,
+    Json(settings): Json<shackcore::dxped::DxpedSettings>,
+) -> Result<Json<shackcore::dxped::DxpedSettings>, ApiError> {
+    Ok(Json(state.dxped.put_settings(settings).await?))
+}
+
+/// Every operation known: announced by NG3K, active in Club Log or added by hand. On now
+/// first, then upcoming by start date.
+#[utoipa::path(
+    get,
+    path = "/api/v1/dxped/directory",
+    responses((status = 200, description = "The operations", body = Vec<shackcore::dxped::Dxpedition>))
+)]
+async fn get_dxped_directory(
+    State(state): State<AppState>,
+) -> Json<Vec<shackcore::dxped::Dxpedition>> {
+    Json(state.dxped.directory().as_ref().clone())
+}
+
+/// What to show of the live activity.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct DxpedActivityParams {
+    /// The window, in minutes back from now (1 to 180, default 30).
+    minutes: Option<u32>,
+    /// Comma-separated bands (`20m,40m`); all when absent.
+    bands: Option<String>,
+    /// Comma-separated modes or mode groups (`FT8`, `CW`, `phone`, `digital`); all when absent.
+    modes: Option<String>,
+    /// Comma-separated sources (`local`, `cluster`, `rbn`, `pskreporter`); all when absent.
+    sources: Option<String>,
+    /// One call only.
+    call: Option<String>,
+}
+
+/// The followed DXpeditions actually reported within the window: one row per call, band and
+/// mode, with the frequency, where it is being heard, whether this station heard it, and the
+/// model's forecast for the path to this station on that band. Followed calls not reported in
+/// the window are listed separately.
+#[utoipa::path(
+    get,
+    path = "/api/v1/dxped/activity",
+    params(DxpedActivityParams),
+    responses((status = 200, description = "The activity, newest first", body = crate::dxped::DxpedActivity))
+)]
+async fn get_dxped_activity(
+    State(state): State<AppState>,
+    Query(p): Query<DxpedActivityParams>,
+) -> Json<crate::dxped::DxpedActivity> {
+    let query = shackcore::dxped::ActivityQuery {
+        minutes: p.minutes.unwrap_or(30).clamp(1, 180),
+        bands: list(p.bands.as_deref()),
+        modes: list(p.modes.as_deref()),
+        sources: list(p.sources.as_deref())
+            .iter()
+            .filter_map(|s| shackcore::dxped::SightingSource::parse(s))
+            .collect(),
+        call: p.call.filter(|c| !c.trim().is_empty()),
+    };
+    Json(state.dxped.activity(&query).await)
+}
+
+/// Adds a call by hand, or changes or hides one (by the call in the path).
+#[utoipa::path(
+    put,
+    path = "/api/v1/dxped/manual/{call}",
+    params(("call" = String, Path, description = "The callsign")),
+    request_body = shackcore::dxped::ManualEntry,
+    responses(
+        (status = 200, description = "The entry as saved", body = shackcore::dxped::ManualEntry),
+        (status = 400, description = "Not a callsign, or a bad date", body = ErrorResponse)
+    )
+)]
+async fn put_dxped_manual(
+    State(state): State<AppState>,
+    Path(call): Path<String>,
+    Json(mut entry): Json<shackcore::dxped::ManualEntry>,
+) -> Result<Json<shackcore::dxped::ManualEntry>, ApiError> {
+    let call = shackcore::dxped::normalise_call(&call);
+    if call.len() < 3 || call.len() > 16 || !call.chars().any(|c| c.is_ascii_digit()) {
+        return Err(ApiError::BadRequest(format!("{call} isn't a callsign")));
+    }
+    for d in [&entry.start, &entry.end].into_iter().flatten() {
+        let d = d.trim();
+        if !d.is_empty() && (d.len() != 10 || shackcore::dxped::parse_utc(d).is_none()) {
+            return Err(ApiError::BadRequest(format!(
+                "{d} isn't a date (YYYY-MM-DD)"
+            )));
+        }
+    }
+    entry.call = call;
+    Ok(Json(state.dxped.put_manual(entry).await?))
+}
+
+/// Removes a call added or hidden by hand.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/dxped/manual/{call}",
+    params(("call" = String, Path, description = "The callsign")),
+    responses(
+        (status = 204, description = "Removed"),
+        (status = 404, description = "No such entry", body = ErrorResponse)
+    )
+)]
+async fn delete_dxped_manual(
+    State(state): State<AppState>,
+    Path(call): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    if state.dxped.delete_manual(&call).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::NotFound(format!("{call} wasn't added by hand")))
+    }
+}
+
+/// Fetches NG3K's and Club Log's lists again now.
+#[utoipa::path(
+    post,
+    path = "/api/v1/dxped/refresh",
+    responses((status = 202, description = "Fetching"))
+)]
+async fn refresh_dxped(State(state): State<AppState>) -> StatusCode {
+    state.dxped.refresh();
+    StatusCode::ACCEPTED
 }
 
 /// Which QSOs count as "like now".
@@ -2747,6 +2952,141 @@ async fn set_rig_ptt(
     Ok(Json(state.rig.state()))
 }
 
+/// Changes one of the radio's controls, or its band: `{"id": "split_offset", "value": 1000}`,
+/// `{"id": "func.NB", "value": 1}`, `{"id": "band", "text": "20m"}`. Which controls a radio has
+/// is in the rig state's `features`; see `ControlRequest` for every id.
+#[utoipa::path(
+    post,
+    path = "/api/v1/rig/control",
+    request_body = shackcore::rigcaps::ControlRequest,
+    responses(
+        (status = 200, description = "Done", body = RigState),
+        (status = 409, description = "The radio isn't connected, hasn't this control, or refused", body = ErrorResponse)
+    )
+)]
+async fn set_rig_control(
+    State(state): State<AppState>,
+    Json(req): Json<shackcore::rigcaps::ControlRequest>,
+) -> Result<Json<RigState>, ApiError> {
+    let id = req.id.trim();
+    if id.is_empty()
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_'))
+    {
+        return Err(ApiError::BadRequest(
+            "give a control id, such as split or func.NB".into(),
+        ));
+    }
+    if req.text.as_deref().is_some_and(|t| {
+        !t.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-' | '_'))
+    }) {
+        return Err(ApiError::BadRequest(
+            "that value has characters a control can't take".into(),
+        ));
+    }
+    let req = shackcore::rigcaps::ControlRequest {
+        id: id.to_owned(),
+        ..req
+    };
+    state
+        .rig
+        .command(crate::rig::Command::Control(req))
+        .await
+        .map_err(ApiError::Conflict)?;
+    Ok(Json(state.rig.state()))
+}
+
+/// What the connected radio can do, as Hamlib describes it (`rigctld`'s `dump_caps`).
+#[utoipa::path(
+    get,
+    path = "/api/v1/rig/caps",
+    responses(
+        (status = 200, description = "The radio's capabilities", body = shackcore::rigcaps::RigCaps),
+        (status = 404, description = "No radio connected", body = ErrorResponse)
+    )
+)]
+async fn get_rig_caps(
+    State(state): State<AppState>,
+) -> Result<Json<shackcore::rigcaps::RigCaps>, ApiError> {
+    state
+        .rig
+        .caps()
+        .map(Json)
+        .ok_or_else(|| ApiError::NotFound("no radio is connected".into()))
+}
+
+/// The Hamlib `rigctld` programs on this computer, the one in use, and whether Hamlib can be
+/// installed from here.
+#[utoipa::path(
+    get,
+    path = "/api/v1/rig/hamlib",
+    responses((status = 200, description = "Hamlib on this computer", body = crate::hamlib::HamlibInfo))
+)]
+async fn get_hamlib(
+    State(state): State<AppState>,
+) -> Result<Json<crate::hamlib::HamlibInfo>, ApiError> {
+    crate::hamlib::info(&state.rig)
+        .await
+        .map(Json)
+        .map_err(ApiError::Conflict)
+}
+
+/// Hamlib's releases on GitHub, newest first, with the build for this computer where Hamlib
+/// publishes one (Windows).
+#[utoipa::path(
+    get,
+    path = "/api/v1/rig/hamlib/releases",
+    responses(
+        (status = 200, description = "Releases", body = Vec<crate::hamlib::HamlibRelease>),
+        (status = 409, description = "GitHub couldn't be reached", body = ErrorResponse)
+    )
+)]
+async fn list_hamlib_releases(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<crate::hamlib::HamlibRelease>>, ApiError> {
+    crate::hamlib::releases(&state.rig)
+        .await
+        .map(Json)
+        .map_err(ApiError::Conflict)
+}
+
+/// A Hamlib release to install.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+struct HamlibInstallRequest {
+    /// `4.7.2`
+    version: String,
+}
+
+/// Downloads a Hamlib release from GitHub, checks it against its published checksum, unpacks it
+/// into the server's data folder, and switches the radio settings to its `rigctld`
+/// (reconnecting).
+#[utoipa::path(
+    post,
+    path = "/api/v1/rig/hamlib/install",
+    request_body = HamlibInstallRequest,
+    responses(
+        (status = 200, description = "Installed and in use", body = crate::hamlib::HamlibInfo),
+        (status = 409, description = "Couldn't install it", body = ErrorResponse)
+    )
+)]
+async fn install_hamlib(
+    State(state): State<AppState>,
+    Json(req): Json<HamlibInstallRequest>,
+) -> Result<Json<crate::hamlib::HamlibInfo>, ApiError> {
+    let path = crate::hamlib::install(&state.rig, &req.version)
+        .await
+        .map_err(ApiError::Conflict)?;
+    let mut settings = crate::rig::get_settings(&state.db).await?;
+    settings.rigctld_path = path.display().to_string();
+    state.rig.apply(&settings).await?;
+    crate::hamlib::info(&state.rig)
+        .await
+        .map(Json)
+        .map_err(ApiError::Conflict)
+}
+
 /// A stream of live events as server-sent events: `cluster_status` (sent first, then on every
 /// change), `spot` (a new spot), `cluster_line` (a raw line from the node), `wsjtx_status`,
 /// `wsjtx_decode`, `wsjtx_clear`, `qso_logged` (WSJT-X logged a QSO), `qso_updated` (the
@@ -2816,6 +3156,18 @@ pub fn app(state: AppState) -> Router {
         )
         .route("/prop/status", get(get_prop_status))
         .route("/prop/season", get(get_prop_season))
+        .route("/dxped/status", get(get_dxped_status))
+        .route(
+            "/dxped/settings",
+            get(get_dxped_settings).put(put_dxped_settings),
+        )
+        .route("/dxped/directory", get(get_dxped_directory))
+        .route("/dxped/activity", get(get_dxped_activity))
+        .route(
+            "/dxped/manual/{call}",
+            axum::routing::put(put_dxped_manual).delete(delete_dxped_manual),
+        )
+        .route("/dxped/refresh", axum::routing::post(refresh_dxped))
         .route("/stations/{call}/check", get(check_station))
         .route(
             "/wsjtx/settings",
@@ -2892,6 +3244,11 @@ pub fn app(state: AppState) -> Router {
         .route("/rig/tune", axum::routing::post(tune_rig))
         .route("/rig/mode", axum::routing::post(set_rig_mode))
         .route("/rig/ptt", axum::routing::post(set_rig_ptt))
+        .route("/rig/control", axum::routing::post(set_rig_control))
+        .route("/rig/caps", get(get_rig_caps))
+        .route("/rig/hamlib", get(get_hamlib))
+        .route("/rig/hamlib/releases", get(list_hamlib_releases))
+        .route("/rig/hamlib/install", axum::routing::post(install_hamlib))
         .route("/events", get(events));
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::predicate(|origin: &HeaderValue, _| {

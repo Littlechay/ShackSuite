@@ -194,8 +194,9 @@ fn looks_like_locator(token: &str) -> bool {
                 && (b'A'..=b'X').contains(&b[5].to_ascii_uppercase())))
 }
 
-/// Amateur band edges in kHz, from the ITU allocations in common use.
-const BANDS: &[(&str, f64, f64)] = &[
+/// Amateur band edges in kHz, from the ITU allocations in common use, as `(ADIF band name,
+/// lower edge, upper edge)`, long wavelength first.
+pub const BANDS: &[(&str, f64, f64)] = &[
     ("2190m", 135.7, 137.8),
     ("630m", 472.0, 479.0),
     ("160m", 1800.0, 2000.0),

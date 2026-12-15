@@ -47,11 +47,34 @@ export type PskReporterSettings = components["schemas"]["PskReporterSettings"];
 export type PskReporterStatus = components["schemas"]["PskReporterStatus"];
 export type PskLinkState = components["schemas"]["PskLinkState"];
 export type PskReport = components["schemas"]["PskReport"];
+export type Dxpedition = components["schemas"]["Dxpedition"];
+export type DxpedState = components["schemas"]["DxpedState"];
+export type DxpedSettings = components["schemas"]["DxpedSettings"];
+export type DxpedStatus = components["schemas"]["DxpedStatus"];
+export type DxpedSourceStatus = components["schemas"]["SourceStatus"];
+export type DxpedManualEntry = components["schemas"]["ManualEntry"];
+export type DxpedActivity = components["schemas"]["DxpedActivity"];
+export type DxpedActivityRow = components["schemas"]["ActivityRow"];
+export type DxpedQuietCall = components["schemas"]["QuietCall"];
+export type DxpedBandForecast = components["schemas"]["BandForecast"];
+export type SightingSource = components["schemas"]["SightingSource"];
 export type RigSettings = components["schemas"]["RigSettings"];
 export type RigState = components["schemas"]["RigState"];
 export type RigLink = components["schemas"]["RigLink"];
 export type RigModel = components["schemas"]["RigModel"];
 export type TuneRequest = components["schemas"]["TuneRequest"];
+export type RigCaps = components["schemas"]["RigCaps"];
+export type RigFeatures = components["schemas"]["RigFeatures"];
+export type RigFuncFeature = components["schemas"]["FuncFeature"];
+export type RigLevelFeature = components["schemas"]["LevelFeature"];
+export type RigOffsetFeature = components["schemas"]["OffsetFeature"];
+export type RigFmFeature = components["schemas"]["FmFeature"];
+export type RigControlGroup = components["schemas"]["ControlGroup"];
+export type RigSetting = components["schemas"]["RigSetting"];
+export type RigControlRequest = components["schemas"]["ControlRequest"];
+export type HamlibInfo = components["schemas"]["HamlibInfo"];
+export type RigctldInfo = components["schemas"]["RigctldInfo"];
+export type HamlibRelease = components["schemas"]["HamlibRelease"];
 export type AwardSettings = components["schemas"]["AwardSettings"];
 export type Award = AwardSettings["awards"][number];
 export type Need = components["schemas"]["Need"];
@@ -130,6 +153,29 @@ export interface PathFilter {
 }
 
 /** The query string for reported paths. */
+/** What the DXpeditions screen asks for. */
+export interface DxpedActivityFilter {
+  /** The window in minutes (1 to 180). */
+  minutes?: number;
+  bands?: readonly string[];
+  /** Modes (`FT8`, `CW`) or groups (`cw`, `phone`, `digital`). */
+  modes?: readonly string[];
+  sources?: readonly SightingSource[];
+  call?: string;
+}
+
+/** The query string for `/dxped/activity`. */
+export function dxpedActivityQuery(filter: DxpedActivityFilter = {}): string {
+  const q = new URLSearchParams();
+  if (filter.minutes) q.set("minutes", String(filter.minutes));
+  if (filter.bands?.length) q.set("bands", filter.bands.join(","));
+  if (filter.modes?.length) q.set("modes", filter.modes.join(","));
+  if (filter.sources?.length) q.set("sources", filter.sources.join(","));
+  if (filter.call?.trim()) q.set("call", filter.call.trim().toUpperCase());
+  const text = q.toString();
+  return text ? `?${text}` : "";
+}
+
 export function pathsQuery(filter: PathFilter = {}): string {
   const p = new URLSearchParams();
   if (filter.bands?.length) p.set("bands", filter.bands.join(","));
@@ -350,6 +396,26 @@ export function createApi(baseUrl: string, fetchImpl?: typeof fetch) {
     /** Stations reported hearing each other, newest first. */
     getPropPaths: (filter?: PathFilter) => json<PropPath[]>(`/prop/paths${pathsQuery(filter)}`),
     getPropSettings: () => json<PropSettings>("/prop/settings"),
+    /** DXpeditions: the module's state, its sources and the calls followed. */
+    getDxpedStatus: () => json<DxpedStatus>("/dxped/status"),
+    getDxpedSettings: () => json<DxpedSettings>("/dxped/settings"),
+    putDxpedSettings: (settings: DxpedSettings) =>
+      json<DxpedSettings>("/dxped/settings", sendJson("PUT", settings)),
+    /** Every operation known: on now first, then upcoming. */
+    getDxpedDirectory: () => json<Dxpedition[]>("/dxped/directory"),
+    /** The followed DXpeditions reported within a window, with a forecast for each row. */
+    getDxpedActivity: (filter?: DxpedActivityFilter) =>
+      json<DxpedActivity>(`/dxped/activity${dxpedActivityQuery(filter)}`),
+    /** Adds a call by hand, or changes or hides one. */
+    putDxpedManual: (entry: DxpedManualEntry) =>
+      json<DxpedManualEntry>(`/dxped/manual/${encodeURIComponent(entry.call)}`, sendJson("PUT", entry)),
+    async deleteDxpedManual(call: string): Promise<void> {
+      await request(`/dxped/manual/${encodeURIComponent(call)}`, { method: "DELETE" });
+    },
+    /** Fetches NG3K's and Club Log's lists again now. */
+    async refreshDxped(): Promise<void> {
+      await request("/dxped/refresh", { method: "POST" });
+    },
     putPropSettings: (settings: PropSettings) =>
       json<PropSettings>("/prop/settings", sendJson("PUT", settings)),
     /** How the worldwide PSK Reporter feed is doing. */
@@ -393,6 +459,18 @@ export function createApi(baseUrl: string, fetchImpl?: typeof fetch) {
       json<RigState>("/rig/mode", sendJson("POST", { rig_mode: rigMode, passband_hz: passbandHz })),
     /** Keys the radio for three seconds (repeat while held), or unkeys it. */
     setRigPtt: (on: boolean) => json<RigState>("/rig/ptt", sendJson("POST", { on })),
+    /** Changes one of the radio's controls (`split`, `rit`, `func.NB`, `level.PREAMP`…) or
+     *  its band (`{ id: "band", text: "20m" }`). */
+    setRigControl: (id: string, value: number | null = null, text: string | null = null) =>
+      json<RigState>("/rig/control", sendJson("POST", { id, value, text } satisfies RigControlRequest)),
+    /** What the connected radio can do, as Hamlib describes it. */
+    getRigCaps: () => json<RigCaps>("/rig/caps"),
+    /** The Hamlib rigctld programs on this computer, and the one in use. */
+    getHamlib: () => json<HamlibInfo>("/rig/hamlib"),
+    /** Hamlib's releases, with the build for this computer where there is one. */
+    getHamlibReleases: () => json<HamlibRelease[]>("/rig/hamlib/releases"),
+    /** Downloads and installs a Hamlib release, and switches the radio to its rigctld. */
+    installHamlib: (version: string) => json<HamlibInfo>("/rig/hamlib/install", sendJson("POST", { version })),
     callInWsjtx: (call: string) => json<WsjtxCallResult>("/wsjtx/call", sendJson("POST", { call })),
     /** Asks WSJT-X to stop transmitting: at once, or after the current transmission. */
     async haltWsjtx(afterThisOne = false): Promise<void> {

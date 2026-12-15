@@ -196,9 +196,27 @@ window) if it carries on.
 
 ### *rigctld wasn't found*
 
-Hamlib isn't installed, or not where the server looks. Install it from
-[hamlib.github.io](https://hamlib.github.io), or give rigctld's full path in **Radio settings**,
-such as `C:\Program Files\hamlib-w64-4.6.2\bin\rigctld.exe`.
+Hamlib isn't installed, or not where the server looks. On Windows, open **Radio settings** and
+install it under **Hamlib**, or choose a rigctld found on the computer, such as WS's copy (see
+[Choosing Hamlib](07-radio.md#choosing-hamlib)). You can also give rigctld's full path in the
+settings, such as `C:\Program Files\hamlib-w64-4.7.2\bin\rigctld.exe`.
+
+### A control I expected isn't on the Radio tab
+
+The Radio tab shows only the controls Hamlib can reach on your radio, in the Hamlib version in
+use (see [The radio's controls](07-radio.md#the-radios-controls)). A newer Hamlib may add more:
+install one, or choose a newer copy, under **Hamlib** in the radio settings.
+
+### A dashed control doesn't match the radio
+
+Dashed controls are ones the radio can't report, so they show what the Logbook last set. If
+you changed the setting on the radio itself, set it again from the Logbook to bring the two
+back in step.
+
+### *Transmit time-out: let go of the key before transmitting again*
+
+A transmission keyed from the Logbook reached **Longest transmission** and was stopped. Let go
+of the PTT key (or the button), then press it again.
 
 ### *Not connected* and a message about the port
 

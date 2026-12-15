@@ -1,5 +1,9 @@
 // The radio, for display: frequencies as a radio shows them, S units, and what a rig mode
-// means for the log. The same rules as shackcore::rig on the server.
+// means for the log. The same rules as shackcore::rig on the server. Also the radio's other
+// controls (split, RIT, preamp…), which the server describes in the rig state's `features`.
+
+import type { RigControlGroup, RigFeatures, RigFuncFeature, RigLevelFeature, RigSetting } from "./api";
+import { stationBands } from "./bands";
 
 /** Hertz as a radio shows them: `14.074.00` (MHz, kHz, tens of hertz). */
 export function formatFreq(hz: number): string {
@@ -173,4 +177,87 @@ export function wsjtDial(freqKhz: number, mode: string): { dialHz: number; rxDf:
     if (offset >= 100 && offset <= 3000) return { dialHz: Math.round(dial * 1000), rxDf: offset };
   }
   return null;
+}
+
+// ------------------------------------------------------------------------------------------
+// The radio's other controls
+
+/** A control's last known setting, from a rig state's `controls`. `read` is false when the
+ *  radio can't report it, so the value is what the Shack Suite last set. */
+export function rigSetting(
+  rig: { controls?: Record<string, RigSetting> | null } | null | undefined,
+  id: string,
+): RigSetting | null {
+  return rig?.controls?.[id] ?? null;
+}
+
+/** Whether an on/off control is on, or null if not known. */
+export function rigOn(rig: { controls?: Record<string, RigSetting> | null } | null | undefined, id: string): boolean | null {
+  const v = rigSetting(rig, id)?.value;
+  return v == null ? null : v !== 0;
+}
+
+/** An offset as shown: `+120 Hz`, `−1.25 kHz`, `0 Hz`. */
+export function formatOffset(hz: number): string {
+  const sign = hz > 0 ? "+" : hz < 0 ? "−" : "";
+  const a = Math.abs(Math.round(hz));
+  if (a >= 1000) return `${sign}${(a / 1000).toFixed(2).replace(/0$/, "")} kHz`;
+  return `${sign}${a} Hz`;
+}
+
+/** A level's value in words: `50%`, `50% · 8 W`, `14 dB`, `Fast`. */
+export function levelText(level: RigLevelFeature, value: number | null | undefined): string {
+  if (value == null) return "—";
+  if (level.choices.length > 0) {
+    return level.choices.find((c) => c.value === value)?.label ?? String(value);
+  }
+  if (level.percent) {
+    const pct = `${Math.round(value * 100)}%`;
+    return level.full_scale_w ? `${pct} · ${Math.round(value * level.full_scale_w)} W` : pct;
+  }
+  return String(Math.round(value * 100) / 100);
+}
+
+/** The functions and levels in one group of the panel, in the server's order. */
+export function controlsInGroup(
+  features: RigFeatures | null | undefined,
+  group: RigControlGroup,
+): { funcs: RigFuncFeature[]; levels: RigLevelFeature[] } {
+  return {
+    funcs: (features?.funcs ?? []).filter((f) => f.group === group),
+    levels: (features?.levels ?? []).filter((l) => l.group === group),
+  };
+}
+
+/** Split offsets offered, in hertz above the receive frequency. */
+export const SPLIT_OFFSETS: readonly number[] = [1000, 2000, 5000, 10000];
+
+/** RIT and XIT steps offered, in hertz. */
+export const OFFSET_STEPS: readonly number[] = [-100, -10, 10, 100];
+
+/** The modes to offer: the radio's own where it lists them (in [`RIG_MODES`]' order), and the
+ *  current mode whatever it is. */
+export function rigModeChoices(
+  radioModes: readonly string[] | null | undefined,
+  current?: string | null,
+): { mode: string; label: string }[] {
+  const has = radioModes && radioModes.length > 0 ? new Set(radioModes) : null;
+  const list = RIG_MODES.filter((m) => !has || has.has(m.mode));
+  if (current && !list.some((m) => m.mode === current)) list.unshift({ mode: current, label: current });
+  return list;
+}
+
+/** The bands to offer for band switching: those the radio transmits on, narrowed to the
+ *  station's own bands where they are chosen, keeping the band the radio is on. */
+export function rigBands(
+  features: RigFeatures | null | undefined,
+  stationChosen: readonly string[] | null | undefined,
+  current?: string | null,
+): string[] {
+  return stationBands(stationChosen, features?.bands ?? [], current);
+}
+
+/** A DCS code as radios show it: `023`. */
+export function dcsLabel(code: number): string {
+  return String(code).padStart(3, "0");
 }

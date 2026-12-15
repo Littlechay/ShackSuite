@@ -416,6 +416,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dxped/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The followed DXpeditions actually reported within the window: one row per call, band and
+         *     mode, with the frequency, where it is being heard, whether this station heard it, and the
+         *     model's forecast for the path to this station on that band. Followed calls not reported in
+         *     the window are listed separately.
+         */
+        get: operations["get_dxped_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dxped/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every operation known: announced by NG3K, active in Club Log or added by hand. On now
+         *     first, then upcoming by start date.
+         */
+        get: operations["get_dxped_directory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dxped/manual/{call}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Adds a call by hand, or changes or hides one (by the call in the path). */
+        put: operations["put_dxped_manual"];
+        post?: never;
+        /** Removes a call added or hidden by hand. */
+        delete: operations["delete_dxped_manual"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dxped/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fetches NG3K's and Club Log's lists again now. */
+        post: operations["refresh_dxped"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dxped/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether DXpeditions are followed, and from which sources. */
+        get: operations["get_dxped_settings"];
+        /** Switches the module and its sources on or off. */
+        put: operations["put_dxped_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dxped/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The DXpedition module: its settings, how each source is doing, and the calls followed. */
+        get: operations["get_dxped_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/eqsl/download": {
         parameters: {
             query?: never;
@@ -1294,6 +1406,105 @@ export interface paths {
         patch: operations["update_qso"];
         trace?: never;
     };
+    "/api/v1/rig/caps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the connected radio can do, as Hamlib describes it (`rigctld`'s `dump_caps`). */
+        get: operations["get_rig_caps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rig/control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Changes one of the radio's controls, or its band: `{"id": "split_offset", "value": 1000}`,
+         *     `{"id": "func.NB", "value": 1}`, `{"id": "band", "text": "20m"}`. Which controls a radio has
+         *     is in the rig state's `features`; see `ControlRequest` for every id.
+         */
+        post: operations["set_rig_control"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rig/hamlib": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Hamlib `rigctld` programs on this computer, the one in use, and whether Hamlib can be
+         *     installed from here.
+         */
+        get: operations["get_hamlib"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rig/hamlib/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Downloads a Hamlib release from GitHub, checks it against its published checksum, unpacks it
+         *     into the server's data folder, and switches the radio settings to its `rigctld`
+         *     (reconnecting).
+         */
+        post: operations["install_hamlib"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rig/hamlib/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Hamlib's releases on GitHub, newest first, with the build for this computer where Hamlib
+         *     publishes one (Windows).
+         */
+        get: operations["list_hamlib_releases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rig/mode": {
         parameters: {
             query?: never;
@@ -1627,6 +1838,59 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description One followed call heard on one band and mode within the window. */
+        ActivityRow: {
+            /**
+             * Format: int32
+             * @description Minutes since the latest report.
+             */
+            age_minutes: number;
+            band: string;
+            /**
+             * Format: int32
+             * @description The best signal reported in the window, and the best this station decoded.
+             */
+            best_snr?: number | null;
+            call: string;
+            /** @description The latest cluster comment (`UP 2`, `QSX 7.165`), which often says where to call. */
+            comment?: string | null;
+            /** @description Where it is being heard: continents, most reports first. */
+            continents: components["schemas"]["ContinentReports"][];
+            /** @description The latest locator the DXpedition sent, if any. */
+            dx_grid?: string | null;
+            /** @description The first and latest reports in the window (ISO 8601 UTC). */
+            first_heard: string;
+            forecast?: components["schemas"]["BandForecast"] | null;
+            /**
+             * Format: double
+             * @description The latest frequency reported (kHz).
+             */
+            freq_khz?: number | null;
+            /** @description This station's own WSJT-X decoded it in the window. */
+            heard_here: boolean;
+            /**
+             * Format: int32
+             * @description Different stations hearing it.
+             */
+            hearers: number;
+            /** Format: int32 */
+            here_snr?: number | null;
+            last_heard: string;
+            /** @description `CW`, `SSB`, `FT8`…; absent when only spots without a mode were seen. */
+            mode?: string | null;
+            nearest?: components["schemas"]["NearestHearer"] | null;
+            /** @description Other forms it was reported as (`VP8TAA/P`), if any. */
+            reported_as: string[];
+            /** Format: int32 */
+            reports: number;
+            sources: components["schemas"]["SightingSource"][];
+        };
+        /** @description Antenna selection. */
+        AntennaFeature: {
+            /** @description `value` is the antenna's number, `1`, `2`… */
+            choices: components["schemas"]["Choice"][];
+            read: boolean;
+        };
         /** @description The forecast as last fetched. */
         AuroraMap: {
             /**
@@ -1718,6 +1982,44 @@ export interface components {
             /** @description The awards to show needs for. Empty shows none (only new call, worked, confirmed). */
             awards: components["schemas"]["Award"][];
             confirm: components["schemas"]["ConfirmSources"];
+        };
+        /**
+         * @description The built-in model's view of the path from the DXpedition to this station on the row's
+         *     band. Filled in by the server.
+         */
+        BandForecast: {
+            /** Format: double */
+            bearing: number;
+            best_hour?: components["schemas"]["HourChance"] | null;
+            /**
+             * Format: double
+             * @description Short and long path distance (km) and the beam heading from this station (degrees).
+             */
+            distance_km: number;
+            greyline?: components["schemas"]["GreylineHint"] | null;
+            mode: components["schemas"]["Mode"];
+            /**
+             * Format: double
+             * @description The path's MUF now (MHz).
+             */
+            muf: number;
+            /** @description The chance at each of the next six whole hours (UTC), for a short trend. */
+            next_hours: components["schemas"]["HourChance"][];
+            /**
+             * @description Where the DXpedition was placed for the forecast: `grid` (a locator it sent) or
+             *     `entity` (the middle of its DXCC entity).
+             */
+            placed_by: string;
+            /**
+             * Format: int32
+             * @description The chance (0 to 100 %) of a usable signal now.
+             */
+            reliability: number;
+            /**
+             * Format: double
+             * @description The median signal-to-noise ratio now (dB in the mode's bandwidth), when below the MUF.
+             */
+            snr?: number | null;
         };
         /** @description One band's prospects on a path. */
         BandOutlook: {
@@ -1819,6 +2121,11 @@ export interface components {
             name: string;
             /** @description The DXCC entity's primary prefix. */
             prefix: string;
+        };
+        /** @description A choice in a list: what to send, and how to show it. */
+        Choice: {
+            label: string;
+            value: string;
         };
         /** @description Club Log settings as clients see them. The token is never sent back. */
         ClublogSettings: {
@@ -1987,6 +2294,43 @@ export interface components {
             /** @description The next download asks only for records changed since this date. */
             since?: string | null;
         };
+        /** @description How many reports came from one continent, and the best signal among them. */
+        ContinentReports: {
+            /** Format: int32 */
+            best_snr?: number | null;
+            continent: string;
+            /** Format: int32 */
+            reports: number;
+            /**
+             * Format: int32
+             * @description Different stations hearing it.
+             */
+            stations: number;
+        };
+        /**
+         * @description Where a control belongs on the panel.
+         * @enum {string}
+         */
+        ControlGroup: "receive" | "transmit" | "general";
+        /** @description A request to change one control. */
+        ControlRequest: {
+            /**
+             * @description Which control:
+             *
+             *     - `vfo` (text `VFOA`, `VFOB`), `vfo_op` (text `TOGGLE`, `XCHG`, `CPY`, `TUNE`)
+             *     - `split` (0 or 1), `split_offset` (hertz above the receive frequency; turns split on),
+             *       `split_freq` (the transmit frequency in hertz; turns split on)
+             *     - `rit`, `xit` (offset in hertz; 0 clears it), `rit_on`, `xit_on` (0 or 1)
+             *     - `func.NB` and the like (0 or 1), `level.PREAMP` and the like (the level's value)
+             *     - `ant` (the antenna's number), `band` (text: `20m`)
+             *     - `rptr_shift` (text `+`, `-` or `none`), `rptr_offs` (hertz), `ctcss_tone`,
+             *       `ctcss_sql` (hertz; 0 for none), `dcs_code`, `dcs_sql` (the code; 0 for none)
+             */
+            id: string;
+            text?: string | null;
+            /** Format: double */
+            value?: number | null;
+        };
         /** @description A value and how many QSOs have it. */
         Count: {
             /** Format: int64 */
@@ -2111,6 +2455,79 @@ export interface components {
             loaded: boolean;
             /** @description When the file was loaded, ISO 8601 UTC. */
             loaded_at?: string | null;
+        };
+        /**
+         * @description What a client asks for: the activity in its window, and the calls followed but not heard
+         *     in it.
+         */
+        DxpedActivity: {
+            /**
+             * Format: int32
+             * @description The window (minutes).
+             */
+            minutes: number;
+            /**
+             * @description Set when the station has no grid square, so neither forecasts nor distances can be
+             *     given.
+             */
+            no_station: boolean;
+            /**
+             * @description Followed calls with no report in the window, and when each was last heard (if in the
+             *     last three hours).
+             */
+            quiet: components["schemas"]["QuietCall"][];
+            rows: components["schemas"]["ActivityRow"][];
+            /** @description When this was put together (ISO 8601 UTC). */
+            time: string;
+        };
+        /** @description What the server tells clients about the module. */
+        DxpedSettings: {
+            /** @description Read Club Log's expedition list and Live Streams. */
+            clublog: boolean;
+            /** @description Collect reports at all. With this off nothing is fetched or followed. */
+            enabled: boolean;
+            /** @description Read NG3K's announcements. */
+            ng3k: boolean;
+            /** @description Follow the followed calls on PSK Reporter's live feed. */
+            pskreporter: boolean;
+            /** @description Follow the Reverse Beacon Network's CW/RTTY and FT8 skimmer feeds. */
+            rbn: boolean;
+        };
+        /**
+         * @description Where an operation stands today.
+         * @enum {string}
+         */
+        DxpedState: "on_now" | "upcoming" | "ended";
+        DxpedStatus: {
+            credit: string;
+            /** @description Calls being followed now. */
+            followed: string[];
+            settings: components["schemas"]["DxpedSettings"];
+            sources: components["schemas"]["SourceStatus"][];
+        };
+        /** @description One operation in the directory, from every source that mentions it. */
+        Dxpedition: {
+            call: string;
+            /** @description The latest QSO in its Club Log expedition log (ISO 8601 UTC), and how many QSOs it holds. */
+            clublog_last_qso?: string | null;
+            /** Format: int64 */
+            clublog_qsos?: number | null;
+            end?: string | null;
+            entity?: string | null;
+            /** @description Its reports are being collected: on now and not hidden. */
+            followed: boolean;
+            /** @description Hidden by the operator. */
+            hidden: boolean;
+            info?: string | null;
+            link?: string | null;
+            /** @description Its Club Log Live Stream, when it has been active recently. */
+            livestream?: string | null;
+            qsl?: string | null;
+            reported_by?: string | null;
+            /** @description Where it came from: `ng3k`, `clublog`, `manual`. */
+            sources: string[];
+            start?: string | null;
+            state: components["schemas"]["DxpedState"];
         };
         /** @description A DXCC entity (or, for Country Files entries marked `*`, a WAE-only area). */
         Entity: {
@@ -2246,6 +2663,43 @@ export interface components {
             /** @description Human-readable description of what went wrong. */
             error: string;
         };
+        /** @description FM repeater operation. */
+        FmFeature: {
+            ctcss_read: boolean;
+            /** @description CTCSS tones to choose from, in Hz. */
+            ctcss_tones_hz: number[];
+            dcs_codes: number[];
+            dcs_read: boolean;
+            /** @description Tone and squelch switches (`func.TONE`, `func.TSQL`, `func.CSQL`), as functions. */
+            funcs: components["schemas"]["FuncFeature"][];
+            offset: boolean;
+            offset_read: boolean;
+            shift: boolean;
+            shift_read: boolean;
+        };
+        /** @description A frequency range the radio receives or transmits on. */
+        FreqRange: {
+            antennas: string[];
+            /** Format: int64 */
+            end_hz: number;
+            /**
+             * Format: double
+             * @description Full power on this range, in watts, where Hamlib knows it.
+             */
+            high_power_w?: number | null;
+            modes: string[];
+            /** Format: int64 */
+            start_hz: number;
+        };
+        /** @description An on/off function: noise blanker, lock, speech processor… */
+        FuncFeature: {
+            group: components["schemas"]["ControlGroup"];
+            /** @description The control's id: `func.NB`. */
+            id: string;
+            label: string;
+            /** @description The radio reports it; otherwise only what was last set here is known. */
+            read: boolean;
+        };
         /** @description How the worldwide feed is doing. */
         GlobalFeedStatus: {
             message?: string | null;
@@ -2262,6 +2716,14 @@ export interface components {
          * @enum {string}
          */
         GreylineEnd: "from" | "to";
+        GreylineHint: {
+            end: string;
+            /** Format: int32 */
+            reliability: number;
+            /** Format: int32 */
+            reliability_without: number;
+            start: string;
+        };
         /** @description A greyline window on a path, for the forecast. */
         GreylineWindow: {
             /** @description The end whose sunrise or sunset gives the most, and which. */
@@ -2313,6 +2775,42 @@ export interface components {
             /** @description Row by row from the south, each row west to east: `rows × cols` values. */
             values: number[];
         };
+        /** @description A downloadable Hamlib build. */
+        HamlibAsset: {
+            name: string;
+            /** @description The SHA-256 checksum GitHub gives, in hex, where it gives one. */
+            sha256?: string | null;
+            /** Format: int64 */
+            size: number;
+            url: string;
+        };
+        /** @description The `rigctld` programs on this computer, and whether Hamlib can be installed here. */
+        HamlibInfo: {
+            /** @description Hamlib publishes builds for this computer, so the server can install one. */
+            can_install: boolean;
+            /** @description Every one found, the one in use included. */
+            found: components["schemas"]["RigctldInfo"][];
+            in_use?: components["schemas"]["RigctldInfo"] | null;
+            /** @description Where Hamlib releases are installed. */
+            install_dir?: string | null;
+            /** @description How to get Hamlib where it can't be installed from here. */
+            note?: string | null;
+        };
+        /** @description A Hamlib release to install. */
+        HamlibInstallRequest: {
+            /** @description `4.7.2` */
+            version: string;
+        };
+        /** @description A Hamlib release. */
+        HamlibRelease: {
+            download?: components["schemas"]["HamlibAsset"] | null;
+            /** @description Already installed by the Shack Suite. */
+            installed: boolean;
+            prerelease: boolean;
+            /** @description When it was published, ISO 8601. */
+            published?: string | null;
+            version: string;
+        };
         /** @description Response body of the server health endpoint. */
         HealthResponse: {
             /** @description API version the server speaks. */
@@ -2339,6 +2837,12 @@ export interface components {
             tier?: components["schemas"]["Tier"] | null;
             /** @description When the station is on the watch list: the entry's note, or its pattern. */
             watch?: string | null;
+        };
+        HourChance: {
+            /** Format: int32 */
+            reliability: number;
+            /** @description The hour, ISO 8601 UTC. */
+            time: string;
         };
         /**
          * @description What to do when an imported QSO matches one already in the log.
@@ -2537,6 +3041,42 @@ export interface components {
          * @enum {string}
          */
         Layer: "E" | "F2";
+        /** @description A level: a choice of steps (preamp, AGC) or a range (power, squelch). */
+        LevelFeature: {
+            /** @description Steps to choose from; empty for a range. */
+            choices: components["schemas"]["NumChoice"][];
+            /**
+             * Format: double
+             * @description For power: the radio's full power in watts, where known, to show watts beside the
+             *     percentage.
+             */
+            full_scale_w?: number | null;
+            group: components["schemas"]["ControlGroup"];
+            /** @description The control's id: `level.PREAMP`. */
+            id: string;
+            label: string;
+            /** Format: double */
+            max: number;
+            /** Format: double */
+            min: number;
+            /** @description Show the range as a percentage (Hamlib's 0 to 1 levels). */
+            percent: boolean;
+            read: boolean;
+            /** Format: double */
+            step: number;
+        };
+        /** @description A level as Hamlib describes it: `RFPOWER(0.05..1/0.01)`. */
+        LevelSpec: {
+            /** @description A fractional level (0 to 1, say) rather than a whole number. */
+            float: boolean;
+            /** Format: double */
+            max: number;
+            /** Format: double */
+            min: number;
+            name: string;
+            /** Format: double */
+            step: number;
+        };
         /**
          * @description What the WSJT-X listener is doing.
          * @enum {string}
@@ -2710,6 +3250,17 @@ export interface components {
             /** @description The last lines TQSL wrote, for diagnosing problems. */
             tqsl_output: string[];
         };
+        /** @description A call the operator added or hid. */
+        ManualEntry: {
+            call: string;
+            end?: string | null;
+            entity?: string | null;
+            /** @description Hidden: never followed or listed as on now, even when announced. */
+            hidden?: boolean;
+            note?: string | null;
+            /** @description First and last days (`YYYY-MM-DD`); with neither, the call is followed until removed. */
+            start?: string | null;
+        };
         /**
          * @description What kind of signal: it sets the bandwidth and the signal-to-noise ratio needed.
          * @enum {string}
@@ -2727,6 +3278,20 @@ export interface components {
              */
             r12: number;
             /** @description The moment (UTC, ISO 8601). */
+            time: string;
+        };
+        /** @description The receiver nearest this station that heard the row's signal. */
+        NearestHearer: {
+            call: string;
+            /**
+             * Format: double
+             * @description From this station (km).
+             */
+            km: number;
+            /** Format: int32 */
+            snr?: number | null;
+            source: components["schemas"]["SightingSource"];
+            /** @description When (ISO 8601 UTC). */
             time: string;
         };
         /**
@@ -2763,6 +3328,25 @@ export interface components {
             date: string;
             key: string;
             label: string;
+        };
+        /** @description A numbered choice: a preamp or attenuator step, an AGC setting. */
+        NumChoice: {
+            label: string;
+            /** Format: double */
+            value: number;
+        };
+        /** @description RIT or XIT: a receive (or transmit) offset. */
+        OffsetFeature: {
+            /** Format: int32 */
+            max_hz: number;
+            /** @description The radio reports the offset. */
+            read: boolean;
+            /**
+             * @description It can be switched on and off on its own (the FT-857's RIT can; on the K2, Hamlib
+             *     sets only the offset, so clearing it is zero).
+             */
+            toggle: boolean;
+            toggle_read: boolean;
         };
         /** @description A QSO with the station itself. */
         PastQso: {
@@ -3519,8 +4103,77 @@ export interface components {
             id?: number | null;
             mode?: string | null;
         };
+        QuietCall: {
+            call: string;
+            entity?: string | null;
+            last_heard?: string | null;
+        };
+        /** @description What a radio model can do, as Hamlib's `dump_caps` describes it. */
+        RigCaps: {
+            /** @description AGC settings, as (Hamlib's number, name). */
+            agc_levels: [
+                number,
+                string
+            ][];
+            attenuator_db: number[];
+            backend_status: string;
+            /** @description The abilities Hamlib lists as `Can set Split VFO: Y`, as `set_split_vfo`: those it has. */
+            can: string[];
+            ctcss_tones_hz: number[];
+            dcs_codes: number[];
+            /**
+             * @description Abilities Hamlib provides by emulation (`E`) rather than the radio doing them itself:
+             *     split frequency on many radios, by switching VFOs. Also in `can`.
+             */
+            emulated: string[];
+            get_funcs: string[];
+            get_levels: components["schemas"]["LevelSpec"][];
+            /** @description Hamlib's own version, as `rigctld` reports it. */
+            hamlib_version: string;
+            /** Format: int32 */
+            max_rit_hz: number;
+            /** Format: int32 */
+            max_xit_hz: number;
+            mfg_name: string;
+            model_name: string;
+            modes: string[];
+            /** @description The preamplifier's steps in dB (none: no preamp, or Hamlib doesn't list them). */
+            preamp_db: number[];
+            rx_ranges: components["schemas"]["FreqRange"][];
+            set_funcs: string[];
+            set_levels: components["schemas"]["LevelSpec"][];
+            tx_ranges: components["schemas"]["FreqRange"][];
+            vfo_ops: string[];
+            vfos: string[];
+        };
         /** @enum {string} */
         RigConnection: "managed" | "external";
+        /**
+         * @description The controls a radio has, worked out from its Hamlib capabilities. Anything the radio
+         *     lacks is absent.
+         */
+        RigFeatures: {
+            antennas?: components["schemas"]["AntennaFeature"] | null;
+            /**
+             * @description Amateur bands the radio transmits on (or receives on, for a receiver), for band
+             *     switching.
+             */
+            bands: string[];
+            fm?: components["schemas"]["FmFeature"] | null;
+            funcs: components["schemas"]["FuncFeature"][];
+            levels: components["schemas"]["LevelFeature"][];
+            /** @description The radio's modes, for the mode list. */
+            modes: string[];
+            rit?: components["schemas"]["OffsetFeature"] | null;
+            split?: components["schemas"]["SplitFeature"] | null;
+            /** @description The radio can start its antenna tuner (`vfo_op TUNE`). This transmits. */
+            tune: boolean;
+            /** @description VFO operations: swap, copy, A/B. Tuning an ATU, which transmits, is `tune` instead. */
+            vfo_ops: components["schemas"]["Choice"][];
+            /** @description VFOs that can be chosen directly (`VFOA`, `VFOB`). */
+            vfos: components["schemas"]["Choice"][];
+            xit?: components["schemas"]["OffsetFeature"] | null;
+        };
         /** @enum {string} */
         RigLink: "off" | "connecting" | "connected" | "no_radio" | "retrying";
         /** @description A rig mode to set. */
@@ -3541,6 +4194,17 @@ export interface components {
             number: number;
             /** @description Hamlib's own view of its support: `Stable`, `Beta`, `Alpha`, `Untested`. */
             status: string;
+        };
+        /**
+         * @description A control's value as last known. `read` says whether it came from the radio; otherwise it
+         *     is what the Shack Suite last set (the radio can't report it, and it may since have been
+         *     changed on the radio's front panel).
+         */
+        RigSetting: {
+            read: boolean;
+            text?: string | null;
+            /** Format: double */
+            value?: number | null;
         };
         /** @description The radio, as the server has it configured. */
         RigSettings: {
@@ -3597,8 +4261,18 @@ export interface components {
             alc?: number | null;
             /** @description The band of the frequency, such as `20m`. */
             band?: string | null;
+            /**
+             * @description The controls' values as last known, by control id (`split`, `rit`, `func.NB`,
+             *     `level.PREAMP`…; see `ControlRequest`).
+             */
+            controls: {
+                [key: string]: components["schemas"]["RigSetting"];
+            };
+            features?: components["schemas"]["RigFeatures"] | null;
             /** Format: int64 */
             freq_hz?: number | null;
+            /** @description Hamlib's version, as `rigctld` reports it. */
+            hamlib_version?: string | null;
             /** @description How the link to the radio stands. */
             link: components["schemas"]["RigLink"];
             /** @description What went wrong, when it isn't working. */
@@ -3644,6 +4318,20 @@ export interface components {
             updated?: string | null;
             vfo?: string | null;
         };
+        /** @description A `rigctld` on this computer. */
+        RigctldInfo: {
+            /** @description The server uses this one. */
+            in_use: boolean;
+            path: string;
+            source: components["schemas"]["RigctldSource"];
+            /** @description Hamlib's version, from `rigctld --version`: `4.7.2`. */
+            version?: string | null;
+        };
+        /**
+         * @description Where a `rigctld` was found.
+         * @enum {string}
+         */
+        RigctldSource: "configured" | "installed" | "path" | "hamlib" | "wsjtx";
         /**
          * @description Where the log has reached at about this time of day and year: one point per band and
          *     square, with how many QSOs and the latest date.
@@ -3670,6 +4358,11 @@ export interface components {
             message: string;
             ok: boolean;
         };
+        /**
+         * @description Where a report came from.
+         * @enum {string}
+         */
+        SightingSource: "local" | "cluster" | "rbn" | "pskreporter";
         /** @description How far one slot (a band or a mode group) has got. */
         SlotCount: {
             confirmed: number;
@@ -3723,6 +4416,33 @@ export interface components {
             /** @description The latest X-ray flux as a flare class (`B5.5`, `C1.2`, `M2.0`). */
             xray?: string | null;
             xray_time?: string | null;
+        };
+        /** @description How each source is doing. */
+        SourceStatus: {
+            /** @description When last fetched, or when the last report came (ISO 8601 UTC). */
+            last?: string | null;
+            message?: string | null;
+            /**
+             * Format: int32
+             * @description Reports of followed calls in the last hour.
+             */
+            reports_last_hour: number;
+            /** @description `ng3k`, `clublog`, `livestreams`, `pskreporter`, `rbn_cw`, `rbn_ft8`, `cluster`, `wsjtx`. */
+            source: string;
+            /** @description `off`, `waiting`, `ok`, `connecting`, `connected`, `retrying`, `error`. */
+            state: string;
+        };
+        /** @description Split: receive on one VFO, transmit on the other. */
+        SplitFeature: {
+            /** @description The radio reports whether split is on. */
+            read: boolean;
+            /**
+             * @description The radio reports the transmit frequency itself. Where Hamlib emulates it, by
+             *     switching VFOs, it isn't read, which would flick the radio's VFOs every poll.
+             */
+            read_freq: boolean;
+            /** @description The transmit frequency can be set (split offsets: up 1 kHz, up 5…). */
+            set_freq: boolean;
         };
         /** @description A stored spot. */
         Spot: {
@@ -4697,6 +5417,205 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_dxped_activity: {
+        parameters: {
+            query?: {
+                /** @description The window, in minutes back from now (1 to 180, default 30). */
+                minutes?: number;
+                /** @description Comma-separated bands (`20m,40m`); all when absent. */
+                bands?: string;
+                /** @description Comma-separated modes or mode groups (`FT8`, `CW`, `phone`, `digital`); all when absent. */
+                modes?: string;
+                /** @description Comma-separated sources (`local`, `cluster`, `rbn`, `pskreporter`); all when absent. */
+                sources?: string;
+                /** @description One call only. */
+                call?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The activity, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DxpedActivity"];
+                };
+            };
+        };
+    };
+    get_dxped_directory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The operations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dxpedition"][];
+                };
+            };
+        };
+    };
+    put_dxped_manual: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The callsign */
+                call: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualEntry"];
+            };
+        };
+        responses: {
+            /** @description The entry as saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualEntry"];
+                };
+            };
+            /** @description Not a callsign, or a bad date */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_dxped_manual: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The callsign */
+                call: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such entry */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    refresh_dxped: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fetching */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_dxped_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DxpedSettings"];
+                };
+            };
+        };
+    };
+    put_dxped_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DxpedSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings as saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DxpedSettings"];
+                };
+            };
+        };
+    };
+    get_dxped_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The module's state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DxpedStatus"];
                 };
             };
         };
@@ -6243,6 +7162,150 @@ export interface operations {
             };
             /** @description No such QSO */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_rig_caps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The radio's capabilities */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RigCaps"];
+                };
+            };
+            /** @description No radio connected */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_rig_control: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ControlRequest"];
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RigState"];
+                };
+            };
+            /** @description The radio isn't connected, hasn't this control, or refused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_hamlib: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Hamlib on this computer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HamlibInfo"];
+                };
+            };
+        };
+    };
+    install_hamlib: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HamlibInstallRequest"];
+            };
+        };
+        responses: {
+            /** @description Installed and in use */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HamlibInfo"];
+                };
+            };
+            /** @description Couldn't install it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_hamlib_releases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Releases */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HamlibRelease"][];
+                };
+            };
+            /** @description GitHub couldn't be reached */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

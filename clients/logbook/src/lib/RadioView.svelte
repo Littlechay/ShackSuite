@@ -1,17 +1,23 @@
 <!--
-  The radio: what it is doing (frequency, mode, meters, transmit), tuning it, push to talk,
-  and the settings for reaching it through Hamlib's rigctld.
+  The radio: what it is doing (frequency, mode, meters, transmit), tuning it, band switching
+  and its other controls (RigControls), push to talk, and the settings for reaching it through
+  Hamlib's rigctld, including which Hamlib to use (HamlibPanel).
 -->
 <script lang="ts">
   import { untrack } from "svelte";
   import {
     formatFreq,
+    formatOffset,
     rigMeter,
     parseFreq,
-    RIG_MODES,
+    rigModeChoices,
+    rigOn,
+    rigSetting,
     type RigModel,
     type RigSettings,
   } from "@shacksuite/ui";
+  import HamlibPanel from "./HamlibPanel.svelte";
+  import RigControls from "./RigControls.svelte";
   import { app } from "./state.svelte";
   import { keyName, ptt } from "./ptt.svelte";
 
@@ -108,6 +114,17 @@
     }
   }
 
+  /** After installing Hamlib: the server switched to it, so read the settings and models anew. */
+  function hamlibInstalled() {
+    models = null;
+    modelsProblem = null;
+    void loadSettings();
+  }
+
+  const modeChoices = $derived(rigModeChoices(rig?.features?.modes, rig?.rig_mode));
+  const splitOn = $derived(rigOn(rig, "split") === true);
+  const ritHz = $derived(rigOn(rig, "rit_on") === false ? 0 : (rigSetting(rig, "rit")?.value ?? 0));
+
   const BAUDS = [0, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
 
   const linkText = $derived.by(() => {
@@ -155,6 +172,8 @@
           {#if rig.rig_mode}<span class="mono">{rig.rig_mode}</span>{/if}
           {#if rig.passband_hz}<span>{(rig.passband_hz / 1000).toFixed(1)} kHz wide</span>{/if}
           {#if rig.vfo}<span>{rig.vfo}</span>{/if}
+          {#if splitOn}<span class="rig-flag">Split</span>{/if}
+          {#if ritHz !== 0}<span class="rig-flag mono">RIT {formatOffset(ritHz)}</span>{/if}
         </div>
       </div>
       <div class="rig-side">
@@ -197,10 +216,7 @@
           disabled={!connected}
           onchange={(e) => void setMode(e.currentTarget.value)}
         >
-          {#if rig.rig_mode && !RIG_MODES.some((m) => m.mode === rig.rig_mode)}
-            <option value={rig.rig_mode}>{rig.rig_mode}</option>
-          {/if}
-          {#each RIG_MODES as m (m.mode)}<option value={m.mode}>{m.label}</option>{/each}
+          {#each modeChoices as m (m.mode)}<option value={m.mode}>{m.label}</option>{/each}
         </select>
       </label>
 
@@ -220,6 +236,8 @@
         {ptt.holding ? "Transmitting" : "Hold to transmit"}
       </button>
     </div>
+
+    <RigControls />
   {/if}
 </section>
 
@@ -302,6 +320,7 @@
             <input bind:value={s.extra_args} placeholder="such as --set-conf=rts_state=OFF" />
           </label>
         </div>
+        <HamlibPanel chosen={s.rigctld_path} onUse={(path) => (s.rigctld_path = path)} onInstalled={hamlibInstalled} />
       {/if}
 
       <div class="grid-2">

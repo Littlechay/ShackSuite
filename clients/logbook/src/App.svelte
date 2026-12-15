@@ -28,6 +28,7 @@
   import TxBar from "./lib/TxBar.svelte";
   import MapView from "./lib/MapView.svelte";
   import AwardsView from "./lib/AwardsView.svelte";
+  import DxpedView from "./lib/DxpedView.svelte";
   import HelpView from "./lib/HelpView.svelte";
   import { chapterForTab } from "./lib/help/chapters";
   import type { TabId } from "./lib/state.svelte";
@@ -93,6 +94,7 @@
     { id: "cluster", label: "DX Cluster", short: "Cluster" },
     { id: "map", label: "Map" },
     { id: "awards", label: "Awards" },
+    { id: "dxped", label: "DXpeditions", short: "DXped", title: "DXpeditions on the air now, and where they are being heard" },
     { id: "wsjtx", label: "WSJT-X" },
     { id: "radio", label: "Radio" },
     { id: "adif", label: "Import / Export", short: "Import" },
@@ -110,6 +112,7 @@
     { id: "wsjtx", label: "WSJT-X" },
     { id: "log", label: "Log" },
     { id: "awards", label: "Awards" },
+    { id: "dxped", label: "DXpeditions" },
     { id: "radio", label: "Radio" },
     { id: "entry", label: "All fields", title: "The New QSO screen, with every field" },
     { id: "adif", label: "Import / Export" },
@@ -494,6 +497,8 @@
     <MapView />
   {:else if app.tab === "awards"}
     <AwardsView />
+  {:else if app.tab === "dxped"}
+    <DxpedView />
   {:else if app.tab === "wsjtx"}
     <WsjtxView />
   {:else if app.tab === "radio"}
