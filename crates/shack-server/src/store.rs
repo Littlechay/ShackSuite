@@ -1,4 +1,4 @@
-//! Database access for station settings, QSOs and ADIF import/export.
+//! Database access for station settings and equipment, QSOs and ADIF import/export.
 //!
 //! Queries are runtime-checked, so building needs no database. The `qsos` table columns and
 //! the fields of [`QsoData`] share names; a test in `tests/schema.rs` keeps them in step.
@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use futures_util::TryStreamExt;
 use serde_json::{Map, Value};
 use shackcore::adif::{self, ImportReport};
+use shackcore::equipment::Equipment;
 use shackcore::merge::{ImportMode, merge};
 use shackcore::qso::{Count, LogSummary, LoggedStation, Qso, QsoChange, QsoData};
 use shackcore::station::{StationSettings, StationSettingsInput};
@@ -43,6 +44,31 @@ pub async fn get_station(pool: &SqlitePool) -> Result<Option<StationSettings>, s
         })
     })
     .transpose()
+}
+
+/// Reads the station's equipment; the defaults when none has been saved.
+pub async fn get_equipment(pool: &SqlitePool) -> Result<Equipment, sqlx::Error> {
+    let doc: Option<String> = sqlx::query_scalar("SELECT doc FROM equipment WHERE id = 1")
+        .fetch_optional(pool)
+        .await?;
+    match doc {
+        Some(doc) => serde_json::from_str(&doc)
+            .map_err(|e| decode_error(format!("stored equipment is unreadable: {e}"))),
+        None => Ok(Equipment::default()),
+    }
+}
+
+/// Saves the station's equipment (already checked).
+pub async fn put_equipment(pool: &SqlitePool, equipment: &Equipment) -> Result<(), sqlx::Error> {
+    let doc = serde_json::to_string(equipment).map_err(|e| decode_error(e.to_string()))?;
+    sqlx::query(
+        "INSERT INTO equipment (id, doc) VALUES (1, ?) \
+         ON CONFLICT (id) DO UPDATE SET doc = excluded.doc",
+    )
+    .bind(doc)
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 /// Creates or replaces the station settings and returns what was stored.

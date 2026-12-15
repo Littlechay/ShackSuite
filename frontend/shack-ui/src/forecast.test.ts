@@ -159,3 +159,15 @@ describe("greyline windows", () => {
     expect(windowHours(w({ start: "2026-12-08T01:00:00Z", end: "2026-12-08T01:30:00Z" }), day)).toEqual([]);
   });
 });
+
+describe("band detail", () => {
+  it("gives both signals when they differ, and the way round when it isn't short", async () => {
+    const { bandDetail, pathTag } = await import("./forecast");
+    expect(bandDetail({ snr: 4, snr_out: 4, snr_in: 4, path: "short", beam: 338 })).toBe(", +4 dB");
+    expect(bandDetail({ snr: -9, snr_out: -9, snr_in: 4 })).toBe(", you there -9 dB, them here +4 dB");
+    expect(bandDetail({ snr: 2, path: "long", beam: 158 })).toBe(", +2 dB; long path, beam 158°");
+    expect(bandDetail({})).toBe("");
+    expect(pathTag({ path: "skew" })).toBe("Skew");
+    expect(pathTag({ path: "short" })).toBe("");
+  });
+});

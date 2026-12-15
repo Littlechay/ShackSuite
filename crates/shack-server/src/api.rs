@@ -166,6 +166,9 @@ const MAX_PAGE_SIZE: i64 = 1000;
         retry_clublog,
         get_watchlist,
         put_watchlist,
+        get_equipment,
+        put_equipment,
+        put_equipment_in_use,
         get_rig_state,
         list_rig_models,
         tune_rig,
@@ -236,6 +239,18 @@ const MAX_PAGE_SIZE: i64 = 1000;
         Need,
         Tier,
         WatchEntry,
+        shackcore::equipment::Equipment,
+        shackcore::equipment::Radio,
+        shackcore::equipment::StationAntenna,
+        shackcore::equipment::InUse,
+        shackcore::equipment::QsoEquipment,
+        shackcore::ionosphere::predict::End,
+        shackcore::ionosphere::predict::PathKind,
+        shackcore::ionosphere::antenna::Antenna,
+        shackcore::ionosphere::antenna::AntennaModel,
+        shackcore::ionosphere::antenna::Ground,
+        shackcore::ionosphere::antenna::Radials,
+        shackcore::ionosphere::antenna::Polarisation,
         shackcore::lotw::LotwSettings,
         shackcore::lotw::LotwSettingsInput,
         shackcore::lotw::LotwStatus,
@@ -2785,6 +2800,78 @@ async fn put_watchlist(
     Ok(Json(state.dxcc.put_watchlist(entries).await?))
 }
 
+/// The station's equipment: radios, antennas, what is in use, and what forecasts assume of
+/// the station at the other end.
+#[utoipa::path(
+    get,
+    path = "/api/v1/equipment",
+    responses((status = 200, description = "The equipment", body = shackcore::equipment::Equipment))
+)]
+async fn get_equipment(
+    State(state): State<AppState>,
+) -> Result<Json<shackcore::equipment::Equipment>, ApiError> {
+    Ok(Json(store::get_equipment(&state.db).await?))
+}
+
+/// Replaces the station's equipment. Choices of radios and antennas that no longer exist are
+/// dropped from what is in use. Every client hears of it (`equipment_changed`).
+#[utoipa::path(
+    put,
+    path = "/api/v1/equipment",
+    request_body = shackcore::equipment::Equipment,
+    responses(
+        (status = 200, description = "The equipment as saved", body = shackcore::equipment::Equipment),
+        (status = 400, description = "Something is wrong with it: every problem, separated by \"; \"", body = ErrorResponse)
+    )
+)]
+async fn put_equipment(
+    State(state): State<AppState>,
+    Json(mut equipment): Json<shackcore::equipment::Equipment>,
+) -> Result<Json<shackcore::equipment::Equipment>, ApiError> {
+    equipment
+        .normalise()
+        .map_err(|errors| ApiError::BadRequest(errors.join("; ")))?;
+    store::put_equipment(&state.db, &equipment).await?;
+    state
+        .events
+        .publish(ServerEvent::Equipment(Box::new(equipment.clone())));
+    Ok(Json(equipment))
+}
+
+/// Sets what is in use: the radio and the power as given (none: the first radio, and its
+/// usual power), and the antenna on each band given (bands not given keep theirs). Every
+/// client hears of it (`equipment_changed`).
+#[utoipa::path(
+    put,
+    path = "/api/v1/equipment/in-use",
+    request_body = shackcore::equipment::InUse,
+    responses(
+        (status = 200, description = "The equipment, with what is in use", body = shackcore::equipment::Equipment),
+        (status = 400, description = "A choice that doesn't fit the equipment", body = ErrorResponse)
+    )
+)]
+async fn put_equipment_in_use(
+    State(state): State<AppState>,
+    Json(mut in_use): Json<shackcore::equipment::InUse>,
+) -> Result<Json<shackcore::equipment::Equipment>, ApiError> {
+    let mut equipment = store::get_equipment(&state.db).await?;
+    // Bands not mentioned keep their antenna.
+    for (band, id) in &equipment.in_use.antennas {
+        in_use
+            .antennas
+            .entry(band.clone())
+            .or_insert_with(|| id.clone());
+    }
+    equipment
+        .set_in_use(in_use)
+        .map_err(|errors| ApiError::BadRequest(errors.join("; ")))?;
+    store::put_equipment(&state.db, &equipment).await?;
+    state
+        .events
+        .publish(ServerEvent::Equipment(Box::new(equipment.clone())));
+    Ok(Json(equipment))
+}
+
 /// How the radio is set up to be controlled.
 #[utoipa::path(
     get,
@@ -3239,6 +3326,11 @@ pub fn app(state: AppState) -> Router {
         .route("/clublog/upload", axum::routing::post(upload_clublog))
         .route("/clublog/retry", axum::routing::post(retry_clublog))
         .route("/watchlist", get(get_watchlist).put(put_watchlist))
+        .route("/equipment", get(get_equipment).put(put_equipment))
+        .route(
+            "/equipment/in-use",
+            axum::routing::put(put_equipment_in_use),
+        )
         .route("/rig/state", get(get_rig_state))
         .route("/rig/models", get(list_rig_models))
         .route("/rig/tune", axum::routing::post(tune_rig))

@@ -1185,6 +1185,101 @@
         }
       }
     },
+    "/api/v1/equipment": {
+      "get": {
+        "tags": [],
+        "summary": "The station's equipment: radios, antennas, what is in use, and what forecasts assume of\nthe station at the other end.",
+        "operationId": "get_equipment",
+        "responses": {
+          "200": {
+            "description": "The equipment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Equipment"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "summary": "Replaces the station's equipment. Choices of radios and antennas that no longer exist are\ndropped from what is in use. Every client hears of it (`equipment_changed`).",
+        "operationId": "put_equipment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Equipment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The equipment as saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Equipment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Something is wrong with it: every problem, separated by \"; \"",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/equipment/in-use": {
+      "put": {
+        "tags": [],
+        "summary": "Sets what is in use: the radio and the power as given (none: the first radio, and its\nusual power), and the antenna on each band given (bands not given keep theirs). Every\nclient hears of it (`equipment_changed`).",
+        "operationId": "put_equipment_in_use",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InUse"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The equipment, with what is in use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Equipment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A choice that doesn't fit the equipment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/events": {
       "get": {
         "tags": [],
@@ -4074,6 +4169,30 @@
           }
         }
       },
+      "Antenna": {
+        "type": "object",
+        "description": "An antenna, as the propagation model uses it.",
+        "required": [
+          "model"
+        ],
+        "properties": {
+          "azimuth_deg": {
+            "type": "number",
+            "format": "double",
+            "description": "Where it points (degrees from true north): a beam's boresight, a dipole's broadside."
+          },
+          "ground": {
+            "$ref": "#/components/schemas/Ground"
+          },
+          "model": {
+            "$ref": "#/components/schemas/AntennaModel"
+          },
+          "rotatable": {
+            "type": "boolean",
+            "description": "On a rotator: taken to be turned towards each path."
+          }
+        }
+      },
       "AntennaFeature": {
         "type": "object",
         "description": "Antenna selection.",
@@ -4093,6 +4212,273 @@
             "type": "boolean"
           }
         }
+      },
+      "AntennaModel": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "What the model assumed before antennas could be set: 2 dBi in every direction at\nevery angle. A fair stand-in for an unknown station.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "reference"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A horizontal half-wave dipole (or a fan or trap dipole on each of its bands), with its\nbroadside on `azimuth_deg`.",
+            "required": [
+              "height_m",
+              "type"
+            ],
+            "properties": {
+              "height_m": {
+                "type": "number",
+                "format": "double"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "dipole"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A dipole with its middle up on a mast and the ends sloping down.",
+            "required": [
+              "apex_m",
+              "type"
+            ],
+            "properties": {
+              "apex_m": {
+                "type": "number",
+                "format": "double"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "inverted_v"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An end-fed half-wave or random wire, run roughly horizontal.",
+            "required": [
+              "height_m",
+              "type"
+            ],
+            "properties": {
+              "height_m": {
+                "type": "number",
+                "format": "double"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "end_fed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A quarter-wave vertical: on the ground (`base_m` 0) with radials, or raised with an\nelevated ground plane.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "base_m": {
+                "type": "number",
+                "format": "double"
+              },
+              "radials": {
+                "$ref": "#/components/schemas/Radials"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "vertical"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A Yagi of `elements` elements.",
+            "required": [
+              "elements",
+              "height_m",
+              "type"
+            ],
+            "properties": {
+              "elements": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "height_m": {
+                "type": "number",
+                "format": "double"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "yagi"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A hexagonal beam (two elements, broadband).",
+            "required": [
+              "height_m",
+              "type"
+            ],
+            "properties": {
+              "height_m": {
+                "type": "number",
+                "format": "double"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "hex_beam"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A Moxon rectangle (two elements, high front-to-back).",
+            "required": [
+              "height_m",
+              "type"
+            ],
+            "properties": {
+              "height_m": {
+                "type": "number",
+                "format": "double"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "moxon"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A cubical quad of `elements` elements.",
+            "required": [
+              "elements",
+              "height_m",
+              "type"
+            ],
+            "properties": {
+              "elements": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "height_m": {
+                "type": "number",
+                "format": "double"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "quad"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A small transmitting (magnetic) loop, standing upright, `diameter_m` across.",
+            "required": [
+              "diameter_m",
+              "height_m",
+              "type"
+            ],
+            "properties": {
+              "diameter_m": {
+                "type": "number",
+                "format": "double"
+              },
+              "height_m": {
+                "type": "number",
+                "format": "double"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "mag_loop"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Anything else, described by its figures.",
+            "required": [
+              "polarisation",
+              "gain_dbi",
+              "beamwidth_deg",
+              "front_to_back_db",
+              "height_m",
+              "type"
+            ],
+            "properties": {
+              "beamwidth_deg": {
+                "type": "number",
+                "format": "double",
+                "description": "Half-power beamwidth in azimuth (degrees); 360 for all round."
+              },
+              "front_to_back_db": {
+                "type": "number",
+                "format": "double",
+                "description": "Front-to-back ratio (dB); 0 for all round."
+              },
+              "gain_dbi": {
+                "type": "number",
+                "format": "double",
+                "description": "Peak gain in free space (dBi)."
+              },
+              "height_m": {
+                "type": "number",
+                "format": "double",
+                "description": "Height of the middle of the antenna above the ground (m)."
+              },
+              "loss_db": {
+                "type": "number",
+                "format": "double",
+                "description": "Losses: matching, feeder, traps (dB)."
+              },
+              "polarisation": {
+                "$ref": "#/components/schemas/Polarisation"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "custom"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The kind of antenna, with what the model needs to know about it."
       },
       "AuroraMap": {
         "type": "object",
@@ -4439,6 +4825,13 @@
           "band": {
             "type": "string"
           },
+          "beam": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
           "greyline": {
             "type": [
               "number",
@@ -4446,6 +4839,17 @@
             ],
             "format": "double",
             "description": "The lift the greyline gives (dB, already in `reliability` and `snr`), when it is 1 dB\nor more."
+          },
+          "path": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PathKind",
+                "description": "The way round most likely to carry the band, and the heading (degrees from true north)\nto point a beam, when the band has any chance."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "reliability": {
             "type": "integer",
@@ -4460,6 +4864,21 @@
             ],
             "format": "double",
             "description": "The median signal-to-noise ratio (dB, in the mode's bandwidth), when the band is\nbelow the MUF."
+          },
+          "snr_in": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "snr_out": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The signal-to-noise ratio (dB) of this station's signal at the far end, and of the far\nstation's here, on the strongest route below the MUF. With the stations' power and\nantennas these differ: a QRP station hears more than it is heard."
           }
         }
       },
@@ -5746,6 +6165,24 @@
           }
         }
       },
+      "End": {
+        "type": "object",
+        "description": "One end of a path: the station's power and antenna.",
+        "required": [
+          "power_w",
+          "antenna"
+        ],
+        "properties": {
+          "antenna": {
+            "$ref": "#/components/schemas/Antenna"
+          },
+          "power_w": {
+            "type": "number",
+            "format": "double",
+            "description": "Transmitter power (W)."
+          }
+        }
+      },
       "Entity": {
         "type": "object",
         "description": "A DXCC entity (or, for Country Files entries marked `*`, a WAE-only area).",
@@ -6036,6 +6473,35 @@
               "type": "string"
             },
             "description": "eQSL's warnings and cautions, for checking (at most 50)."
+          }
+        }
+      },
+      "Equipment": {
+        "type": "object",
+        "description": "The station's equipment, and what is assumed at the other end.",
+        "properties": {
+          "antennas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StationAntenna"
+            }
+          },
+          "far_end": {
+            "$ref": "#/components/schemas/End",
+            "description": "The station at the other end of a path, for forecasts: its power and antenna. By\ndefault 100 W into 2 dBi, the reference the model was tuned with."
+          },
+          "in_use": {
+            "$ref": "#/components/schemas/InUse"
+          },
+          "radios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Radio"
+            }
+          },
+          "two_way": {
+            "type": "boolean",
+            "description": "Forecasts count the weaker way: each station must hear the other for a QSO."
           }
         }
       },
@@ -6346,6 +6812,16 @@
             "description": "Row by row from the south, each row west to east: `rows × cols` values."
           }
         }
+      },
+      "Ground": {
+        "type": "string",
+        "description": "What the ground round the antenna is like.",
+        "enum": [
+          "sea_water",
+          "wet",
+          "average",
+          "dry"
+        ]
       },
       "HamlibAsset": {
         "type": "object",
@@ -6693,6 +7169,37 @@
             "format": "int64",
             "description": "Records that matched a QSO in the log and changed it (merge and overwrite modes).",
             "minimum": 0
+          }
+        }
+      },
+      "InUse": {
+        "type": "object",
+        "description": "What is in use now: chosen in the Logbook, shared by every client.",
+        "properties": {
+          "antennas": {
+            "type": "object",
+            "description": "The antenna last used on each band: band name to antenna id.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "power_w": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The power being run (W), when it differs from the radio's usual power."
+          },
+          "radio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The radio's id."
           }
         }
       },
@@ -7929,6 +8436,15 @@
           }
         }
       },
+      "PathKind": {
+        "type": "string",
+        "description": "Which way round a route goes.",
+        "enum": [
+          "short",
+          "long",
+          "skew"
+        ]
+      },
       "PathOutlook": {
         "type": "object",
         "description": "A path's prospects at one moment.",
@@ -7946,6 +8462,10 @@
             "items": {
               "$ref": "#/components/schemas/BandOutlook"
             }
+          },
+          "beam": {
+            "type": "number",
+            "format": "double"
           },
           "elevation": {
             "type": "number",
@@ -7974,6 +8494,10 @@
             "format": "double",
             "description": "The median MUF (MHz)."
           },
+          "path": {
+            "$ref": "#/components/schemas/PathKind",
+            "description": "The way round of the route carrying the MUF, and its heading from the transmitter."
+          },
           "time": {
             "type": "string",
             "description": "When (UTC, ISO 8601)."
@@ -7987,6 +8511,13 @@
           "cluster",
           "wsjtx",
           "pskreporter"
+        ]
+      },
+      "Polarisation": {
+        "type": "string",
+        "enum": [
+          "horizontal",
+          "vertical"
         ]
       },
       "Position": {
@@ -9250,6 +9781,34 @@
         },
         "additionalProperties": false
       },
+      "QsoEquipment": {
+        "type": "object",
+        "description": "What a QSO on a band records of the equipment.",
+        "properties": {
+          "antenna": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ADIF `MY_ANTENNA`."
+          },
+          "power_w": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "ADIF `TX_PWR` (W)."
+          },
+          "rig": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ADIF `MY_RIG`."
+          }
+        }
+      },
       "QsoList": {
         "type": "object",
         "description": "One page of QSOs, newest first.",
@@ -9348,6 +9907,39 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "Radials": {
+        "type": "string",
+        "description": "How a vertical's ground system is laid.",
+        "enum": [
+          "few",
+          "some",
+          "many"
+        ]
+      },
+      "Radio": {
+        "type": "object",
+        "description": "A radio (or radio and amplifier) the station transmits with.",
+        "required": [
+          "id",
+          "name",
+          "power_w"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Chosen by the client; unique among the radios."
+          },
+          "name": {
+            "type": "string",
+            "description": "As it is to appear in the log (ADIF `MY_RIG`): \"IC-7300\", \"K3 + KPA500\"."
+          },
+          "power_w": {
+            "type": "number",
+            "format": "double",
+            "description": "The power usually run (W): the starting value for a QSO's power."
           }
         }
       },
@@ -10404,6 +10996,36 @@
           "worked",
           "confirmed"
         ]
+      },
+      "StationAntenna": {
+        "type": "object",
+        "description": "An antenna the station has.",
+        "required": [
+          "id",
+          "name",
+          "antenna"
+        ],
+        "properties": {
+          "antenna": {
+            "$ref": "#/components/schemas/Antenna",
+            "description": "What the propagation model needs to know of it."
+          },
+          "bands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The bands it is used on (ADIF band names); empty for any band."
+          },
+          "id": {
+            "type": "string",
+            "description": "Chosen by the client; unique among the antennas."
+          },
+          "name": {
+            "type": "string",
+            "description": "As it is to appear in the log (ADIF `MY_ANTENNA`): \"3-el SteppIR\", \"80 m dipole\"."
+          }
+        }
       },
       "StationCheck": {
         "type": "object",

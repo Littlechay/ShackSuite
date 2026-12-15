@@ -22,3 +22,4 @@ export * from "./forecast";
 export * from "./azimuthal";
 export * from "./qsl";
 export * from "./snrTrend";
+export * from "./equipment";

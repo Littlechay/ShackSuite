@@ -4,6 +4,8 @@
   import { app } from "./state.svelte";
   import { draft, QsoDraft } from "./qsoDraft.svelte";
   import StationCheckCard from "./StationCheckCard.svelte";
+  import EquipmentPicker from "./EquipmentPicker.svelte";
+  import { powerInUse } from "@shacksuite/ui";
   import WorkedBefore from "./WorkedBefore.svelte";
 
   // A new QSO is the shared draft (the operating panel shows the same one); a logged QSO
@@ -251,8 +253,21 @@
       </label>
       <label>
         Power (W)
-        <input readonly={ro} class="mono" bind:value={d.power} inputmode="decimal" autocomplete="off" />
+        <input
+          readonly={ro}
+          class="mono"
+          bind:value={d.power}
+          inputmode="decimal"
+          autocomplete="off"
+          placeholder={editing ? "" : (powerInUse(app.equipment)?.toString() ?? "")}
+          title={editing ? "" : "Leave empty for the power in use"}
+        />
       </label>
+      {#if !editing}
+        <div class="wide">
+          <EquipmentPicker band={d.band} disabled={ro} />
+        </div>
+      {/if}
     </fieldset>
 
     <fieldset class="entry-time">

@@ -634,6 +634,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/equipment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The station's equipment: radios, antennas, what is in use, and what forecasts assume of
+         *     the station at the other end.
+         */
+        get: operations["get_equipment"];
+        /**
+         * Replaces the station's equipment. Choices of radios and antennas that no longer exist are
+         *     dropped from what is in use. Every client hears of it (`equipment_changed`).
+         */
+        put: operations["put_equipment"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/equipment/in-use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sets what is in use: the radio and the power as given (none: the first radio, and its
+         *     usual power), and the antenna on each band given (bands not given keep theirs). Every
+         *     client hears of it (`equipment_changed`).
+         */
+        put: operations["put_equipment_in_use"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -1885,11 +1930,109 @@ export interface components {
             reports: number;
             sources: components["schemas"]["SightingSource"][];
         };
+        /** @description An antenna, as the propagation model uses it. */
+        Antenna: {
+            /**
+             * Format: double
+             * @description Where it points (degrees from true north): a beam's boresight, a dipole's broadside.
+             */
+            azimuth_deg?: number;
+            ground?: components["schemas"]["Ground"];
+            model: components["schemas"]["AntennaModel"];
+            /** @description On a rotator: taken to be turned towards each path. */
+            rotatable?: boolean;
+        };
         /** @description Antenna selection. */
         AntennaFeature: {
             /** @description `value` is the antenna's number, `1`, `2`… */
             choices: components["schemas"]["Choice"][];
             read: boolean;
+        };
+        /** @description The kind of antenna, with what the model needs to know about it. */
+        AntennaModel: {
+            /** @enum {string} */
+            type: "reference";
+        } | {
+            /** Format: double */
+            height_m: number;
+            /** @enum {string} */
+            type: "dipole";
+        } | {
+            /** Format: double */
+            apex_m: number;
+            /** @enum {string} */
+            type: "inverted_v";
+        } | {
+            /** Format: double */
+            height_m: number;
+            /** @enum {string} */
+            type: "end_fed";
+        } | {
+            /** Format: double */
+            base_m?: number;
+            radials?: components["schemas"]["Radials"];
+            /** @enum {string} */
+            type: "vertical";
+        } | {
+            /** Format: int32 */
+            elements: number;
+            /** Format: double */
+            height_m: number;
+            /** @enum {string} */
+            type: "yagi";
+        } | {
+            /** Format: double */
+            height_m: number;
+            /** @enum {string} */
+            type: "hex_beam";
+        } | {
+            /** Format: double */
+            height_m: number;
+            /** @enum {string} */
+            type: "moxon";
+        } | {
+            /** Format: int32 */
+            elements: number;
+            /** Format: double */
+            height_m: number;
+            /** @enum {string} */
+            type: "quad";
+        } | {
+            /** Format: double */
+            diameter_m: number;
+            /** Format: double */
+            height_m: number;
+            /** @enum {string} */
+            type: "mag_loop";
+        } | {
+            /**
+             * Format: double
+             * @description Half-power beamwidth in azimuth (degrees); 360 for all round.
+             */
+            beamwidth_deg: number;
+            /**
+             * Format: double
+             * @description Front-to-back ratio (dB); 0 for all round.
+             */
+            front_to_back_db: number;
+            /**
+             * Format: double
+             * @description Peak gain in free space (dBi).
+             */
+            gain_dbi: number;
+            /**
+             * Format: double
+             * @description Height of the middle of the antenna above the ground (m).
+             */
+            height_m: number;
+            /**
+             * Format: double
+             * @description Losses: matching, feeder, traps (dB).
+             */
+            loss_db?: number;
+            polarisation: components["schemas"]["Polarisation"];
+            /** @enum {string} */
+            type: "custom";
         };
         /** @description The forecast as last fetched. */
         AuroraMap: {
@@ -2024,12 +2167,15 @@ export interface components {
         /** @description One band's prospects on a path. */
         BandOutlook: {
             band: string;
+            /** Format: double */
+            beam?: number | null;
             /**
              * Format: double
              * @description The lift the greyline gives (dB, already in `reliability` and `snr`), when it is 1 dB
              *     or more.
              */
             greyline?: number | null;
+            path?: components["schemas"]["PathKind"] | null;
             /**
              * Format: int32
              * @description The chance (0 to 100 %) of a usable signal.
@@ -2041,6 +2187,15 @@ export interface components {
              *     below the MUF.
              */
             snr?: number | null;
+            /** Format: double */
+            snr_in?: number | null;
+            /**
+             * Format: double
+             * @description The signal-to-noise ratio (dB) of this station's signal at the far end, and of the far
+             *     station's here, on the strongest route below the MUF. With the stations' power and
+             *     antennas these differ: a QRP station hears more than it is heard.
+             */
+            snr_out?: number | null;
         };
         /** @description One band's row of an entity's slots. */
         BandSlots: {
@@ -2529,6 +2684,15 @@ export interface components {
             start?: string | null;
             state: components["schemas"]["DxpedState"];
         };
+        /** @description One end of a path: the station's power and antenna. */
+        End: {
+            antenna: components["schemas"]["Antenna"];
+            /**
+             * Format: double
+             * @description Transmitter power (W).
+             */
+            power_w: number;
+        };
         /** @description A DXCC entity (or, for Country Files entries marked `*`, a WAE-only area). */
         Entity: {
             /**
@@ -2658,6 +2822,19 @@ export interface components {
             /** @description eQSL's warnings and cautions, for checking (at most 50). */
             warnings: string[];
         };
+        /** @description The station's equipment, and what is assumed at the other end. */
+        Equipment: {
+            antennas?: components["schemas"]["StationAntenna"][];
+            /**
+             * @description The station at the other end of a path, for forecasts: its power and antenna. By
+             *     default 100 W into 2 dBi, the reference the model was tuned with.
+             */
+            far_end?: components["schemas"]["End"];
+            in_use?: components["schemas"]["InUse"];
+            radios?: components["schemas"]["Radio"][];
+            /** @description Forecasts count the weaker way: each station must hear the other for a QSO. */
+            two_way?: boolean;
+        };
         /** @description Body of every error response from the API. */
         ErrorResponse: {
             /** @description Human-readable description of what went wrong. */
@@ -2775,6 +2952,11 @@ export interface components {
             /** @description Row by row from the south, each row west to east: `rows × cols` values. */
             values: number[];
         };
+        /**
+         * @description What the ground round the antenna is like.
+         * @enum {string}
+         */
+        Ground: "sea_water" | "wet" | "average" | "dry";
         /** @description A downloadable Hamlib build. */
         HamlibAsset: {
             name: string;
@@ -2900,6 +3082,20 @@ export interface components {
              * @description Records that matched a QSO in the log and changed it (merge and overwrite modes).
              */
             updated: number;
+        };
+        /** @description What is in use now: chosen in the Logbook, shared by every client. */
+        InUse: {
+            /** @description The antenna last used on each band: band name to antenna id. */
+            antennas?: {
+                [key: string]: string;
+            };
+            /**
+             * Format: double
+             * @description The power being run (W), when it differs from the radio's usual power.
+             */
+            power_w?: number | null;
+            /** @description The radio's id. */
+            radio?: string | null;
         };
         /** @description One station's latest reading. */
         Ionosonde: {
@@ -3392,9 +3588,16 @@ export interface components {
             r12: number;
             to: components["schemas"]["LatLon"];
         };
+        /**
+         * @description Which way round a route goes.
+         * @enum {string}
+         */
+        PathKind: "short" | "long" | "skew";
         /** @description A path's prospects at one moment. */
         PathOutlook: {
             bands: components["schemas"]["BandOutlook"][];
+            /** Format: double */
+            beam?: number;
             /**
              * Format: double
              * @description The take-off angle (degrees).
@@ -3414,6 +3617,8 @@ export interface components {
              * @description The median MUF (MHz).
              */
             muf: number;
+            /** @description The way round of the route carrying the MUF, and its heading from the transmitter. */
+            path?: components["schemas"]["PathKind"];
             /** @description When (UTC, ISO 8601). */
             time: string;
         };
@@ -3422,6 +3627,8 @@ export interface components {
          * @enum {string}
          */
         PathSource: "cluster" | "wsjtx" | "pskreporter";
+        /** @enum {string} */
+        Polarisation: "horizontal" | "vertical";
         /** @description Where a station is. */
         Position: {
             /**
@@ -4065,6 +4272,18 @@ export interface components {
              */
             tx_power?: number | null;
         };
+        /** @description What a QSO on a band records of the equipment. */
+        QsoEquipment: {
+            /** @description ADIF `MY_ANTENNA`. */
+            antenna?: string | null;
+            /**
+             * Format: double
+             * @description ADIF `TX_PWR` (W).
+             */
+            power_w?: number | null;
+            /** @description ADIF `MY_RIG`. */
+            rig?: string | null;
+        };
         /** @description One page of QSOs, newest first. */
         QsoList: {
             /** @description The QSOs in this page. */
@@ -4107,6 +4326,23 @@ export interface components {
             call: string;
             entity?: string | null;
             last_heard?: string | null;
+        };
+        /**
+         * @description How a vertical's ground system is laid.
+         * @enum {string}
+         */
+        Radials: "few" | "some" | "many";
+        /** @description A radio (or radio and amplifier) the station transmits with. */
+        Radio: {
+            /** @description Chosen by the client; unique among the radios. */
+            id: string;
+            /** @description As it is to appear in the log (ADIF `MY_RIG`): "IC-7300", "K3 + KPA500". */
+            name: string;
+            /**
+             * Format: double
+             * @description The power usually run (W): the starting value for a QSO's power.
+             */
+            power_w: number;
         };
         /** @description What a radio model can do, as Hamlib's `dump_caps` describes it. */
         RigCaps: {
@@ -4498,6 +4734,17 @@ export interface components {
          * @enum {string}
          */
         SpotStatus: "atno" | "new_band" | "new_mode" | "new_call" | "worked" | "confirmed";
+        /** @description An antenna the station has. */
+        StationAntenna: {
+            /** @description What the propagation model needs to know of it. */
+            antenna: components["schemas"]["Antenna"];
+            /** @description The bands it is used on (ADIF band names); empty for any band. */
+            bands?: string[];
+            /** @description Chosen by the client; unique among the antennas. */
+            id: string;
+            /** @description As it is to appear in the log (ADIF `MY_ANTENNA`): "3-el SteppIR", "80 m dipole". */
+            name: string;
+        };
         /** @description A callsign checked against the log, for the operating panel. */
         StationCheck: {
             call: string;
@@ -5783,6 +6030,92 @@ export interface operations {
             };
             /** @description Not set up, or eQSL refused */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_equipment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The equipment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Equipment"];
+                };
+            };
+        };
+    };
+    put_equipment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Equipment"];
+            };
+        };
+        responses: {
+            /** @description The equipment as saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Equipment"];
+                };
+            };
+            /** @description Something is wrong with it: every problem, separated by "; " */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_equipment_in_use: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InUse"];
+            };
+        };
+        responses: {
+            /** @description The equipment, with what is in use */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Equipment"];
+                };
+            };
+            /** @description A choice that doesn't fit the equipment */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

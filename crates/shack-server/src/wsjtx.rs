@@ -713,6 +713,17 @@ async fn record(inner: &Arc<Inner>, adif_text: String) {
         .ok()
         .and_then(|p| p.records.first().and_then(|r| adif::record_to_qso(r).ok()))
         .map(|i| i.data);
+    // The radio, antenna and power in use, where WSJT-X didn't say.
+    let adif_text = match store::get_equipment(&inner.db).await {
+        Ok(e) if e.is_set() => {
+            let band = described
+                .as_ref()
+                .and_then(|d| d.band.clone())
+                .unwrap_or_default();
+            e.for_qso(&band).add_to_adif(&adif_text)
+        }
+        _ => adif_text,
+    };
     match store::import_adif(&inner.db, adif_text.as_bytes(), ImportOptions::default()).await {
         Ok(report) if report.imported + report.updated > 0 => {
             let call = described.as_ref().and_then(|d| d.callsign.clone());

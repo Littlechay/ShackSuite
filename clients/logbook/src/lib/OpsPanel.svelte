@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EquipmentPicker from "./EquipmentPicker.svelte";
   // The operating panel: always in view beside (or above or below) whichever screen is open.
   // UTC and local time, the radio, a compact log form that shares its QSO with the New QSO
   // screen, and the callsign checked against the log. Clicking a spot, card or decode starts
@@ -244,6 +245,9 @@
         {#each COMMON_MODES as m (m)}<option value={m}>{m}</option>{/each}
       </select>
       <span class="mono time" title={d.live ? "Following the clock" : "Time typed on the New QSO screen"}>{d.time.slice(0, 5)}</span>
+    </div>
+    <div class="ops-equipment">
+      <EquipmentPicker band={d.band} compact disabled={ro} />
     </div>
     <div class="ops-actions">
       {#if ro}

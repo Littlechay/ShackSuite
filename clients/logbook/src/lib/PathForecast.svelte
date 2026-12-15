@@ -9,7 +9,9 @@
   import { untrack } from "svelte";
   import {
     bandsHeardBetween,
+    bandDetail,
     chanceWords,
+    pathTag,
     upcomingWindows,
     utcHhmm,
     windowCause,
@@ -149,7 +151,7 @@
     return Array.from({ length: 24 }, (_, i) => {
       const h = (nowHour + i) % 24;
       const c = cell(shownBand, h);
-      return { h, pct: c?.reliability ?? 0, snr: c?.snr, grey: byCell.get(`${shownBand}/${h}`) ?? [] };
+      return { h, pct: c?.reliability ?? 0, c, grey: byCell.get(`${shownBand}/${h}`) ?? [] };
     });
   });
 
@@ -178,7 +180,6 @@
   const greyTitle = (ws: readonly GreylineWindow[]) =>
     ws.length ? `. Greyline: ${ws.map((w) => windowText(w, there)).join("; ")}` : "";
   const strength = (pct: number) => (pct < 10 ? 0 : Math.round(12 + (pct / 100) * 63));
-  const snrText = (snr: number | null | undefined) => (snr == null ? "" : `, ${snr > 0 ? "+" : ""}${snr} dB`);
   const hops = (n: number) => `${n} hop${n === 1 ? "" : "s"}`;
 </script>
 
@@ -203,8 +204,8 @@
         >
       {:else}
       {#each best as b (b.band)}
-        <span class="pf-band" title="{b.band}: {b.reliability}%, {chanceWords(b.reliability)}{snrText(b.snr)}"
-          >{b.band} <span class="mono">{b.reliability}%</span>{#if heard.has(b.band)}<span class="pf-heard" aria-label="heard now"
+        <span class="pf-band" title="{b.band}: {b.reliability}%, {chanceWords(b.reliability)}{bandDetail(b)}"
+          >{b.band} <span class="mono">{b.reliability}%</span>{#if pathTag(b)}<span class="pf-path">{pathTag(b)}</span>{/if}{#if heard.has(b.band)}<span class="pf-heard" aria-label="heard now"
             ></span>{/if}</span
         >
       {:else}
@@ -239,8 +240,8 @@
               class="pf-choice"
               aria-checked={b.band === shownBand}
               onclick={() => (picked = b.band)}
-              title="{b.band}: {b.reliability}% now, {chanceWords(b.reliability)}{snrText(b.snr)}{heard.has(b.band) ? '. Heard on this path in the last 30 minutes' : ''}. Click to see its next 24 hours (the radio isn't changed)"
-              >{b.band} <span class="mono pf-pct">{b.reliability}%</span>{#if heard.has(b.band)}<span class="pf-heard" aria-label="heard now"
+              title="{b.band}: {b.reliability}% now, {chanceWords(b.reliability)}{bandDetail(b)}{heard.has(b.band) ? '. Heard on this path in the last 30 minutes' : ''}. Click to see its next 24 hours (the radio isn't changed)"
+              >{b.band} <span class="mono pf-pct">{b.reliability}%</span>{#if pathTag(b)}<span class="pf-path">{pathTag(b)}</span>{/if}{#if heard.has(b.band)}<span class="pf-heard" aria-label="heard now"
                 ></span>{/if}</button
             >
           {/each}
@@ -254,7 +255,7 @@
                 class:now={i === 0}
                 class:grey={a.grey.length > 0}
                 style="--strength: {strength(a.pct)}%"
-                title="{String(a.h).padStart(2, '0')} UTC, {shownBand}: {a.pct}%, {chanceWords(a.pct)}{snrText(a.snr)}{greyTitle(a.grey)}"
+                title="{String(a.h).padStart(2, '0')} UTC, {shownBand}: {a.pct}%, {chanceWords(a.pct)}{bandDetail(a.c ?? {})}{greyTitle(a.grey)}"
               ></span>
             {/each}
           </span>
@@ -286,7 +287,7 @@
                   class:heard={h === nowHour && heard.has(band)}
                   class:grey={grey.length > 0}
                   style="--strength: {strength(c?.reliability ?? 0)}%"
-                  title="{String(h).padStart(2, '0')} UTC, {band}: {c?.reliability ?? 0}%, {chanceWords(c?.reliability ?? 0)}{snrText(c?.snr)}{h === nowHour && heard.has(band) ? '. Heard on this path in the last 30 minutes' : ''}{greyTitle(grey)}"
+                  title="{String(h).padStart(2, '0')} UTC, {band}: {c?.reliability ?? 0}%, {chanceWords(c?.reliability ?? 0)}{bandDetail(c ?? {})}{h === nowHour && heard.has(band) ? '. Heard on this path in the last 30 minutes' : ''}{greyTitle(grey)}"
                 ></td>
               {/each}
             </tr>

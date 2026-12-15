@@ -337,8 +337,8 @@ It follows your **station callsign** from Settings, exactly as it is (so `ZL2ABC
 
 - **You need to be transmitting.** Reports come from other stations decoding you, usually
   within a few minutes of a transmission, as their programs upload in batches.
-- **Band:** with **PSK Reporter** ticked in the **Show** menu, the first list under it chooses *All bands* or one band. It lists the
-  bands there are reports on. With *All bands*, each station is drawn once, at its latest
+- **Band:** with **PSK Reporter** ticked in the **Show** menu, the first list under it chooses *All bands* or one band. It lists your
+  bands (every common band if you haven't chosen yours), and any other band there are reports on. With *All bands*, each station is drawn once, at its latest
   report, and the readout lists any other bands it heard you on.
 - **Time:** the second list shows the *last 15 min*, *30 min*, *1 h* or *2 h*. The server keeps
   two hours of reports; older ones drop off.

@@ -6,7 +6,9 @@
 //!   and M(3000)F2 by the P.1240 formula; on paths up to 2000 km the E layer's MUF too. The
 //!   operational MUF varies from day to day around this median: it is above it on half the
 //!   days, above 0.85 × it on nine days in ten, above 1.15 × it on one in ten.
-//! - **Signal.** A budget for a reference station (100 W, antennas of 2 dBi each end): free
+//! - **Signal.** A budget for the stations at each end (see [`Link`]): their power and their
+//!   antennas' gain at the ray's angle and heading (see [`super::antenna`]; by default 100 W
+//!   and 2 dBi each end, the reference this model was tuned with), less free
 //!   space loss over the hops, D-layer absorption by day (George and Bradley's form, scaled
 //!   like P.533's) where each hop's rays pass through the D layer, a little in from each end
 //!   of the hop, 2 dB for each ground reflection, and P.533's 9 dB of other losses,
@@ -24,14 +26,52 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use std::sync::Arc;
+
+use super::antenna::Antenna;
 use super::greyline::{self, PathSun};
 use super::noise::Site;
-use super::{EARTH_RADIUS_KM as A, Grid, Model, along, distance_km};
+use super::{EARTH_RADIUS_KM as A, Grid, Model, bearing, destination, distance_km};
 
-/// Transmitter power (dBW): 100 W.
-const POWER_DBW: f64 = 20.0;
-/// Gain of each antenna (dBi): a dipole or vertical at a sensible height.
-const ANTENNA_DBI: f64 = 2.0;
+/// One end of a path: the station's power and antenna.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct End {
+    /// Transmitter power (W).
+    pub power_w: f64,
+    pub antenna: Antenna,
+}
+
+impl Default for End {
+    /// The reference station: 100 W into 2 dBi.
+    fn default() -> Self {
+        Self {
+            power_w: 100.0,
+            antenna: Antenna::default(),
+        }
+    }
+}
+
+/// The stations at the two ends of a path.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, ToSchema)]
+pub struct Link {
+    /// The station the forecast is from (`tx`): this station, usually.
+    #[serde(default)]
+    pub near: End,
+    /// The station at the other end. Which way its antenna points isn't known, so its gain
+    /// is the average all round.
+    #[serde(default)]
+    pub far: End,
+    /// Count the weaker way: a QSO needs each station to hear the other. Off, only the near
+    /// station's signal at the far end counts, as the model did before stations were set.
+    #[serde(default)]
+    pub two_way: bool,
+}
+
+impl Link {
+    fn power_dbw(end: &End) -> f64 {
+        10.0 * end.power_w.max(1e-3).log10()
+    }
+}
 /// Losses P.533 adds for everything else (dB).
 const OTHER_LOSS_DB: f64 = 9.0;
 /// Loss at each ground reflection between hops (dB).
@@ -59,6 +99,154 @@ const E_HEIGHT: f64 = 110.0;
 /// The day-to-day spread of the MUF: decile factors.
 const MUF_LOWER_DECILE: f64 = 0.85;
 const MUF_UPPER_DECILE: f64 = 1.15;
+
+/// Half the Earth's circumference (km): the distance to the antipode.
+const HALF_CIRCLE_KM: f64 = std::f64::consts::PI * A;
+/// The most the convergence of great circles towards the antipode may add (dB): P.533's
+/// limit on its focusing term, "Gap".
+const MAX_FOCUS_DB: f64 = 15.0;
+/// The long path is tried when the short path is at least this long (km), so up to 30,000 km.
+const LONG_PATH_FROM_KM: f64 = 10_000.0;
+/// Within this distance (km) of the transmitter's antipode every great circle from the
+/// transmitter passes close by, and the signal may come along any of them: a fan of routes
+/// is tried, not just the short and long paths.
+const ANTIPODAL_ZONE_KM: f64 = 2_500.0;
+/// The spacing (degrees) of the fan's headings from the transmitter.
+const FAN_STEP_DEG: f64 = 15.0;
+/// How far (degrees) the ionosphere commonly turns a ray from its great circle: tilts at the
+/// terminator and gradients. A fan route that has to bend by more loses signal, by
+/// 4.34 × (bend / this)² dB.
+const BEND_SPREAD_DEG: f64 = 5.0;
+
+/// Which way round a route goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PathKind {
+    /// The short great circle.
+    #[default]
+    Short,
+    /// The rest of the great circle, the other way round.
+    Long,
+    /// Near the antipode: off the great circle, on a heading the ionosphere bends towards the
+    /// receiver on the way.
+    Skew,
+}
+
+/// The ground track of a route: one great circle, or two meeting at a waypoint.
+#[derive(Debug, Clone)]
+struct Track {
+    kind: PathKind,
+    /// Each leg: where it starts, its heading there, its length (km).
+    legs: Vec<((f64, f64), f64, f64)>,
+    length: f64,
+    /// The heading leaving the transmitter, and at the receiver back along the track.
+    depart: f64,
+    arrive: f64,
+    /// How far (degrees) the track bends at its waypoint.
+    bend: f64,
+}
+
+impl Track {
+    fn short(tx: (f64, f64), rx: (f64, f64)) -> Self {
+        let d = distance_km(tx, rx);
+        let depart = bearing(tx, rx);
+        Self {
+            kind: PathKind::Short,
+            legs: vec![(tx, depart, d)],
+            length: d,
+            depart,
+            arrive: bearing(rx, tx),
+            bend: 0.0,
+        }
+    }
+
+    fn long(tx: (f64, f64), rx: (f64, f64)) -> Self {
+        let d = 2.0 * HALF_CIRCLE_KM - distance_km(tx, rx);
+        let depart = (bearing(tx, rx) + 180.0).rem_euclid(360.0);
+        Self {
+            kind: PathKind::Long,
+            legs: vec![(tx, depart, d)],
+            length: d,
+            depart,
+            arrive: (bearing(rx, tx) + 180.0).rem_euclid(360.0),
+            bend: 0.0,
+        }
+    }
+
+    /// Leaving on `heading` for a quarter of the way round the world, then turning for the
+    /// receiver. Near the antipode the turn is small whatever the heading.
+    fn skew(tx: (f64, f64), rx: (f64, f64), heading: f64) -> Self {
+        let quarter = HALF_CIRCLE_KM / 2.0;
+        let w = destination(tx, heading, quarter);
+        let second = distance_km(w, rx);
+        let on = bearing(w, rx);
+        let came = (bearing(w, tx) + 180.0).rem_euclid(360.0);
+        let bend = ((on - came + 540.0).rem_euclid(360.0) - 180.0).abs();
+        Self {
+            kind: PathKind::Skew,
+            legs: vec![(tx, heading, quarter), (w, on, second)],
+            length: quarter + second,
+            depart: heading,
+            arrive: bearing(rx, w),
+            bend,
+        }
+    }
+
+    /// The point a fraction (0 to 1) of the way along.
+    fn at(&self, fraction: f64) -> (f64, f64) {
+        let mut s = fraction.clamp(0.0, 1.0) * self.length;
+        let last = self.legs.len() - 1;
+        for (i, &(start, heading, km)) in self.legs.iter().enumerate() {
+            if s <= km || i == last {
+                return destination(start, heading, s.min(km));
+            }
+            s -= km;
+        }
+        unreachable!("a track has at least one leg")
+    }
+}
+
+/// P.533's "Gap" (its equation for paths over 7000 km): great circles leaving the transmitter
+/// spread apart for the first quarter of the way round and come together again towards the
+/// antipode, so a path of `km` loses less than free space says. Nothing at short range, about
+/// 2 dB at 10,000 km, 12 dB at 18,700 km.
+fn focus_db(km: f64) -> f64 {
+    let x = km / A;
+    let s = x.sin().abs();
+    if x < 1e-6 {
+        return 0.0;
+    }
+    if s < 1e-9 {
+        return MAX_FOCUS_DB;
+    }
+    (10.0 * (x / s).log10()).clamp(0.0, MAX_FOCUS_DB)
+}
+
+/// The ground tracks tried from `tx` to `rx`: the short path; the long path when the short
+/// one is long; and near the antipode a fan of headings all the way round.
+fn tracks(tx: (f64, f64), rx: (f64, f64)) -> Vec<Track> {
+    let d = distance_km(tx, rx);
+    let from_antipode = HALF_CIRCLE_KM - d;
+    if from_antipode <= ANTIPODAL_ZONE_KM {
+        // The fan takes in the short and long paths' headings, so they are added as such
+        // (to be exact on them) and the fan fills the rest.
+        let mut tracks = vec![Track::short(tx, rx), Track::long(tx, rx)];
+        let n = (360.0 / FAN_STEP_DEG).round() as usize;
+        let sp = tracks[0].depart;
+        for i in 1..n {
+            let heading = (sp + i as f64 * FAN_STEP_DEG).rem_euclid(360.0);
+            if (heading - (sp + 180.0).rem_euclid(360.0)).abs() < 1e-6 {
+                continue;
+            }
+            tracks.push(Track::skew(tx, rx, heading));
+        }
+        tracks
+    } else if d >= LONG_PATH_FROM_KM {
+        vec![Track::short(tx, rx), Track::long(tx, rx)]
+    } else {
+        vec![Track::short(tx, rx)]
+    }
+}
 
 /// The bands predicted, with the frequency used for each (MHz).
 pub const BANDS: [(&str, f64); 11] = [
@@ -141,6 +329,19 @@ pub struct BandOutlook {
     /// or more.
     #[serde(default)]
     pub greyline: Option<f64>,
+    /// The way round most likely to carry the band, and the heading (degrees from true north)
+    /// to point a beam, when the band has any chance.
+    #[serde(default)]
+    pub path: Option<PathKind>,
+    #[serde(default)]
+    pub beam: Option<f64>,
+    /// The signal-to-noise ratio (dB) of this station's signal at the far end, and of the far
+    /// station's here, on the strongest route below the MUF. With the stations' power and
+    /// antennas these differ: a QRP station hears more than it is heard.
+    #[serde(default)]
+    pub snr_out: Option<f64>,
+    #[serde(default)]
+    pub snr_in: Option<f64>,
 }
 
 /// A path's prospects at one moment.
@@ -157,10 +358,16 @@ pub struct PathOutlook {
     pub hops: u32,
     /// The take-off angle (degrees).
     pub elevation: f64,
+    /// The way round of the route carrying the MUF, and its heading from the transmitter.
+    #[serde(default)]
+    pub path: PathKind,
+    #[serde(default)]
+    pub beam: f64,
     pub bands: Vec<BandOutlook>,
 }
 
 /// One way the signal could go: by the E layer in one hop, or by the F2 layer in `hops`.
+#[derive(Clone)]
 struct Route {
     layer: Layer,
     hops: u32,
@@ -175,28 +382,60 @@ struct Route {
     absorption: f64,
     gyro: f64,
     elevation: f64,
-    /// The noise where the signal is heard.
+    /// The noise where the signal is heard, and at the transmitter (for the way back).
     noise: Site,
+    noise_back: Site,
+    /// The stations.
+    link: Arc<Link>,
     /// The sun at the ends, for the greyline.
     sun: PathSun,
     /// Whether the greyline's lift counts (off only to see what it adds).
     greyline: bool,
+    /// Which way round, and the heading to point a beam.
+    kind: PathKind,
+    beam: f64,
+    /// What the great circles' convergence adds (dB), and what bending costs (dB).
+    focus_db: f64,
+    bend_db: f64,
 }
 
 impl Route {
-    fn snr(&self, mhz: f64, mode: Mode) -> f64 {
+    /// The signal-to-noise ratio (dB, in the mode's bandwidth) of the near station's signal
+    /// at the far end, and of the far station's at the near end.
+    fn snr_both(&self, mhz: f64, mode: Mode) -> (f64, f64) {
         let free_space = 32.45 + 20.0 * mhz.log10() + 20.0 * self.slant_km.max(1.0).log10();
         let absorption = self.absorption / ((mhz + self.gyro).powf(1.98) + 10.2);
         let loss =
-            free_space + absorption + GROUND_LOSS_DB * f64::from(self.hops - 1) + OTHER_LOSS_DB
-                - 2.0 * ANTENNA_DBI;
+            free_space + absorption + GROUND_LOSS_DB * f64::from(self.hops - 1) + OTHER_LOSS_DB;
         let lift = if self.greyline {
             self.sun.gain_db(mhz)
         } else {
             0.0
         };
-        let signal = POWER_DBW - loss + lift;
-        signal - self.noise.dbw_per_hz(mhz) - mode.bandwidth_db()
+        // Antennas work the same both ways: the near one at the route's heading, the far one
+        // averaged round.
+        let link = &self.link;
+        let gains = link
+            .near
+            .antenna
+            .gain_dbi(Some(self.beam), self.elevation, mhz)
+            + link.far.antenna.gain_dbi(None, self.elevation, mhz);
+        let path = gains - loss + lift + self.focus_db - self.bend_db - mode.bandwidth_db();
+        (
+            Link::power_dbw(&link.near) + path - self.noise.dbw_per_hz(mhz),
+            Link::power_dbw(&link.far) + path - self.noise_back.dbw_per_hz(mhz),
+        )
+    }
+
+    /// The signal-to-noise ratio that counts: the near station's at the far end, or the weaker
+    /// way for a two-way link.
+    fn snr(&self, mhz: f64, mode: Mode) -> f64 {
+        let (out, back) = self.snr_both(mhz, mode);
+        if self.link.two_way {
+            out.min(back)
+        } else {
+            out
+        }
     }
 
     /// The chance (0 to 1) of a usable signal on this route.
@@ -291,14 +530,38 @@ const MAX_E_PATH_KM: f64 = 4.0 * MAX_E_KM;
 
 /// The routes a signal from `tx` to `rx` could take: by the F2 layer in the fewest hops it
 /// allows and in a hop or two more, and by the E layer on shorter paths.
-fn routes(model: &Model, tx: (f64, f64), rx: (f64, f64)) -> Vec<Route> {
-    let distance = distance_km(tx, rx);
-    let at = |fraction: f64| along(tx, rx, fraction);
+fn routes(model: &Model, tx: (f64, f64), rx: (f64, f64), link: &Arc<Link>) -> Vec<Route> {
+    tracks(tx, rx)
+        .iter()
+        .flat_map(|t| routes_on(model, tx, rx, t, link))
+        .collect()
+}
+
+/// The routes along one ground track.
+fn routes_on(
+    model: &Model,
+    tx: (f64, f64),
+    rx: (f64, f64),
+    track: &Track,
+    link: &Arc<Link>,
+) -> Vec<Route> {
+    let distance = track.length;
+    let at = |fraction: f64| track.at(fraction);
+    let focus = focus_db(distance);
+    let bend = 4.34 * (track.bend / BEND_SPREAD_DEG).powi(2);
+    let sun = |points: &[(f64, f64)]| {
+        PathSun::with_headings(
+            model.subsolar(),
+            (tx, track.depart),
+            (rx, track.arrive),
+            points,
+        )
+    };
     let mid = at(0.5);
     let mid_point = model.at(mid.0, mid.1);
     let r12 = model.r12();
     let noise = Site::new(model.unix(), rx.0, rx.1);
-    let subsolar = model.subsolar();
+    let noise_back = Site::new(model.unix(), tx.0, tx.1);
     let mut routes = Vec::with_capacity(EXTRA_HOPS as usize + 3);
 
     // The hops' middles, for the E layer's screening: foE.
@@ -370,8 +633,14 @@ fn routes(model: &Model, tx: (f64, f64), rx: (f64, f64)) -> Vec<Route> {
             gyro: controls.iter().map(|p| p.gyro).sum::<f64>() / n,
             elevation: elev,
             noise,
-            sun: PathSun::new(subsolar, tx, rx, &points),
+            noise_back,
+            link: link.clone(),
+            sun: sun(&points),
             greyline: true,
+            kind: track.kind,
+            beam: track.depart,
+            focus_db: focus,
+            bend_db: bend,
         });
         if distance < 1.0 {
             break;
@@ -401,16 +670,35 @@ fn routes(model: &Model, tx: (f64, f64), rx: (f64, f64)) -> Vec<Route> {
             gyro: mid_point.gyro,
             elevation: elev,
             noise,
-            sun: PathSun::new(subsolar, tx, rx, &points),
+            noise_back,
+            link: link.clone(),
+            sun: sun(&points),
             greyline: true,
+            kind: track.kind,
+            beam: track.depart,
+            focus_db: focus,
+            bend_db: bend,
         });
     }
     routes
 }
 
-/// The chance (0 to 100 %) of a usable signal from `tx` to `rx` on a frequency.
+/// The chance (0 to 100 %) of a usable signal from `tx` to `rx` on a frequency, for the
+/// reference stations.
 pub fn reliability(model: &Model, tx: (f64, f64), rx: (f64, f64), mhz: f64, mode: Mode) -> f64 {
-    let routes = routes(model, tx, rx);
+    reliability_for(model, tx, rx, mhz, mode, &Arc::new(Link::default()))
+}
+
+/// [`reliability`] for given stations.
+pub fn reliability_for(
+    model: &Model,
+    tx: (f64, f64),
+    rx: (f64, f64),
+    mhz: f64,
+    mode: Mode,
+    link: &Arc<Link>,
+) -> f64 {
+    let routes = routes(model, tx, rx, link);
     100.0
         * routes
             .iter()
@@ -427,7 +715,19 @@ pub fn reliability_with_greyline(
     mhz: f64,
     mode: Mode,
 ) -> (f64, f64) {
-    let mut routes = routes(model, tx, rx);
+    reliability_with_greyline_for(model, tx, rx, mhz, mode, &Arc::new(Link::default()))
+}
+
+/// [`reliability_with_greyline`] for given stations.
+pub fn reliability_with_greyline_for(
+    model: &Model,
+    tx: (f64, f64),
+    rx: (f64, f64),
+    mhz: f64,
+    mode: Mode,
+    link: &Arc<Link>,
+) -> (f64, f64) {
+    let mut routes = routes(model, tx, rx, link);
     let best = |routes: &[Route]| {
         100.0
             * routes
@@ -442,30 +742,63 @@ pub fn reliability_with_greyline(
     (with, best(&routes))
 }
 
-/// A path's prospects at the model's moment.
+/// A path's prospects at the model's moment, for the reference stations.
 pub fn outlook(model: &Model, tx: (f64, f64), rx: (f64, f64), mode: Mode) -> PathOutlook {
-    let routes = routes(model, tx, rx);
+    outlook_for(model, tx, rx, mode, |_| Arc::new(Link::default()))
+}
+
+/// A path's prospects at the model's moment, for the stations `link` gives for each band
+/// (a station may use a different antenna, or power, on each).
+pub fn outlook_for(
+    model: &Model,
+    tx: (f64, f64),
+    rx: (f64, f64),
+    mode: Mode,
+    link: impl Fn(&str) -> Arc<Link>,
+) -> PathOutlook {
+    // The geometry and the ionosphere are the same whatever the stations; only the budget
+    // differs, so the routes are traced once and given each band's stations.
+    let base = routes(model, tx, rx, &link(""));
+    let routes = &base;
     // The route with the highest MUF sets the path's MUF (the fewest F2 hops, or the E layer
     // on a short path by day).
     let best = routes
         .iter()
         .max_by(|a, b| a.muf.total_cmp(&b.muf))
         .expect("there is always an F2 route");
-    let chance = |mhz: f64| {
-        routes
-            .iter()
-            .map(|r| r.chance(mhz, mode))
-            .fold(0.0, f64::max)
-    };
     let bands = BANDS
         .iter()
         .map(|&(band, mhz)| {
+            let stations = link(band);
+            let routes: Vec<Route> = base
+                .iter()
+                .map(|r| Route {
+                    link: stations.clone(),
+                    ..r.clone()
+                })
+                .collect();
+            let chance = |mhz: f64| {
+                routes
+                    .iter()
+                    .map(|r| r.chance(mhz, mode))
+                    .fold(0.0, f64::max)
+            };
             let open = routes.iter().filter(|r| mhz <= r.muf * MUF_UPPER_DECILE);
+            let best_open = routes
+                .iter()
+                .filter(|r| mhz <= r.muf * MUF_UPPER_DECILE)
+                .max_by(|a, b| a.snr(mhz, mode).total_cmp(&b.snr(mhz, mode)));
+            let (snr_out, snr_in) = best_open
+                .map(|r| r.snr_both(mhz, mode))
+                .map_or((None, None), |(o, i)| (Some(o.round()), Some(i.round())));
             // The greyline's lift on the route most likely to carry the band.
             let likeliest = routes
                 .iter()
                 .max_by(|a, b| a.chance(mhz, mode).total_cmp(&b.chance(mhz, mode)));
+            let carrier = likeliest.filter(|r| r.chance(mhz, mode) >= 0.005);
             BandOutlook {
+                path: carrier.map(|r| r.kind),
+                beam: carrier.map(|r| r.beam.round()),
                 band: band.to_owned(),
                 reliability: (chance(mhz) * 100.0).round() as u8,
                 snr: open
@@ -476,6 +809,8 @@ pub fn outlook(model: &Model, tx: (f64, f64), rx: (f64, f64), mode: Mode) -> Pat
                     .map(|r| r.sun.gain_db(mhz))
                     .filter(|&db| db >= 1.0)
                     .map(|db| (db * 10.0).round() / 10.0),
+                snr_out,
+                snr_in,
             }
         })
         .collect();
@@ -502,6 +837,8 @@ pub fn outlook(model: &Model, tx: (f64, f64), rx: (f64, f64), mode: Mode) -> Pat
         layer: best.layer,
         hops: best.hops,
         elevation: (best.elevation * 10.0).round() / 10.0,
+        path: best.kind,
+        beam: best.beam.round(),
         bands,
     }
 }
@@ -567,7 +904,12 @@ pub fn muf_map(model: &Model) -> Grid {
 
 /// The chance (0 to 100 %) of a usable signal from `tx` to everywhere, on a frequency.
 pub fn coverage(model: &Model, tx: (f64, f64), mhz: f64, mode: Mode) -> Grid {
-    Grid::world(|lat, lon| reliability(model, tx, (lat, lon), mhz, mode))
+    coverage_for(model, tx, mhz, mode, &Arc::new(Link::default()))
+}
+
+/// [`coverage`] for given stations.
+pub fn coverage_for(model: &Model, tx: (f64, f64), mhz: f64, mode: Mode, link: &Arc<Link>) -> Grid {
+    Grid::world(|lat, lon| reliability_for(model, tx, (lat, lon), mhz, mode, link))
 }
 
 #[cfg(test)]
@@ -649,6 +991,154 @@ mod tests {
         }
         // 6 m doesn't go by F2 in this part of the cycle.
         assert!(rel(&ft8, "6m") < 5, "{ft8:#?}");
+    }
+
+    /// Nelson's antipode, on the border of Spain and Portugal.
+    const NELSON_ANTIPODE: (f64, f64) = (41.27, -6.72);
+    const DEC_15_2026: i64 = 1_797_292_800; // 2026-12-15 00:00 UTC
+
+    #[test]
+    fn focusing_follows_p533() {
+        assert!(focus_db(2_000.0) < 0.2);
+        assert!((focus_db(10_000.0) - 2.0).abs() < 0.2);
+        assert!((focus_db(18_700.0) - 11.6).abs() < 0.2);
+        assert_eq!(focus_db(HALF_CIRCLE_KM), MAX_FOCUS_DB);
+        assert!((focus_db(2.0 * HALF_CIRCLE_KM - 18_700.0) - focus_db(18_700.0)).abs() < 1.0);
+    }
+
+    #[test]
+    fn tracks_reach_the_receiver_whichever_way_round() {
+        let near = super::super::destination(NELSON_ANTIPODE, 40.0, 300.0);
+        for t in tracks(NELSON, near) {
+            let end = t.at(1.0);
+            assert!(distance_km(end, near) < 1.0, "{t:?}");
+            assert!(distance_km(t.at(0.0), NELSON) < 1.0, "{t:?}");
+        }
+        // Exactly antipodal: still a full fan, no NaNs.
+        let ts = tracks(NELSON, NELSON_ANTIPODE);
+        assert_eq!(ts.len(), 24);
+        assert!(ts.iter().all(|t| t.at(0.5).0.is_finite() && t.bend < 1.0));
+        // Short range: the short path alone.
+        assert_eq!(tracks(NELSON, SYDNEY).len(), 1);
+        assert_eq!(tracks(NELSON, LONDON).len(), 24); // 1,244 km from the antipode
+    }
+
+    #[test]
+    fn near_the_antipode_neighbours_get_the_same_forecast() {
+        // Before the fan, stations on a 300 km ring round the antipode were sent along
+        // whichever great circle their exact place picked: 0 % or 89 % on 40 m at 06 UTC.
+        let model = Model::new(DEC_15_2026 + 6 * 3600, 80.0);
+        let ring: Vec<u8> = (0..360)
+            .step_by(45)
+            .map(|az| {
+                let p = super::super::destination(NELSON_ANTIPODE, f64::from(az), 300.0);
+                rel(&outlook(&model, NELSON, p, Mode::Ft8), "40m")
+            })
+            .collect();
+        let (lo, hi) = (ring.iter().min().unwrap(), ring.iter().max().unwrap());
+        assert!(hi - lo <= 10, "{ring:?}");
+    }
+
+    #[test]
+    fn at_the_antipode_the_best_heading_turns_with_the_sun() {
+        // Perth to Bermuda, 1960–61: signals came from the side away from the sun, and the
+        // direction went right round in a day.
+        let beam = |hour: i64| {
+            let o = outlook(
+                &Model::new(DEC_15_2026 + hour * 3600, 80.0),
+                NELSON,
+                NELSON_ANTIPODE,
+                Mode::Ft8,
+            );
+            o.bands
+                .iter()
+                .find(|b| b.band == "40m")
+                .unwrap()
+                .beam
+                .unwrap()
+        };
+        let turn = (beam(18) - beam(6) + 540.0).rem_euclid(360.0) - 180.0;
+        assert!(turn.abs() > 90.0, "06 UTC {} 18 UTC {}", beam(6), beam(18));
+    }
+
+    #[test]
+    fn the_long_path_is_offered() {
+        let used_long = (0..24).any(|h| {
+            outlook(
+                &Model::new(DEC_15_2026 + h * 3600, 80.0),
+                NELSON,
+                LONDON,
+                Mode::Ssb,
+            )
+            .bands
+            .iter()
+            .any(|b| b.path == Some(PathKind::Long))
+        });
+        assert!(used_long);
+    }
+
+    fn station(power_w: f64, antenna: super::super::antenna::Antenna) -> End {
+        End { power_w, antenna }
+    }
+
+    #[test]
+    fn power_and_antennas_change_the_signal_by_their_decibels() {
+        use super::super::antenna::{Antenna, AntennaModel, Ground};
+        let model = Model::new(DEC_2026_NOON_UTC - 12 * 3600, 80.0);
+        let reference = outlook(&model, NELSON, SYDNEY, Mode::Ssb);
+        let snr = |o: &PathOutlook| {
+            o.bands
+                .iter()
+                .find(|b| b.band == "20m")
+                .unwrap()
+                .snr_out
+                .unwrap()
+        };
+        // The default stations are the reference: nothing moves.
+        let same = outlook_for(&model, NELSON, SYDNEY, Mode::Ssb, |_| {
+            Arc::new(Link::default())
+        });
+        assert_eq!(reference, same);
+        // 5 W is 13 dB down on 100 W, out; what comes in is unchanged.
+        let qrp = Arc::new(Link {
+            near: station(5.0, Antenna::default()),
+            ..Link::default()
+        });
+        let o = outlook_for(&model, NELSON, SYDNEY, Mode::Ssb, |_| qrp.clone());
+        assert!((snr(&reference) - snr(&o) - 13.0).abs() <= 1.0);
+        let b = o.bands.iter().find(|b| b.band == "20m").unwrap();
+        assert!(b.snr_in.unwrap() > b.snr_out.unwrap() + 12.0);
+        // Two ways, the weaker counts.
+        let two = Arc::new(Link {
+            two_way: true,
+            ..(*qrp).clone()
+        });
+        let t = outlook_for(&model, NELSON, SYDNEY, Mode::Ssb, |_| two.clone());
+        assert!(rel(&t, "20m") <= rel(&o, "20m"));
+        // A beam fixed on Sydney beats the same beam fixed the other way.
+        let beam = |azimuth_deg: f64| {
+            Arc::new(Link {
+                near: station(
+                    100.0,
+                    Antenna {
+                        model: AntennaModel::Yagi {
+                            elements: 4,
+                            height_m: 18.0,
+                        },
+                        azimuth_deg,
+                        rotatable: false,
+                        ground: Ground::Average,
+                    },
+                ),
+                ..Link::default()
+            })
+        };
+        let towards = super::super::bearing(NELSON, SYDNEY);
+        let on = outlook_for(&model, NELSON, SYDNEY, Mode::Ssb, |_| beam(towards));
+        let off = outlook_for(&model, NELSON, SYDNEY, Mode::Ssb, |_| {
+            beam((towards + 180.0) % 360.0)
+        });
+        assert!(snr(&on) > snr(&off) + 15.0, "{} {}", snr(&on), snr(&off));
     }
 
     #[test]

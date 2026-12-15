@@ -26,6 +26,16 @@ export type WsjtxDecode = components["schemas"]["Decode"];
 export type QsoLoggedEvent = components["schemas"]["QsoLoggedEvent"];
 export type Heard = components["schemas"]["Heard"];
 export type WatchEntry = components["schemas"]["WatchEntry"];
+export type Equipment = components["schemas"]["Equipment"];
+export type Radio = components["schemas"]["Radio"];
+export type StationAntenna = components["schemas"]["StationAntenna"];
+export type InUse = components["schemas"]["InUse"];
+export type Antenna = components["schemas"]["Antenna"];
+export type AntennaModel = components["schemas"]["AntennaModel"];
+export type Ground = components["schemas"]["Ground"];
+export type Radials = components["schemas"]["Radials"];
+export type Polarisation = components["schemas"]["Polarisation"];
+export type PathKind = components["schemas"]["PathKind"];
 export type QrzJobsStatus = components["schemas"]["QrzJobsStatus"];
 export type QrzAutomation = components["schemas"]["QrzAutomation"];
 export type CountryFixStatus = components["schemas"]["CountryFixStatus"];
@@ -447,6 +457,14 @@ export function createApi(baseUrl: string, fetchImpl?: typeof fetch) {
     getWatchlist: () => json<WatchEntry[]>("/watchlist"),
     /** Replaces the watch list; returns it as saved (tidied, unusable entries dropped). */
     putWatchlist: (entries: WatchEntry[]) => json<WatchEntry[]>("/watchlist", sendJson("PUT", entries)),
+    /** The station's radios and antennas, what is in use, and what forecasts assume of the
+     *  station at the other end. */
+    getEquipment: () => json<Equipment>("/equipment"),
+    /** Replaces the equipment; returns it as saved. Every problem comes back in one error. */
+    putEquipment: (equipment: Equipment) => json<Equipment>("/equipment", sendJson("PUT", equipment)),
+    /** Sets the radio, power and (for the bands given) antenna in use. */
+    putEquipmentInUse: (inUse: Partial<InUse>) =>
+      json<Equipment>("/equipment/in-use", sendJson("PUT", inUse)),
     putAwardSettings: (settings: AwardSettings) =>
       json<AwardSettings>("/awards/settings", sendJson("PUT", settings)),
     getRigSettings: () => json<RigSettings>("/rig/settings"),

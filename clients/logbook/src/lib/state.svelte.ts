@@ -15,6 +15,8 @@ import {
   type Placed,
   placeStation,
   wsjtDial,
+  type Equipment,
+  type InUse,
 } from "@shacksuite/ui";
 import { layout } from "./layoutPrefs.svelte";
 import { snrTrends } from "./snrTrend.svelte";
@@ -62,6 +64,9 @@ class AppState {
   /** The bands the station works on (Settings → Station); empty when none are chosen, which
    *  means every band. Band lists, filters and charts show only these. */
   bands = $derived<readonly string[]>(this.station?.bands ?? []);
+  /** The station's radios and antennas and what is in use (Settings → Equipment), kept up to
+   *  date by the server's `equipment_changed` event. */
+  equipment = $state<Equipment | null>(null);
   /** Bumped whenever the log changes, so the log view reloads. */
   logVersion = $state(0);
   /** The screen being shown. */
@@ -317,6 +322,12 @@ class AppState {
         this.station = await api.getStation();
         this.bumpLog();
         api
+          .getEquipment()
+          .then((e) => {
+            if (api === this.api) this.equipment = e;
+          })
+          .catch(() => {});
+        api
           .getWsjtxDecodes()
           .then((list) => {
             if (api !== this.api) return;
@@ -335,6 +346,22 @@ class AppState {
     } catch (e) {
       if (api !== this.api) return;
       this.connection = { state: "down", message: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
+  /** Changes what is in use (radio, power, the antenna on a band); every Logbook follows. */
+  async useEquipment(inUse: Partial<InUse>): Promise<void> {
+    // The server takes the radio and power as sent, so send what is in use with the change.
+    const now = this.equipment?.in_use;
+    const next: InUse = {
+      radio: "radio" in inUse ? inUse.radio : (now?.radio ?? null),
+      power_w: "power_w" in inUse ? inUse.power_w : (now?.power_w ?? null),
+      antennas: inUse.antennas ?? {},
+    };
+    try {
+      this.equipment = await this.api.putEquipmentInUse(next);
+    } catch (e) {
+      this.showNotice(`Couldn't change the equipment in use: ${e instanceof Error ? e.message : String(e)}`, 10, true);
     }
   }
 

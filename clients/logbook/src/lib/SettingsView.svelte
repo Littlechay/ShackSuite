@@ -7,6 +7,7 @@
   import { mapPrefs } from "./map/prefs.svelte";
   import { theme, type ThemeChoice } from "./theme.svelte";
   import QrzSettingsPanel from "./QrzSettingsPanel.svelte";
+  import EquipmentPanel from "./EquipmentPanel.svelte";
   import QrzJobsPanel from "./QrzJobsPanel.svelte";
   import LotwPanel from "./LotwPanel.svelte";
   import EqslPanel from "./EqslPanel.svelte";
@@ -453,6 +454,8 @@
     {/if}
   </form>
 </section>
+
+<EquipmentPanel />
 
 <QrzSettingsPanel />
 

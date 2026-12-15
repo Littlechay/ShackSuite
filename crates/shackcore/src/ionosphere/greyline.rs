@@ -189,34 +189,52 @@ impl PathSun {
         to: (f64, f64),
         crossings: &[(f64, f64)],
     ) -> Self {
+        Self::with_headings(
+            subsolar,
+            (from, bearing(from, to)),
+            (to, bearing(to, from)),
+            crossings,
+        )
+    }
+
+    /// As [`PathSun::new`], for a route that leaves each end on a heading of its own (degrees
+    /// from true north): a long path, or one that bends on the way.
+    pub fn with_headings(
+        subsolar: (f64, f64),
+        from: ((f64, f64), f64),
+        to: ((f64, f64), f64),
+        crossings: &[(f64, f64)],
+    ) -> Self {
+        let ((from, from_heading), (to, to_heading)) = (from, to);
         let elevation = |p: &(f64, f64)| 90.0 - sun::zenith(p.0, p.1, subsolar);
         let n = crossings.len();
-        let end = |end: GreylineEnd, here: (f64, f64), there: (f64, f64), skip: usize| {
-            // The ray leaves away from the sun at sunrise (west) and at sunset (east). A
-            // floor is kept because ON4UN reports peaks on paths at right angles to the
-            // terminator too.
-            let off_sun = (bearing(here, there) - bearing(here, subsolar)).to_radians();
-            let direction = 0.3 + 0.7 * (1.0 - off_sun.cos()) / 2.0;
-            // The highest sun over the crossings other than this end's own, which is in
-            // twilight by definition at its sunrise or sunset. Twilight at the far end gives
-            // a part value, so a mutual greyline still counts.
-            let highest = crossings
-                .iter()
-                .enumerate()
-                .filter(|&(i, _)| i != skip || n == 1)
-                .map(|(_, p)| elevation(p))
-                .fold(elevation(&there), f64::max);
-            EndSun {
-                end,
-                clock: sun_clock(here.0, here.1, subsolar),
-                direction,
-                darkness: smoothstep(8.0, -4.0, highest),
-            }
-        };
+        let end =
+            |end: GreylineEnd, here: (f64, f64), heading: f64, there: (f64, f64), skip: usize| {
+                // The ray leaves away from the sun at sunrise (west) and at sunset (east). A
+                // floor is kept because ON4UN reports peaks on paths at right angles to the
+                // terminator too.
+                let off_sun = (heading - bearing(here, subsolar)).to_radians();
+                let direction = 0.3 + 0.7 * (1.0 - off_sun.cos()) / 2.0;
+                // The highest sun over the crossings other than this end's own, which is in
+                // twilight by definition at its sunrise or sunset. Twilight at the far end gives
+                // a part value, so a mutual greyline still counts.
+                let highest = crossings
+                    .iter()
+                    .enumerate()
+                    .filter(|&(i, _)| i != skip || n == 1)
+                    .map(|(_, p)| elevation(p))
+                    .fold(elevation(&there), f64::max);
+                EndSun {
+                    end,
+                    clock: sun_clock(here.0, here.1, subsolar),
+                    direction,
+                    darkness: smoothstep(8.0, -4.0, highest),
+                }
+            };
         Self {
             ends: [
-                end(GreylineEnd::From, from, to, 0),
-                end(GreylineEnd::To, to, from, n.saturating_sub(1)),
+                end(GreylineEnd::From, from, from_heading, to, 0),
+                end(GreylineEnd::To, to, to_heading, from, n.saturating_sub(1)),
             ],
         }
     }

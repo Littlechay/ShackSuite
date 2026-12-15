@@ -1183,7 +1183,7 @@ details.menu .menu-body hr { border: none; border-top: 1px solid var(--line); ma
 }
 .ops-form label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted); min-width: 0; }
 .ops-form input, .ops-form select { font-size: 13px; padding: calc(var(--field-py) - 1px) 6px; min-width: 0; }
-.ops-form .call, .ops-form .name, .ops-form .comment, .ops-conditions, .ops-actions, .ops-messages { grid-column: 1 / -1; }
+.ops-form .call, .ops-form .name, .ops-form .comment, .ops-conditions, .ops-equipment, .ops-actions, .ops-messages { grid-column: 1 / -1; }
 .ops-form .callsign-input { font-size: 20px; font-weight: 700; padding: 6px 8px; letter-spacing: 0.04em; }
 .ops-panel.across .ops-form { grid-template-columns: 2fr 0.8fr 0.8fr 1.6fr; }
 .ops-panel.across .ops-form .call { grid-column: 1 / 2; }
@@ -1214,6 +1214,7 @@ details.menu .menu-body hr { border: none; border-top: 1px solid var(--line); ma
 .pf-band { display: inline-flex; align-items: center; gap: 3px; }
 .pf-heard, table.pf-chart td.heard::after { width: 6px; height: 6px; border-radius: 50%; background: var(--map-psk); box-shadow: 0 0 0 1.5px var(--map-halo); }
 .pf-heard { display: inline-block; margin-left: 2px; }
+.pf-path { margin-left: 3px; font-size: 0.8em; color: var(--muted); }
 table.pf-chart { border-collapse: separate; border-spacing: 1px; font-size: 10px; width: auto; }
 table.pf-chart th, table.pf-chart td { background: none; position: static; padding: 0; }
 table.pf-chart th { font-weight: 500; color: var(--muted); text-align: left; font-variant-numeric: tabular-nums; min-width: 9px; }
@@ -1662,7 +1663,7 @@ label.button-like { display: inline-flex; align-items: center; padding: 4px 10px
 .ops-panel.in-bar .ops-radio { grid-area: radio; min-width: 150px; }
 .ops-panel.in-bar .ops-form { grid-area: form; grid-template-columns: 1.4fr 0.5fr 0.5fr 1.2fr 1fr 0.8fr 1.6fr; }
 .ops-panel.in-bar .ops-form :is(.call, .name, .comment) { grid-column: auto; }
-.ops-panel.in-bar .ops-form :is(.ops-conditions) { grid-column: 1 / 4; }
+.ops-panel.in-bar .ops-form :is(.ops-conditions, .ops-equipment) { grid-column: 1 / 4; }
 .ops-panel.in-bar .ops-form :is(.ops-actions) { grid-column: 4 / -1; }
 .ops-panel.in-bar .ops-form .callsign-input { font-size: 17px; padding: 3px 8px; }
 .ops-panel.in-bar .ops-check { display: none; }

@@ -1,5 +1,6 @@
 import type {
   AuroraMap,
+  Equipment,
   ClusterLine,
   DrapMap,
   IonosondeSet,
@@ -29,6 +30,8 @@ export interface EventHandlers {
   onQsoUpdated?: (event: { id: number }) => void;
   /** The server changed many QSOs at once (confirmations, a country fix): reload the log. */
   onLogChanged?: () => void;
+  /** The station's equipment, or what is in use, changed. */
+  onEquipment?: (equipment: Equipment) => void;
   /** The link to PSK Reporter's live feed changed. */
   onPskStatus?: (status: PskReporterStatus) => void;
   /** A station reported hearing this one. */
@@ -89,6 +92,7 @@ export function subscribeEvents(
   listen<{ id: number }>("qso_updated", handlers.onQsoUpdated);
   listen<unknown>("log_changed", handlers.onLogChanged ? () => handlers.onLogChanged?.() : undefined);
   listen<PskReporterStatus>("psk_status", handlers.onPskStatus);
+  listen<Equipment>("equipment_changed", handlers.onEquipment);
   listen<PskReport>("psk_report", handlers.onPskReport);
   listen<SolarIndices>("solar", handlers.onSolar);
   listen<AuroraMap>("aurora", handlers.onAurora);

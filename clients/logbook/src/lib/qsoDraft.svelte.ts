@@ -24,6 +24,7 @@ import {
   type Qso,
   type QsoData,
   type StationCheck,
+  qsoEquipment,
 } from "@shacksuite/ui";
 import { untrack } from "svelte";
 import { app } from "./state.svelte";
@@ -510,6 +511,15 @@ export class QsoDraft {
       my_gridsquare: app.station?.grid_square ?? undefined,
       created_by_client: "logbook",
     };
+    // A new QSO records the equipment in use (an edit leaves what was logged).
+    if (!this.editing) {
+      const kit = qsoEquipment(app.equipment, this.band.trim());
+      if (qso.tx_power === undefined && kit.power !== null) qso.tx_power = kit.power;
+      const extra: Record<string, string> = {};
+      if (kit.rig) extra.MY_RIG = kit.rig;
+      if (kit.antenna) extra.MY_ANTENNA = kit.antenna;
+      if (Object.keys(extra).length > 0) qso.extra_fields = extra;
+    }
     return { qso, errors };
   }
 

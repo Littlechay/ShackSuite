@@ -227,6 +227,9 @@
       // Details filled in from QRZ.com after WSJT-X logged a QSO.
       onQsoUpdated: () => app.bumpLog(),
       onLogChanged: () => app.bumpLog(),
+      onEquipment: (e) => {
+        app.equipment = e;
+      },
       onSolar: (indices) => {
         app.solar = indices;
       },

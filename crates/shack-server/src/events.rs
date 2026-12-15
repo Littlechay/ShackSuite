@@ -55,6 +55,8 @@ pub enum ServerEvent {
     /// New DXpedition reports, or a change in who is followed: clients showing the
     /// DXpeditions screen should ask again for their window. Sent at most every five seconds.
     DxpedChanged,
+    /// The station's equipment, or what is in use, changed.
+    Equipment(Box<shackcore::equipment::Equipment>),
 }
 
 impl ServerEvent {
@@ -79,6 +81,7 @@ impl ServerEvent {
             Self::RigState(r) => ("rig_state", serde_json::to_string(r)),
             Self::LogChanged => ("log_changed", Ok("{}".to_owned())),
             Self::DxpedChanged => ("dxped_changed", Ok("{}".to_owned())),
+            Self::Equipment(e) => ("equipment_changed", serde_json::to_string(e)),
         };
         Event::default()
             .event(name)

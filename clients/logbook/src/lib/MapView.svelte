@@ -11,7 +11,6 @@
     pathBetween,
     pskPoints,
     pskReceiverCount,
-    byBand,
     rememberHeard,
     spotPoint,
     subscribeEvents,
@@ -229,10 +228,15 @@
     since: Math.floor(now.getTime() / 1000) - mapPrefs.psk.minutes * 60,
   });
   const reportPoints = $derived(pskPoints(reports, pskFilter));
-  /** Bands with reports, for the band list (and the chosen band, even with none). */
+  /** The band list: the station's bands (every common band when none are chosen), and any
+   *  band with reports or already chosen. It used to list only bands with reports, so with
+   *  reports on one band there was nothing else to choose. */
   const pskBands = $derived(
-    [...new Set([...reports.map((r) => r.band).filter((b): b is string => !!b), mapPrefs.psk.band].filter(Boolean))].sort(
-      byBand,
+    bandChoices(
+      app.bands,
+      COMMON_BANDS,
+      mapPrefs.psk.band,
+      ...new Set(reports.map((r) => r.band).filter((b): b is string => !!b)),
     ),
   );
 

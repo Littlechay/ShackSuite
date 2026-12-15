@@ -134,6 +134,45 @@ Nothing is hidden from the log itself: QSOs on other bands stay in it, count tow
 can be found by typing `band:160m` in the log's search box. Choose **Show every band** to go back
 to every band. The choice is kept by the server, so every Logbook connected to it uses it.
 
+## Equipment
+
+Your radios and antennas. The propagation forecasts use them, and QSOs record them.
+
+**Radios.** A name as it is to go in the log (*IC-7300*, *K3 + KPA500*) and the power you usually
+run with it. The power in use starts at that and can be changed in the operating panel or on New
+QSO.
+
+**Antennas.** For each: a name as it is to go in the log, its type, the figures the type needs,
+the ground under it, which way it points, and the bands it is used on (none chosen: any band).
+The types:
+
+| Type | Asks for | Notes |
+|---|---|---|
+| **Dipole** | height | Horizontal half-wave; a fan or trap dipole on each of its bands. *Broadside* is the direction at right angles to the wire |
+| **Inverted V** | apex height | Lower in effect than the apex, and fuller off the ends than a dipole |
+| **End-fed wire** | height | End-fed half-wave or random wire, run roughly level |
+| **Vertical** | base height, radials | Quarter-wave; base 0 for one on the ground. The ground matters most for these: by the sea it is several dB up at low angles on one on dry ground |
+| **Yagi**, **Quad** | elements, height | Typical gain, beamwidth and front-to-back for the number of elements |
+| **Hex beam**, **Moxon** | height | Two-element beams |
+| **Magnetic loop** | diameter, height | Upright. Its efficiency falls steeply as the band gets lower: a 1 m loop loses about 9 dB on 40 m and 2 dB on 20 m |
+| **Custom** | gain, beamwidth, front-to-back, height, losses, polarisation | Anything else, from a data sheet or a NEC model. A beamwidth of 360 is all round |
+| **Reference** | nothing | 2 dBi every way, what forecasts assumed before antennas could be set |
+
+The height is above the ground under the antenna, and the gain the model works out depends on it
+at each angle: a dipole half a wavelength up radiates best at about 30°, a low one straight up
+(good for nearby stations, poor for DX). A beam **on a rotator** is taken to be turned towards
+each path; a fixed one counts the direction it points.
+
+The ground is taken as flat all round for now. Hills, and slopes down to the sea, are to come.
+
+**The station at the other end** is what forecasts assume of the station you work: its power and
+antenna, averaged all round as which way it points isn't known. **Both ways must work** makes the
+forecast count the weaker of your signal there and theirs here.
+
+Choose which radio, antenna and power are in use in the operating panel or on New QSO. The
+antenna is remembered for each band, so going back to 20 m brings back the beam. Equipment is kept
+by the server, so every Logbook connected to it shares it.
+
 ## QRZ.com
 
 Your QRZ.com username, password and logbook API key, for callsign lookups and uploading your

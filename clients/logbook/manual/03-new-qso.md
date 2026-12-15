@@ -83,7 +83,8 @@ These are cleared after each QSO.
 | **Frequency (MHz)** | For example `14.074`. Typing a frequency sets the band to match |
 | **Mode** | CW, SSB, FT8 and so on. Changing it changes the default reports (see Contact) |
 | **Submode** | For example `USB` or `LSB` for SSB |
-| **Power (W)** | Your transmit power in watts |
+| **Power (W)** | This QSO's power in watts. Leave it empty for the power in use, shown greyed in the box |
+| **Radio**, **Antenna on** *band*, **Power in use (W)** | The equipment in use, when you have set some up (see [Equipment](09-settings.md#equipment)). The antenna list offers those used on the band, and is remembered for each band. Changing any of these changes it for every Logbook and for the forecasts |
 
 These are kept from one QSO to the next.
 
@@ -224,10 +225,21 @@ You don't need to start a QSO to see it: **right-click** any station on the clus
 map screens and choose **Propagation and forecast…** for its
 [propagation card](05-map.md#the-station-menu-and-the-propagation-card).
 
-It is for the short path, for a 100 W station with simple antennas, and for **your signal at
-their end**: it allows for the radio noise there, so on the low bands at night it can differ from
-how well you hear them. **VOACAP Online** under the
-chart opens VOACAP's own predictions, which take your exact antennas and power.
+It takes your power and, on each band, the antenna in use there (see
+[Equipment](09-settings.md#equipment)): its gain at the angle and on the heading the path needs,
+so a beam pointing the other way, or a low dipole on a long path, counts against you. The other
+station is assumed as set there (by default 100 W into a simple antenna). Unless you turn it off,
+**both ways must work**: the chance is for the weaker of your signal at their end and theirs at
+yours, each against the noise where it is heard. Point at a cell for both signal-to-noise
+ratios: with a small station you may hear them well and not be heard.
+
+With no equipment set up it is for a 100 W station with simple antennas, and for your signal at
+their end only.
+
+It tries the long path as well as the short, and near your antipode (the far side of the
+world) every heading. For each band it says which carries it, **SP**, **LP** or **Skew** (a
+heading off the great circle that the ionosphere bends round to the station), with the heading
+to point a beam. **VOACAP Online** under the chart opens VOACAP's own predictions.
 
 ## Worked before
 
@@ -254,7 +266,8 @@ watch the cluster, the decodes or the map and log without changing screens. It h
   running, WSJT-X's dial frequency is shown instead. (**Stop TX** is in the transmit strip under
   the top bar; see [The transmit strip](01-getting-started.md#the-transmit-strip).);
 - **a compact log form**: callsign, reports sent and received, name, QTH, grid, comment, and
-  band, frequency and mode. <kbd>Enter</kbd> logs, <kbd>Esc</kbd> clears, **More fields** opens
+  band, frequency and mode, with the radio, antenna and power in use underneath (when equipment
+  is set up; the antenna is remembered for each band). <kbd>Enter</kbd> logs, <kbd>Esc</kbd> clears, **More fields** opens
   New QSO with the same QSO for power, submode, date and time;
 - **the check against your log** described above, with the QRZ.com name and QTH below it. The
   details are filled from your log too, as on New QSO, when QRZ.com can't.
@@ -298,7 +311,9 @@ updates by itself. If a figure can't be fetched it is left out and the rest are 
 ## What else is recorded
 
 Each QSO logged here also records your station callsign and grid square from Settings, and that
-it was made in the Logbook. If QRZ.com upload is on, it is sent to your QRZ logbook within a few
+it was made in the Logbook. With equipment set up, it records the radio, the antenna in use on the
+band and the power too (ADIF `MY_RIG`, `MY_ANTENNA` and `TX_PWR`), unless you typed a power for
+the QSO. QSOs WSJT-X logs get them as well, where WSJT-X didn't give them. If QRZ.com upload is on, it is sent to your QRZ logbook within a few
 minutes.
 
 If the server isn't reachable, **Log QSO** is greyed out and *The server isn't reachable* is shown

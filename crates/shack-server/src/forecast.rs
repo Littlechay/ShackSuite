@@ -1,7 +1,9 @@
 //! Propagation forecasts from the built-in model (`shackcore::ionosphere`): the world MUF
 //! map, a path's prospects through the day, and a band's coverage from the station. The
 //! model takes the smoothed sunspot number NOAA predicts for the month (from the sun
-//! indices) and is corrected by the latest ionosonde readings.
+//! indices) and is corrected by the latest ionosonde readings. The stations' power and
+//! antennas come from the equipment in use (see `shackcore::equipment`): on each band, the
+//! antenna last used there.
 //!
 //! A path's forecast also lists its greyline windows: the short spells between the whole
 //! hours of the day chart when sunrise or sunset at one end lifts the low bands, each with the
@@ -166,6 +168,7 @@ impl Forecast {
             Some(f) => f,
             None => self.station().await?,
         };
+        let equipment = crate::store::get_equipment(&self.inner.db).await?;
         self.ready().await;
         let now = now_unix();
         let asked = day;
@@ -202,8 +205,14 @@ impl Forecast {
                 .iter()
                 .zip(&peaks)
                 .filter_map(|(&(band, mhz, s), model)| {
-                    let (chance, without) =
-                        predict::reliability_with_greyline(model, a, b, mhz, mode);
+                    let (chance, without) = predict::reliability_with_greyline_for(
+                        model,
+                        a,
+                        b,
+                        mhz,
+                        mode,
+                        &equipment.link_for(band),
+                    );
                     (chance >= MIN_WINDOW_RELIABILITY).then(|| GreylineWindow {
                         band: band.to_owned(),
                         start: iso(s.start),
@@ -222,7 +231,7 @@ impl Forecast {
             windows.sort_by(|x, y| x.start.cmp(&y.start).then(x.band.cmp(&y.band)));
             let mut hours: Vec<_> = models
                 .iter()
-                .map(|m| predict::outlook(m, a, b, mode))
+                .map(|m| predict::outlook_for(m, a, b, mode, |band| equipment.link_for(band)))
                 .collect();
             let now = hours.pop().expect("the model for now is last");
             PathForecast {
@@ -255,11 +264,21 @@ impl Forecast {
             Some(f) => f,
             None => self.station().await?,
         };
+        let link = crate::store::get_equipment(&self.inner.db)
+            .await?
+            .link_for(band);
         let now = now_unix();
         let slot = now - now.rem_euclid(STEP);
         let hours = hours.min(24);
+        // The stations are part of the key: changing antenna or power is a new map.
+        let stations = {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::hash::DefaultHasher::new();
+            format!("{link:?}").hash(&mut h);
+            h.finish()
+        };
         let key = format!(
-            "{slot}/{hours}/{band}/{mode:?}/{:.2}/{:.2}",
+            "{slot}/{hours}/{band}/{mode:?}/{:.2}/{:.2}/{stations:x}",
             from.lat, from.lon
         );
         if let Some(c) = lock(&self.inner.coverage).get(&key) {
@@ -270,7 +289,7 @@ impl Forecast {
         let band = band.to_owned();
         let map = tokio::task::spawn_blocking(move || CoverageMap {
             time: shackcore::pskreporter::iso_utc(model.unix()),
-            grid: predict::coverage(&model, (from.lat, from.lon), mhz, mode),
+            grid: predict::coverage_for(&model, (from.lat, from.lon), mhz, mode, &link),
             band,
             mode,
             from,

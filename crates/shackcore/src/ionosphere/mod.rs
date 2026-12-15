@@ -1,5 +1,6 @@
 //! A light HF propagation model, in the spirit of VOACAP and ITU-R P.533 but much simpler:
 //!
+//! - [`antenna`]: the gain of typical antennas over real ground, by heading and angle;
 //! - [`ccir`]: the CCIR monthly-median maps of foF2 and M(3000)F2 (ITU-R P.1239);
 //! - [`igrf`]: the Earth's magnetic field, for the dip the maps need and the gyrofrequency;
 //! - [`model`]: the ionosphere at a moment, corrected towards live ionosonde readings;
@@ -10,6 +11,7 @@
 //! It answers "which bands, when, and roughly how well", not signal strengths to the dB:
 //! for that, VOACAP itself is the tool. Everything here is pure computation, without network.
 
+pub mod antenna;
 pub mod ccir;
 pub mod greyline;
 pub mod igrf;
@@ -43,6 +45,22 @@ pub fn bearing(a: (f64, f64), b: (f64, f64)) -> f64 {
     let y = dlo.sin() * la2.cos();
     let x = la1.cos() * la2.sin() - la1.sin() * la2.cos() * dlo.cos();
     y.atan2(x).to_degrees().rem_euclid(360.0)
+}
+
+/// The point `km` along the great circle that leaves `from` on `bearing` (degrees from true
+/// north). Unlike [`along`], it is well behaved for any length, the antipode and beyond
+/// included, so it can trace long paths and paths that bend at a waypoint.
+pub fn destination(from: (f64, f64), bearing: f64, km: f64) -> (f64, f64) {
+    let (la, lo) = (from.0.to_radians(), from.1.to_radians());
+    let (b, d) = (bearing.to_radians(), km / EARTH_RADIUS_KM);
+    let la2 = (la.sin() * d.cos() + la.cos() * d.sin() * b.cos())
+        .clamp(-1.0, 1.0)
+        .asin();
+    let lo2 = lo + (b.sin() * d.sin() * la.cos()).atan2(d.cos() - la.sin() * la2.sin());
+    (
+        la2.to_degrees(),
+        (lo2.to_degrees() + 180.0).rem_euclid(360.0) - 180.0,
+    )
 }
 
 /// The point a fraction (0 to 1) of the way along the great circle from `a` to `b`.
@@ -143,6 +161,20 @@ mod tests {
         assert_eq!(along((10.0, 20.0), (10.0, 20.0), 0.3), (10.0, 20.0));
         assert!((bearing((0.0, 0.0), (0.0, 10.0)) - 90.0).abs() < 1e-9);
         assert!((bearing((0.0, 0.0), (-10.0, 0.0)) - 180.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn destinations_go_any_distance() {
+        let nelson = (-41.27, 173.28);
+        let london = (51.5, -0.13);
+        let d = distance_km(nelson, london);
+        let there = destination(nelson, bearing(nelson, london), d);
+        assert!(distance_km(there, london) < 0.5, "{there:?}");
+        // Half way round on any heading is the antipode.
+        for heading in [0.0, 77.0, 200.0] {
+            let a = destination(nelson, heading, std::f64::consts::PI * EARTH_RADIUS_KM);
+            assert!(distance_km(a, (41.27, -6.72)) < 0.5, "{a:?}");
+        }
     }
 
     #[test]

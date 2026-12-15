@@ -3,7 +3,7 @@
 // forecast against what stations are actually hearing, and the path forecast's greyline
 // windows.
 
-import type { GreylineWindow, Grid, PropPath } from "./api";
+import type { GreylineWindow, Grid, PathKind, PropPath } from "./api";
 
 /** The value in the cell containing a place, or null outside the grid. */
 export function gridAt(grid: Grid, lat: number, lon: number): number | null {
@@ -91,6 +91,38 @@ export function fieldStrength(kind: "absorption" | "coverage" | "muf", value: nu
 export const FORECAST_BANDS: readonly string[] = [
   "160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m",
 ];
+
+/** What a forecast says of a band beyond its chance. */
+export interface BandSignal {
+  snr?: number | null;
+  snr_out?: number | null;
+  snr_in?: number | null;
+  path?: PathKind | null;
+  beam?: number | null;
+}
+
+const signed = (db: number) => `${db > 0 ? "+" : ""}${db} dB`;
+
+/** A band's signals and way round, for a tooltip: ", you there +4 dB, them here +16 dB; long
+ *  path, beam 158°". Both signals are given when they differ; the way round when it isn't the
+ *  short path. */
+export function bandDetail(b: BandSignal): string {
+  let out = "";
+  if (b.snr_out != null && b.snr_in != null && b.snr_out !== b.snr_in) {
+    out = `, you there ${signed(b.snr_out)}, them here ${signed(b.snr_in)}`;
+  } else if (b.snr != null) {
+    out = `, ${signed(b.snr)}`;
+  }
+  if (b.path === "long" || b.path === "skew") {
+    out += `; ${b.path === "long" ? "long" : "skew"} path${b.beam != null ? `, beam ${b.beam}°` : ""}`;
+  }
+  return out;
+}
+
+/** A short tag for a band carried other than by the short path: "LP", "Skew". */
+export function pathTag(b: BandSignal): string {
+  return b.path === "long" ? "LP" : b.path === "skew" ? "Skew" : "";
+}
 
 /** The chance (%) a forecast gives, in words. */
 export function chanceWords(pct: number): string {

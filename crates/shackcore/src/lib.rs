@@ -17,6 +17,7 @@ pub mod drap;
 pub mod dxcc;
 pub mod dxped;
 pub mod eqsl;
+pub mod equipment;
 pub mod geo;
 pub mod history;
 pub mod ionosonde;
