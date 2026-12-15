@@ -617,6 +617,28 @@ pub fn sender(message: &str) -> Option<(String, Option<String>)> {
     Some((call.to_ascii_uppercase(), grid))
 }
 
+/// The Fox in a DXpedition multi-reply message, which [`sender`] declines: the Fox answers
+/// several Hounds at once, `K1ABC RR73; W9XYZ <VP8TAA> -12`, and each part after the first is
+/// addressed `HOUND <FOX> report`. Only that second place counts. The callsigns in the first
+/// place are the Hounds being answered, not the station transmitting. `None` for anything
+/// without a `;`.
+pub fn fox_sender(message: &str) -> Option<String> {
+    if !message.contains(';') {
+        return None;
+    }
+    let unbracket = |w: &str| {
+        w.trim_start_matches('<')
+            .trim_end_matches('>')
+            .to_ascii_uppercase()
+    };
+    // The first part (`K1ABC RR73`) names only a Hound.
+    message.split(';').skip(1).find_map(|part| {
+        let words: Vec<&str> = part.split_whitespace().collect();
+        let (to, from) = (unbracket(words.first()?), unbracket(words.get(1)?));
+        (looks_like_call(&to) && looks_like_call(&from)).then_some(from)
+    })
+}
+
 /// The station a message is addressed to: the first callsign of the standard non-CQ forms
 /// (`K1ABC W9XYZ EN37`, `K1ABC W9XYZ -07`, `<K1ABC/P> W9XYZ RR73`), without brackets and in
 /// capitals. `None` for CQs, free text, unresolved hashes and the multi-reply form.
@@ -1200,6 +1222,26 @@ pub(crate) mod tests {
         assert_eq!(s("<K1ABC/P> W9XYZ EN37"), call("W9XYZ", Some("EN37")));
         assert_eq!(s("W9XYZ <ZL2CH/P> -03"), call("ZL2CH/P", None));
         assert_eq!(s("cq zl2ch re68"), call("ZL2CH", Some("RE68")));
+    }
+
+    #[test]
+    fn the_fox_in_a_multi_reply_and_only_the_fox() {
+        assert_eq!(
+            fox_sender("K1ABC RR73; W9XYZ <VP8TAA> -12").as_deref(),
+            Some("VP8TAA")
+        );
+        assert_eq!(
+            fox_sender("K1ABC RR73; W9XYZ VP8TAA -12").as_deref(),
+            Some("VP8TAA")
+        );
+        // The Hounds answered are not the sender.
+        assert_ne!(
+            fox_sender("VP8TAA RR73; W9XYZ <K1ABC> -12").as_deref(),
+            Some("VP8TAA")
+        );
+        // Ordinary messages are for `sender`: someone calling the DXpedition names it first.
+        assert_eq!(fox_sender("VP8TAA ZL1ABC RF68"), None);
+        assert_eq!(fox_sender("K1ABC RR73"), None);
     }
 
     #[test]

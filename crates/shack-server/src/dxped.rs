@@ -850,19 +850,17 @@ async fn listen(inner: Arc<Inner>, mut events: broadcast::Receiver<ServerEvent>)
                 if followed.is_empty() {
                     continue;
                 }
-                // Fox and Hound and SuperFox messages don't always parse as a standard
-                // exchange, so look at every word: `K1ABC RR73; W9XYZ <VP8TAA> -12`.
+                // Only the station transmitting counts as heard here: the sender of a standard
+                // message or a CQ, or the Fox of a multi-reply (`K1ABC RR73; W9XYZ <VP8TAA>
+                // -12`). Someone calling the DXpedition names it too (`VP8TAA ZL1ABC RF68`),
+                // but that is the caller being heard, not the DXpedition.
                 let heard_call = decode.heard.as_ref().map(|h| h.call.clone());
+                let fox = shackcore::wsjtx::fox_sender(&decode.message);
                 let found = heard_call
                     .iter()
                     .chain(decode.cq_call.iter())
-                    .find_map(|c| followed_call(c, &followed).cloned())
-                    .or_else(|| {
-                        decode.message.split_whitespace().find_map(|w| {
-                            let w = w.trim_matches(|c: char| c == '<' || c == '>' || c == ';');
-                            followed_call(w, &followed).cloned()
-                        })
-                    });
+                    .chain(fox.iter())
+                    .find_map(|c| followed_call(c, &followed).cloned());
                 let Some(call) = found else { continue };
                 let freq_hz = ctx.dial_hz.map(|d| d + u64::from(decode.df));
                 let Some(band) = freq_hz.and_then(|hz| band_for_khz(hz as f64 / 1000.0)) else {

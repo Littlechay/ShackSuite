@@ -40,7 +40,7 @@ until you remove it.
 
 | Source | What it is | Shown as |
 |---|---|---|
-| **Heard here** | Your own WSJT-X (or WS) decoded it, including Fox and Hound and SuperFox messages | Here, and ★ Heard here |
+| **Heard here** | Your own WSJT-X (or WS) decoded the DXpedition itself transmitting: its CQs and replies, and its Fox messages. Stations calling it name it too, but hearing them isn't hearing it, so they don't count | Here, and ★ Heard here |
 | **Cluster** | A person spotted it on the DX cluster you are connected to on the [DX Cluster](04-dx-cluster.md) tab | Clu |
 | **Skimmers** | Reverse Beacon Network skimmers: CW and RTTY, and FT8, read directly from the RBN; skimmer spots passed on by your cluster node count here too | RBN |
 | **PSK Reporter** | Stations running WSJT-X, JTDX and the like reporting what they decoded | PSK |
