@@ -12,9 +12,11 @@
     world again.
 
   Layers, drawn bottom to top: sea, graticule, land and borders, night and twilight with the
-  greyline, the aurora forecast, Maidenhead grid, distance rings, propagation heat and links,
-  the beam, paths and points, the path to the pointer, and the station; on the azimuthal map,
-  the bearing ring round it all.
+  greyline, the aurora forecast, Maidenhead grid (fields, squares and subsquares, each
+  optional, with or without their names), distance rings, the labels (zone boundaries and
+  numbers, the equator, tropics and polar circles, and country and entity names and prefixes),
+  propagation heat and links, the beam, paths and points, the path to the pointer, and the
+  station; on the azimuthal map, the bearing ring round it all.
 
   Propagation heat is coloured by band (--band-160m to --band-2m): a soft glow at each end of
   every reported path, brighter for a stronger and fresher report, with a line between
@@ -83,15 +85,29 @@
     azScale,
     clampAzZoom,
     compassPoint,
+    formatLatitudeDM,
+    namedParallels,
+    CONTINENTS,
+    DATE_LINE,
+    densify,
+    dipEquator,
+    formatEdgeDegrees,
+    graticuleStep,
+    ITU_SEA_LINES,
+    REGION_LABELS,
+    type Polyline,
   } from "@shacksuite/ui";
   import { loadCoarseWorld, loadDetailedWorld, type WorldShapes } from "./worldData";
-  import type { MapLayers, ShadeKind } from "./prefs.svelte";
+  import type { GridLines, MapLabels, MapLayers, ShadeKind } from "./prefs.svelte";
+  import { loadCountryLabels, loadEntityLabels, loadStateLabels, type PlaceLabel } from "./placeLabels";
   import {
     boundsMeet,
     loadEntities,
     loadEntityDots,
     loadFineWorld,
+    loadIaruLand,
     loadRegions,
+    type IaruLand,
     loadZones,
     type Area,
     type AreaSet,
@@ -104,6 +120,10 @@
     /** What the map shows; the map changes it as the user drags and zooms. */
     view: MercatorView;
     layers: MapLayers;
+    /** Which grid levels the Grid layer draws, and whether they are named. */
+    gridLines?: GridLines;
+    /** Names and lines written on the map. */
+    labels?: MapLabels;
     /** The station, if its grid square is known. */
     home?: LatLon | null;
     homeLabel?: string;
@@ -187,6 +207,22 @@
   let {
     view = $bindable(),
     layers,
+    gridLines = { fields: true, squares: true, subsquares: true, labels: true },
+    labels = {
+      countries: false,
+      entities: false,
+      prefixes: false,
+      parallels: false,
+      cqZones: false,
+      ituZones: false,
+      iaruRegions: false,
+      continents: false,
+      states: false,
+      magneticEquator: false,
+      dateLine: false,
+      antipode: false,
+      coordinates: false,
+    },
     home = null,
     homeLabel = "",
     points = [],
@@ -278,6 +314,17 @@
   let zoneSets = $state.raw<ZoneSets | null>(null);
   let regionSet = $state.raw<AreaSet | null>(null);
   let fine = $state.raw<FineWorld | null>(null);
+  let countryLabels = $state.raw<PlaceLabel[]>([]);
+  let entityLabels = $state.raw<PlaceLabel[]>([]);
+  let stateLabels = $state.raw<PlaceLabel[]>([]);
+  let iaruLand = $state.raw<IaruLand | null>(null);
+  /** The dip equator, worked out once a day. */
+  let dipLine: { day: number; line: Polyline } | null = null;
+  function magneticEquatorLine(): Polyline {
+    const day = Math.floor(now.getTime() / 86_400_000);
+    if (dipLine?.day !== day) dipLine = { day, line: dipEquator(now, 2) };
+    return dipLine.line;
+  }
   /** From this zoom in, land is drawn from the detailed (1:10m) data, with DXCC borders. */
   const FINE_ZOOM = 5;
 
@@ -295,6 +342,19 @@
   });
   $effect(() => {
     if (view.zoom >= FINE_ZOOM && !fine) void loadFineWorld().then((w) => (fine = w));
+  });
+  // The labels' data, likewise.
+  $effect(() => {
+    if (labels.countries && countryLabels.length === 0) void loadCountryLabels().then((l) => (countryLabels = l));
+    if ((labels.entities || labels.prefixes) && entityLabels.length === 0) {
+      void loadEntityLabels().then((l) => (entityLabels = l));
+    }
+    if ((labels.cqZones || labels.ituZones) && !zoneSets) void loadZones().then((z) => (zoneSets = z));
+    if (labels.states) {
+      if (!regionSet) void loadRegions().then((r) => (regionSet = r));
+      if (stateLabels.length === 0) void loadStateLabels().then((l) => (stateLabels = l));
+    }
+    if (labels.iaruRegions && !iaruLand) void loadIaruLand().then((l) => (iaruLand = l));
   });
 
   function settleSoon() {
@@ -343,6 +403,7 @@
     void [width, height, coarse, detailed, moving, themeVersion, working, calling, overlayVersion];
     void [shade, entitiesCoarse, entitiesDetail, entityDots, zoneSets, regionSet, fine, heat];
     void [azimuthal, azZoom, beam, aurora, layers.aurora, absorption, coverage, muf, ionosondes, checks];
+    void [JSON.stringify(gridLines), JSON.stringify(labels), countryLabels, entityLabels, stateLabels, iaruLand];
     marksDirty = true;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(draw);
@@ -380,6 +441,12 @@
       sun: v("--map-sun"),
       grid: v("--map-grid"),
       gridLabel: v("--map-grid-label"),
+      place: v("--map-place"),
+      prefix: v("--map-prefix"),
+      parallel: v("--map-parallel"),
+      zone: v("--map-zone"),
+      magnetic: v("--map-magnetic"),
+      iaru: v("--map-iaru"),
       ring: v("--map-ring"),
       aurora: v("--map-aurora"),
       muf: v("--map-muf"),
@@ -570,6 +637,16 @@
       auroraVersion,
       layers.aurora,
       fieldsVersion,
+      gridLines,
+      labels,
+      countryLabels.length,
+      entityLabels.length,
+      zoneSets !== null,
+      stateLabels.length,
+      regionSet !== null,
+      iaruLand !== null,
+      // The labels keep clear of the boxes over the map.
+      anyLabels() ? overlayVersion : 0,
     ]);
     if (!base || baseKey !== lastBaseKey) {
       base ??= document.createElement("canvas");
@@ -598,9 +675,12 @@
         ctx.fillRect(0, 0, width, height);
         for (const offset of offsets) {
           const { shape, project } = projectionAt(offset, backdrop);
-          // Graticule, when the grid isn't standing in for it
-          if (!layers.grid) {
-            shape(geoGraticule().step([15, 15])());
+          // Graticule, when the grid's fields aren't standing in for it
+          if (!(layers.grid && gridLines.fields)) {
+            // Every 15°, or with the latitude and longitude figures on the flat map, at their
+            // spacing, so each figure names a line.
+            const step = labels.coordinates && !azimuthal ? graticuleStep((scale * Math.PI) / 180) : 15;
+            shape(geoGraticule().step([step, step]).precision(Math.min(2.5, step))());
             ctx.strokeStyle = c.graticule;
             ctx.lineWidth = 1;
             ctx.stroke();
@@ -704,8 +784,9 @@
           if (checks.length) drawChecks(ctx, c, project);
           else drawnChecks = [];
 
-          // Maidenhead grid
-          if (layers.grid || shade?.kind === "squares") drawGrid(ctx, c, shape, project, scale);
+          // Maidenhead grid. Shading squares worked draws no lines of its own: they are this
+          // layer's to draw, at the levels chosen.
+          if (layers.grid) drawGrid(ctx, c, shape, project, scale);
 
           // Distance rings around the station: on the azimuthal map always, as its scale,
           // at round distances for the zoom; on the Mercator map when chosen.
@@ -757,6 +838,8 @@
             }
           }
         }
+        // Names and their lines, laid out together over every copy of the world
+        if (anyLabels()) drawLabels(ctx, c, offsets, projectionAt, scale);
         if (azimuthal) {
           ctx.restore();
           drawCompass(ctx, c);
@@ -1677,6 +1760,8 @@
     return heatDrawn.filter((d) => (d.x - x) ** 2 + (d.y - y) ** 2 <= limit).map((d) => d.cell);
   }
 
+  /** The Maidenhead grid: the levels chosen in `gridLines`, each once it is big enough to see,
+   *  and, if chosen, the names of the finest chosen level there is room to write. */
   function drawGrid(
     ctx: CanvasRenderingContext2D,
     c: Colours,
@@ -1687,41 +1772,48 @@
     const pxPerDegree = (scale * Math.PI) / 180;
     const squareWidth = 2 * pxPerDegree;
     const fieldWidth = 20 * pxPerDegree;
+    const subWidth = squareWidth / 12;
 
     // Squares (2° × 1°) once they are big enough to see
-    if (squareWidth >= 14) {
+    if (gridLines.squares && squareWidth >= 14) {
       shape(geoGraticule().extent([[-180, -90], [180.001, 90.001]]).step([2, 1])());
       ctx.strokeStyle = c.grid;
-      ctx.globalAlpha = 0.35;
-      ctx.lineWidth = 0.6;
+      // Fainter under the fields' lines, so the fields still stand out
+      ctx.globalAlpha = gridLines.fields ? 0.35 : 0.6;
+      ctx.lineWidth = gridLines.fields ? 0.6 : 0.8;
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
     // Subsquares (5′ × 2.5′), well zoomed in, over what is on screen only
-    const subWidth = squareWidth / 12;
-    if (subWidth >= 16) {
+    if (gridLines.subsquares && subWidth >= 16) {
       const [west, east, south, north] = visibleBounds();
       const w0 = Math.floor(west * 12) / 12;
       const s0 = Math.floor(south * 24) / 24;
       shape(geoGraticule().extent([[w0, Math.max(-90, s0)], [east + 0.1, Math.min(90, north + 0.05)]]).step([2 / 24, 1 / 24])());
       ctx.strokeStyle = c.grid;
-      ctx.globalAlpha = 0.22;
+      ctx.globalAlpha = gridLines.squares ? 0.22 : 0.4;
       ctx.lineWidth = 0.5;
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
     // Fields (20° × 10°)
-    shape(geoGraticule().extent([[-180, -90], [180.001, 90.001]]).step([20, 10])());
-    ctx.strokeStyle = c.grid;
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    if (gridLines.fields) {
+      shape(geoGraticule().extent([[-180, -90], [180.001, 90.001]]).step([20, 10])());
+      ctx.strokeStyle = c.grid;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
 
+    if (!gridLines.labels) return;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const letter = (n: number) => String.fromCharCode(65 + n);
+    // Names for the levels drawn; with no level chosen, for whichever there is room for.
+    const noLines = !gridLines.fields && !gridLines.squares && !gridLines.subsquares;
+    const named = (level: "fields" | "squares" | "subsquares") => noLines || gridLines[level];
 
-    // Labels: subsquares, squares or fields, whichever there is room for
-    if (subWidth >= 120) {
+    // Labels: subsquares, squares or fields, the finest there is room for
+    if (named("subsquares") && subWidth >= 120) {
       ctx.font = `600 ${Math.min(12, 8 + subWidth / 30)}px ${c.mono}`;
       const [west, east, south, north] = visibleBounds();
       const step = 2 / 24;
@@ -1732,7 +1824,7 @@
           if (p) label(ctx, latLonToLocator(lat + 1 / 48, wrapped + step / 2, 6), p[0], p[1], c.gridLabel, c.halo);
         }
       }
-    } else if (squareWidth >= 44) {
+    } else if (named("squares") && squareWidth >= 44) {
       ctx.font = `600 ${Math.min(13, 9 + squareWidth / 40)}px ${c.mono}`;
       const [west, east, south, north] = visibleBounds();
       for (let lon = Math.floor(west / 2) * 2; lon < east; lon += 2) {
@@ -1746,7 +1838,7 @@
           if (p) label(ctx, `${letter(fx)}${letter(fy)}${sx}${sy}`, p[0], p[1], c.gridLabel, c.halo);
         }
       }
-    } else if (fieldWidth >= 34) {
+    } else if (named("fields") && fieldWidth >= 34) {
       ctx.font = `700 ${Math.min(22, 10 + fieldWidth / 30)}px ${c.mono}`;
       for (let fx = 0; fx < 18; fx++) {
         for (let fy = 0; fy < 18; fy++) {
@@ -1755,6 +1847,471 @@
             label(ctx, `${letter(fx)}${letter(fy)}`, p[0], p[1], c.gridLabel, c.halo);
           }
         }
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Labels: zone boundaries and numbers, the named parallels, and country and entity names
+  // with their prefixes. They are laid out together, largest and most important first, and a
+  // name that would be written over another one (or under a box over the map) is left out
+  // until zooming in makes room for it.
+
+  function anyLabels(): boolean {
+    return Object.values(labels).some(Boolean);
+  }
+
+  function drawLabels(
+    ctx: CanvasRenderingContext2D,
+    c: Colours,
+    offsets: number[],
+    projectionAt: ProjectionAt,
+    scale: number,
+  ) {
+    /** Room already written in: x, y, width, height. */
+    const taken: [number, number, number, number][] = overlayBoxes();
+    const r = azimuthal ? discRadius() : 0;
+    const free = (x: number, y: number, w: number, h: number) => {
+      if (x < 0 || y < 0 || x + w > width || y + h > height) return false;
+      // On the azimuthal map, inside the disc
+      if (azimuthal && Math.hypot(x + w / 2 - azCx(), y + h / 2 - azCy()) + Math.hypot(w, h) / 2 > r) return false;
+      return !taken.some(([tx, ty, tw, th]) => x < tx + tw && tx < x + w && y < ty + th && ty < y + h);
+    };
+    const onScreen = (p: [number, number] | null, margin = 0): p is [number, number] =>
+      p !== null && p[0] >= -margin && p[0] <= width + margin && p[1] >= -margin && p[1] <= height + margin;
+    // The station's mark and callsign are drawn over everything, so keep their room free.
+    if (home) {
+      for (const offset of offsets) {
+        const p = projectionAt(offset, ctx).project(home);
+        if (!p) continue;
+        taken.push([p[0] - 12, p[1] - 12, 24, 24]);
+        if (homeLabel) {
+          ctx.font = `700 12px ${c.mono}`;
+          taken.push([p[0] + 12, p[1] - 9, ctx.measureText(homeLabel).width + 8, 18]);
+        }
+      }
+    }
+
+    const pxPerDegree = (scale * Math.PI) / 180;
+
+    /** Names a line once, just above it, at the first place with room among its points ranked
+     *  by `rank` (lowest first). */
+    const nameAlong = (
+      line: Polyline,
+      text: string,
+      colour: string,
+      rank: (x: number, y: number, lon: number, lat: number) => number,
+    ) => {
+      ctx.font = `italic 500 11px ${c.sans}`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      const w = ctx.measureText(text).width + 4;
+      const along: { x: number; y: number; r: number }[] = [];
+      for (const offset of offsets) {
+        const { project } = projectionAt(offset, ctx);
+        for (const [lon, lat] of line) {
+          const p = project({ lat, lon });
+          if (onScreen(p)) along.push({ x: p[0], y: p[1], r: rank(p[0], p[1], lon, lat) });
+        }
+      }
+      along.sort((a, b) => a.r - b.r);
+      for (const { x, y } of along) {
+        const box: [number, number, number, number] = [x + 4, y - 15, w, 13];
+        if (!free(...box)) continue;
+        taken.push(box);
+        label(ctx, text, x + 6, y - 8.5, colour, c.halo);
+        return;
+      }
+    };
+    /** Rank for a line's name: at the left of the flat map; on the azimuthal map, nearest the
+     *  line straight up and down through the station. */
+    const leftOrMiddle = (x: number) => (azimuthal ? Math.abs(x - azCx()) : x);
+
+    // The continents: large, faint letters under everything else, which doesn't make room for
+    // them. Left out when zoomed far in, where a whole continent is off the screen.
+    if (labels.continents && (azimuthal || view.zoom <= 5)) {
+      const big = Math.round(Math.min(36, 20 + (azimuthal ? azZoom : view.zoom) * 3));
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = c.text;
+      for (const offset of offsets) {
+        const { project } = projectionAt(offset, ctx);
+        for (const continent of CONTINENTS) {
+          const p = project(continent);
+          if (!onScreen(p, 80)) continue;
+          if (azimuthal && Math.hypot(p[0] - azCx(), p[1] - azCy()) > r - big) continue;
+          ctx.globalAlpha = 0.28;
+          ctx.font = `800 ${big}px ${c.sans}`;
+          ctx.fillText(continent.code, p[0], p[1]);
+          ctx.globalAlpha = 0.5;
+          ctx.font = `700 10.5px ${c.sans}`;
+          ctx.fillText(continent.name.toUpperCase(), p[0], p[1] + big * 0.62 + 4);
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Latitude and longitude figures round the edge of the flat map (the azimuthal map has
+    // its bearing ring instead), at the graticule's spacing.
+    if (labels.coordinates && !azimuthal) {
+      const step = graticuleStep(pxPerDegree);
+      ctx.font = `600 10.5px ${c.mono}`;
+      ctx.textBaseline = "middle";
+      const xAt = (lon: number) => width / 2 + (lon - view.centreLon) * pxPerDegree;
+      const lonAtX = (x: number) => view.centreLon + (x - width / 2) / pxPerDegree;
+      const { project } = projectionAt(0, ctx);
+      const top = pointAt(view, width, height, width / 2, 0).lat;
+      const bottom = pointAt(view, width, height, width / 2, height).lat;
+      ctx.textAlign = "left";
+      for (let lat = Math.ceil(bottom / step) * step; lat <= top; lat += step) {
+        if (Math.abs(lat) > 85) continue;
+        const p = project({ lat, lon: view.centreLon });
+        if (!p) continue;
+        const text = formatEdgeDegrees(lat, "lat");
+        const w = ctx.measureText(text).width + 4;
+        const box: [number, number, number, number] = [2, p[1] - 7, w, 14];
+        if (!free(...box)) continue;
+        taken.push(box);
+        label(ctx, text, 4, p[1], c.place, c.halo);
+      }
+      ctx.textAlign = "center";
+      for (let lon = Math.ceil(lonAtX(0) / step) * step; lon <= lonAtX(width); lon += step) {
+        const x = xAt(lon);
+        const text = formatEdgeDegrees(lon, "lon");
+        const w = ctx.measureText(text).width + 4;
+        const box: [number, number, number, number] = [x - w / 2, height - 16, w, 14];
+        if (!free(...box)) continue;
+        taken.push(box);
+        label(ctx, text, x, height - 9, c.place, c.halo);
+      }
+    }
+
+    // The station's antipode, on the flat map (on the azimuthal map it is the whole rim): a
+    // dashed ring with a cross, in the station's colour.
+    if (labels.antipode && home && !azimuthal) {
+      const far = antipode(home);
+      const text = homeLabel ? `Antipode of ${homeLabel}` : "Your antipode";
+      for (const offset of offsets) {
+        const p = projectionAt(offset, ctx).project(far);
+        if (!onScreen(p)) continue;
+        ctx.beginPath();
+        ctx.arc(p[0], p[1], 7, 0, 2 * Math.PI);
+        ctx.strokeStyle = c.halo;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.setLineDash([3, 2.5]);
+        ctx.strokeStyle = c.accent;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(p[0] - 3.5, p[1] - 3.5);
+        ctx.lineTo(p[0] + 3.5, p[1] + 3.5);
+        ctx.moveTo(p[0] + 3.5, p[1] - 3.5);
+        ctx.lineTo(p[0] - 3.5, p[1] + 3.5);
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        taken.push([p[0] - 10, p[1] - 10, 20, 20]);
+        ctx.font = `700 11px ${c.sans}`;
+        ctx.textBaseline = "middle";
+        ctx.textAlign = "left";
+        const w = ctx.measureText(text).width + 4;
+        const spot = ([[p[0] + 12, p[1] - 7], [p[0] - 12 - w, p[1] - 7]] as [number, number][]).find(([x, y]) =>
+          free(x, y, w, 14),
+        );
+        if (spot) {
+          taken.push([spot[0], spot[1], w, 14]);
+          label(ctx, text, spot[0] + 2, p[1], c.accent, c.halo);
+        }
+      }
+    }
+
+    // Zones: the boundaries (CQ dashed, ITU dotted, so they differ by more than colour), then
+    // the numbers. A kind being shaded has its own already.
+    const zoneKinds = (["cq", "itu"] as const).filter(
+      (k) => (k === "cq" ? labels.cqZones : labels.ituZones) && shade?.kind !== k,
+    );
+    if (zoneSets && zoneKinds.length) {
+      ctx.strokeStyle = c.zone;
+      ctx.lineCap = "round";
+      for (const kind of zoneKinds) {
+        ctx.setLineDash(kind === "cq" ? [7, 4] : [0.5, 4]);
+        ctx.lineWidth = kind === "cq" ? 1.2 : 1.8;
+        ctx.globalAlpha = 0.85;
+        for (const offset of offsets) {
+          const { shape } = projectionAt(offset, ctx);
+          shape(zoneSets[kind].outlines);
+          ctx.stroke();
+        }
+      }
+      ctx.setLineDash([]);
+      ctx.lineCap = "butt";
+      ctx.globalAlpha = 1;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      const size = Math.min(18, 10 + view.zoom * 1.5);
+      ctx.font = `700 ${size}px ${c.mono}`;
+      for (const kind of zoneKinds) {
+        const word = kind === "cq" ? "CQ" : "ITU";
+        for (const offset of offsets) {
+          const { project } = projectionAt(offset, ctx);
+          for (const [zone, at] of Object.entries(zoneSets.labels[kind])) {
+            const p = project({ lat: at[0], lon: at[1] });
+            if (!onScreen(p, 20)) continue;
+            const text = `${word} ${zone}`;
+            const w = ctx.measureText(text).width + 4;
+            const box: [number, number, number, number] = [p[0] - w / 2, p[1] - size / 2 - 1, w, size + 2];
+            if (!free(...box)) continue;
+            taken.push(box);
+            label(ctx, text, p[0] - w / 2 + 2, p[1], c.zone, c.halo);
+          }
+        }
+      }
+    }
+
+    // IARU (ITU) regions: long dashes. At sea, the ITU's lines A, B and C, kept off the land;
+    // on land, the borders between countries in different regions.
+    if (labels.iaruRegions) {
+      const style = () => {
+        ctx.strokeStyle = c.iaru;
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = 0.75;
+        ctx.setLineDash([16, 6]);
+      };
+      for (const offset of offsets) {
+        const { shape } = projectionAt(offset, ctx);
+        ctx.save();
+        if (iaruLand) {
+          ctx.beginPath();
+          ctx.rect(-10, -10, width + 20, height + 20);
+          geoPath(makeProjection(offset), ctx)(iaruLand.land);
+          ctx.clip("evenodd");
+        }
+        style();
+        for (const line of ITU_SEA_LINES) {
+          shape({ type: "LineString", coordinates: densify(line, 1) });
+          ctx.stroke();
+        }
+        ctx.restore();
+        if (iaruLand) {
+          style();
+          shape(iaruLand.borders);
+          ctx.stroke();
+        }
+      }
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      ctx.font = `700 13px ${c.sans}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (const offset of offsets) {
+        const { project } = projectionAt(offset, ctx);
+        for (const { region, lat, lon } of REGION_LABELS) {
+          const p = project({ lat, lon });
+          if (!onScreen(p, 40)) continue;
+          const text = `IARU Region ${region}`;
+          const w = ctx.measureText(text).width + 6;
+          const box: [number, number, number, number] = [p[0] - w / 2, p[1] - 9, w, 18];
+          if (!free(...box)) continue;
+          taken.push(box);
+          label(ctx, text, p[0], p[1], c.iaru, c.halo);
+        }
+      }
+    }
+
+    // The equator, the tropics and the polar circles: dash-dot lines, each named once just
+    // above its line: at the left of the Mercator map, and on the azimuthal map where it crosses
+    // the station's meridian (straight up or down from the station), so the names stack there.
+    if (labels.parallels) {
+      const parallels = namedParallels(now);
+      ctx.strokeStyle = c.parallel;
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = 0.8;
+      ctx.setLineDash([10, 4, 2, 4]);
+      for (const offset of offsets) {
+        const { shape } = projectionAt(offset, ctx);
+        for (const parallel of parallels) {
+          const coordinates: [number, number][] = [];
+          for (let lon = -180; lon <= 180; lon += 2) coordinates.push([lon, parallel.lat]);
+          shape({ type: "LineString", coordinates });
+          ctx.stroke();
+        }
+      }
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      for (const parallel of parallels) {
+        const line: Polyline = [];
+        for (let lon = -180; lon < 180; lon += 1) line.push([lon, parallel.lat]);
+        nameAlong(line, `${parallel.name} ${formatLatitudeDM(parallel.lat)}`, c.parallel, leftOrMiddle);
+      }
+    }
+
+    // The magnetic dip equator: a solid line, the only one of the label lines that is
+    // unbroken, named like the parallels.
+    if (labels.magneticEquator) {
+      const line = magneticEquatorLine();
+      ctx.strokeStyle = c.magnetic;
+      ctx.lineWidth = 1.6;
+      ctx.globalAlpha = 0.85;
+      for (const offset of offsets) {
+        projectionAt(offset, ctx).shape({ type: "LineString", coordinates: line });
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      nameAlong(line, "Magnetic (dip) equator", c.magnetic, leftOrMiddle);
+    }
+
+    // The International Date Line: dashed, in the parallels' colour, named in the North
+    // Pacific where there is open sea beside it.
+    if (labels.dateLine) {
+      const line = densify(DATE_LINE, 1);
+      ctx.strokeStyle = c.parallel;
+      ctx.lineWidth = 1.6;
+      ctx.globalAlpha = 0.85;
+      ctx.setLineDash([6, 3]);
+      for (const offset of offsets) {
+        projectionAt(offset, ctx).shape({ type: "LineString", coordinates: line });
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      nameAlong(line, "International Date Line", c.parallel, (_x, _y, _lon, lat) => Math.abs(lat - 25));
+    }
+
+    // Country and entity names, and prefixes. Where a country and an entity share a name, the
+    // entity's label (with its prefix) stands for both.
+    if (labels.states && shade?.kind !== "regions" && regionSet) {
+      // The state and province borders, under the names
+      ctx.strokeStyle = c.border;
+      ctx.lineWidth = 0.8;
+      for (const offset of offsets) {
+        projectionAt(offset, ctx).shape(regionSet.outlines);
+        ctx.stroke();
+      }
+    }
+    drawNames(ctx, c, offsets, projectionAt, scale, free, taken, onScreen);
+    if (labels.states && shade?.kind !== "regions") drawStateCodes(ctx, c, offsets, projectionAt, scale, free, taken, onScreen);
+  }
+
+  type Free = (x: number, y: number, w: number, h: number) => boolean;
+  type OnScreen = (p: [number, number] | null, margin?: number) => p is [number, number];
+
+  /** How big a place is on screen: the side of a square of its area, in pixels. Mercator
+   *  stretches by 1/cos(latitude). */
+  function sideOnScreen(place: PlaceLabel, scale: number): number {
+    const stretch = azimuthal ? 1 : 1 / Math.max(0.1, Math.cos((place.lat * Math.PI) / 180));
+    return place.area > 0 ? Math.sqrt(place.area) * scale * stretch : 0;
+  }
+
+  /** State and province codes, once each has room inside its borders. */
+  function drawStateCodes(
+    ctx: CanvasRenderingContext2D,
+    c: Colours,
+    offsets: number[],
+    projectionAt: ProjectionAt,
+    scale: number,
+    free: Free,
+    taken: [number, number, number, number][],
+    onScreen: OnScreen,
+  ) {
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const place of stateLabels) {
+      const side = sideOnScreen(place, scale);
+      const text = place.prefix ?? place.name;
+      const size = 10 + Math.min(2.5, Math.max(0, Math.log2(Math.max(1, side) / 40)));
+      ctx.font = `600 ${size}px ${c.mono}`;
+      const w = ctx.measureText(text).width + 4;
+      if (side < Math.max(10, w * 0.8)) continue;
+      for (const offset of offsets) {
+        const p = projectionAt(offset, ctx).project(place);
+        if (!onScreen(p, w)) continue;
+        const box: [number, number, number, number] = [p[0] - w / 2, p[1] - size / 2 - 1, w, size + 2];
+        if (!free(...box)) continue;
+        taken.push(box);
+        label(ctx, text, p[0], p[1], c.place, c.halo);
+      }
+    }
+  }
+
+  /** Country and entity names, and prefixes. */
+  function drawNames(
+    ctx: CanvasRenderingContext2D,
+    c: Colours,
+    offsets: number[],
+    projectionAt: ProjectionAt,
+    scale: number,
+    free: Free,
+    taken: [number, number, number, number][],
+    onScreen: OnScreen,
+  ) {
+    const names = labels.countries || labels.entities || labels.prefixes;
+    if (!names) return;
+    const entityNames = new Set(labels.entities ? entityLabels.map((e) => e.name.toLowerCase()) : []);
+    type Item = { place: PlaceLabel; country: boolean };
+    const items: Item[] = [];
+    if (labels.countries) {
+      for (const place of countryLabels) {
+        if (!entityNames.has(place.name.toLowerCase())) items.push({ place, country: true });
+      }
+    }
+    if (labels.entities || labels.prefixes) for (const place of entityLabels) items.push({ place, country: false });
+    items.sort((a, b) => b.place.area - a.place.area);
+
+    const pxPerDegree = (scale * Math.PI) / 180;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const { place, country } of items) {
+      const side = sideOnScreen(place, scale);
+      // Small places (islands, reefs, those with no outline at all) are named once the map is
+      // zoomed well in, wherever there is room round them. A prefix is short, so it is written
+      // on its own for a place too small for its name.
+      const zoomedIn = pxPerDegree >= 30;
+      const size = 10.5 + Math.min(3, Math.max(0, Math.log2(Math.max(1, side) / 40)));
+      type Line = { text: string; font: string; colour: string };
+      const prefixLine: Line | null =
+        !country && labels.prefixes && place.prefix
+          ? { text: place.prefix, font: `700 ${size}px ${c.mono}`, colour: c.prefix }
+          : null;
+      const nameLine: Line | null =
+        country || labels.entities
+          ? { text: place.name, font: `${country ? 600 : 500} ${size}px ${c.sans}`, colour: c.place }
+          : null;
+      const choices: Line[][] = [];
+      if (side >= 12 || zoomedIn) {
+        const full = [prefixLine, nameLine].filter((l): l is Line => l !== null);
+        if (full.length) choices.push(full);
+      }
+      if (prefixLine && nameLine && (side >= 3 || zoomedIn)) choices.push([prefixLine]);
+      else if (prefixLine && !nameLine && side >= 3 && side < 12) choices.push([prefixLine]);
+
+      const lineHeight = size + 3;
+      for (const lines of choices) {
+        let w = 0;
+        for (const line of lines) {
+          ctx.font = line.font;
+          w = Math.max(w, ctx.measureText(line.text).width + 4);
+        }
+        const h = lines.length * lineHeight;
+        // The words must fit, roughly, within the place (a little over is fine), unless it is
+        // only a prefix or the map is zoomed well in.
+        const onlyPrefix = lines.length === 1 && lines[0] === prefixLine;
+        if (!zoomedIn && !onlyPrefix && side < Math.min(w * 0.6, 60)) continue;
+        let placed = false;
+        for (const offset of offsets) {
+          const { project } = projectionAt(offset, ctx);
+          const p = project(place);
+          if (!onScreen(p, w)) continue;
+          const box: [number, number, number, number] = [p[0] - w / 2, p[1] - h / 2, w, h];
+          if (!free(...box)) continue;
+          taken.push(box);
+          placed = true;
+          lines.forEach((line, i) => {
+            ctx.font = line.font;
+            label(ctx, line.text, p[0], p[1] - h / 2 + lineHeight * (i + 0.5), line.colour, c.halo);
+          });
+        }
+        if (placed) break;
       }
     }
   }

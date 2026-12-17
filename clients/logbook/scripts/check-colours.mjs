@@ -119,6 +119,7 @@ for (const [mode, v] of Object.entries(themes())) {
   textOn(v, "text", ["map-halo"]); // map labels
   textOn(v, "map-grid-label", ["map-halo"]);
   textOn(v, "map-ring", ["map-halo"]);
+  for (const name of ["map-place", "map-prefix", "map-parallel", "map-zone", "map-magnetic", "map-iaru"]) textOn(v, name, ["map-halo"]); // map labels
   textOn(v, "map-compass", ["bg"]); // the azimuthal map's bearing ring and its figures
   textOn(v, "map-muf", ["map-halo"]); // MUF contour figures
   textOn(v, "map-ionosonde", ["map-halo"]); // ionosonde readings

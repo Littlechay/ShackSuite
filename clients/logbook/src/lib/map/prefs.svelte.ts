@@ -17,7 +17,7 @@ export type DefaultCentre =
 export interface MapLayers {
   /** Night shading, twilight bands and the greyline. */
   greyline: boolean;
-  /** Maidenhead grid squares. */
+  /** Maidenhead grid lines, at the levels chosen in `GridLines`. */
   grid: boolean;
   /** Distance rings around the station. */
   rings: boolean;
@@ -34,6 +34,51 @@ export interface MapLayers {
   ionosondes: boolean;
   /** With the forecast shown for now: live reports set against it. */
   reports: boolean;
+}
+
+/** Which Maidenhead grid lines are drawn with the Grid layer on, and whether they are labelled.
+ *  Each level is drawn only once the map is zoomed in far enough for it to be seen. The
+ *  shading of grid squares worked doesn't draw any lines of its own. */
+export interface GridLines {
+  /** Fields: two characters, 20° × 10° (`RE`). */
+  fields: boolean;
+  /** Squares: four characters, 2° × 1° (`RE78`). */
+  squares: boolean;
+  /** Subsquares: six characters, 5′ × 2.5′ (`RE78ir`). */
+  subsquares: boolean;
+  /** Each square named, at the finest level chosen that there is room for. */
+  labels: boolean;
+}
+
+/** Names written on the map. Each is optional and they can be combined. */
+export interface MapLabels {
+  /** Country names (Natural Earth). */
+  countries: boolean;
+  /** DXCC entity names. */
+  entities: boolean;
+  /** Each DXCC entity's primary prefix. */
+  prefixes: boolean;
+  /** The equator, the tropics and the Arctic and Antarctic circles. */
+  parallels: boolean;
+  /** CQ zone boundaries and numbers. */
+  cqZones: boolean;
+  /** ITU zone boundaries and numbers. */
+  ituZones: boolean;
+  /** IARU (ITU) region boundaries and numbers. */
+  iaruRegions: boolean;
+  /** The continents, as hams count them (NA, SA, EU, AF, AS, OC, AN). */
+  continents: boolean;
+  /** US state, Canadian province, Australian state and Japanese prefecture codes, and
+   *  their borders. */
+  states: boolean;
+  /** The magnetic dip equator, from IGRF-14 for the date. */
+  magneticEquator: boolean;
+  /** The International Date Line. */
+  dateLine: boolean;
+  /** The point on the far side of the world from the station. */
+  antipode: boolean;
+  /** Latitude and longitude figures round the edge of the flat map. */
+  coordinates: boolean;
 }
 
 /** Mercator (the familiar flat map), or azimuthal equidistant centred on the station. */
@@ -109,6 +154,8 @@ interface Stored {
   controls: ControlsPlace;
   centre: DefaultCentre;
   layers: MapLayers;
+  grid: GridLines;
+  labels: MapLabels;
   sources: MapSources;
   psk: PskView;
   shade: ShadeView;
@@ -129,6 +176,23 @@ const DEFAULTS: Stored = {
     drap: false,
     ionosondes: false,
     reports: true,
+  },
+  // All grid levels and their labels, as the Grid layer drew before they could be chosen.
+  grid: { fields: true, squares: true, subsquares: true, labels: true },
+  labels: {
+    countries: false,
+    entities: false,
+    prefixes: false,
+    parallels: false,
+    cqZones: false,
+    ituZones: false,
+    iaruRegions: false,
+    continents: false,
+    states: false,
+    magneticEquator: false,
+    dateLine: false,
+    antipode: false,
+    coordinates: false,
   },
   sources: { cluster: true, wsjtx: false, log: false, pskreporter: false },
   psk: { band: "", minutes: 30 },
@@ -153,6 +217,18 @@ function loadProp(raw: Partial<PropView> | undefined): PropView {
   const minutes = (PROP_MINUTES as readonly number[]).includes(raw?.minutes ?? 0) ? raw!.minutes! : 30;
   const sources = Array.isArray(raw?.sources) ? raw.sources.filter((s) => SOURCES.includes(s)) : [];
   return { mode, bands, minutes, sources, forecastBand, signal, hours };
+}
+
+/** Booleans from storage, by the defaults' keys, ignoring anything else. */
+function flags<T extends object>(defaults: T, raw: unknown): T {
+  const out = { ...defaults };
+  if (raw && typeof raw === "object") {
+    for (const key of Object.keys(defaults) as (keyof T)[]) {
+      const v = (raw as Record<string, unknown>)[key as string];
+      if (typeof v === "boolean") (out as Record<keyof T, unknown>)[key] = v;
+    }
+  }
+  return out;
 }
 
 function load(): Stored {
@@ -185,6 +261,8 @@ function load(): Stored {
       controls,
       centre,
       layers: { ...DEFAULTS.layers, ...layers },
+      grid: flags(DEFAULTS.grid, parsed.grid),
+      labels: flags(DEFAULTS.labels, parsed.labels),
       sources,
       psk,
       shade,
@@ -201,6 +279,8 @@ class MapPrefs {
   controls = $state<ControlsPlace>(this.#initial.controls);
   centre = $state<DefaultCentre>(this.#initial.centre);
   layers = $state<MapLayers>(this.#initial.layers);
+  grid = $state<GridLines>(this.#initial.grid);
+  labels = $state<MapLabels>(this.#initial.labels);
   sources = $state<MapSources>(this.#initial.sources);
   psk = $state<PskView>(this.#initial.psk);
   shade = $state<ShadeView>(this.#initial.shade);
@@ -213,6 +293,8 @@ class MapPrefs {
         controls: this.controls,
         centre: this.centre,
         layers: this.layers,
+        grid: this.grid,
+        labels: this.labels,
         sources: this.sources,
         psk: this.psk,
         shade: this.shade,
@@ -241,6 +323,16 @@ class MapPrefs {
 
   toggle(layer: keyof MapLayers): void {
     this.layers[layer] = !this.layers[layer];
+    this.save();
+  }
+
+  toggleGrid(level: keyof GridLines): void {
+    this.grid[level] = !this.grid[level];
+    this.save();
+  }
+
+  toggleLabel(kind: keyof MapLabels): void {
+    this.labels[kind] = !this.labels[kind];
     this.save();
   }
 

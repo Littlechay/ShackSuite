@@ -65,6 +65,8 @@
     FORECAST_HOURS,
     FORECAST_SIGNALS,
     type ForecastSignal,
+    type GridLines,
+    type MapLabels,
     type MapLayers,
     type MapSources,
     type PropMode,
@@ -104,12 +106,69 @@
       shape: "triangle",
     },
   ];
+  /** The Grid layer's levels, shown under it in the Show menu. */
+  const GRID_LEVELS: { id: keyof GridLines; label: string; title: string }[] = [
+    { id: "fields", label: "Fields (RE)", title: "Two-character fields, 20° × 10°" },
+    { id: "squares", label: "Squares (RE78)", title: "Four-character squares, 2° × 1°, once zoomed in far enough to see them" },
+    {
+      id: "subsquares",
+      label: "Subsquares (RE78ir)",
+      title: "Six-character subsquares, 5′ × 2.5′, once zoomed well in",
+    },
+    { id: "labels", label: "Names", title: "Each square named, at the finest level ticked that there is room for" },
+  ];
+
+  /** Names and lines that can be written on the map. */
+  const LABELS: { id: keyof MapLabels; label: string; title: string }[] = [
+    { id: "countries", label: "Countries", title: "Country names, as zooming in makes room" },
+    { id: "entities", label: "DXCC entities", title: "DXCC entity names, as zooming in makes room" },
+    {
+      id: "prefixes",
+      label: "Prefixes",
+      title: "Each DXCC entity's main prefix (with Entities on, written above the name)",
+    },
+    {
+      id: "parallels",
+      label: "Equator, tropics, polar circles",
+      title: "The equator, the tropics of Cancer and Capricorn, and the Arctic and Antarctic circles, for today's tilt of the Earth's axis",
+    },
+    { id: "cqZones", label: "CQ zones", title: "CQ zone boundaries (dashed) and numbers" },
+    { id: "ituZones", label: "ITU zones", title: "ITU zone boundaries (dotted) and numbers" },
+    {
+      id: "iaruRegions",
+      label: "IARU regions",
+      title: "The three IARU (ITU) regions, which set the band plans: the ITU's dividing lines at sea and country borders on land",
+    },
+    { id: "continents", label: "Continents", title: "NA, SA, EU, AF, AS, OC and AN, as cluster spots and WAC count them" },
+    {
+      id: "states",
+      label: "States and provinces",
+      title: "US states, Canadian provinces and territories, Australian states and Japanese prefectures: borders and codes",
+    },
+    {
+      id: "magneticEquator",
+      label: "Magnetic equator",
+      title: "The magnetic dip equator, from IGRF-14 for today: trans-equatorial propagation runs between stations either side of it",
+    },
+    { id: "dateLine", label: "Date line", title: "The International Date Line, as it actually runs" },
+    {
+      id: "antipode",
+      label: "Antipode",
+      title: "The point on the far side of the world from your station (on the azimuthal map, the whole rim is)",
+    },
+    {
+      id: "coordinates",
+      label: "Latitude and longitude",
+      title: "Latitude and longitude figures round the edge of the flat map, with lines to match",
+    },
+  ];
+
   /** The server keeps PSK Reporter reports this long; the map shows up to this. */
   const PSK_KEEP_MINUTES = 120;
 
   const LAYERS: { id: keyof MapLayers; label: string; title: string }[] = [
     { id: "greyline", label: "Greyline", title: "Night, twilight and the day/night terminator" },
-    { id: "grid", label: "Grid squares", title: "Maidenhead locator fields, and squares when zoomed in" },
+    { id: "grid", label: "Grid squares", title: "Maidenhead grid lines: choose fields, squares and subsquares, and their names, below" },
     {
       id: "rings",
       label: "Distance rings",
@@ -498,6 +557,13 @@
   });
 
   const shadeInfo = $derived(SHADES.find((s) => s.id === mapPrefs.shade.kind));
+  /** Boundaries drawn as labels that the key explains (zones not shaded, which have their
+   *  own key, and IARU regions). */
+  const zoneKey = $derived(
+    (mapPrefs.labels.cqZones && mapPrefs.shade.kind !== "cq") ||
+      (mapPrefs.labels.ituZones && mapPrefs.shade.kind !== "itu") ||
+      mapPrefs.labels.iaruRegions,
+  );
   /** "DXCC entities on 20m CW", for the key. */
   const shadeTitle = $derived.by(() => {
     const { band, mode } = mapPrefs.shade;
@@ -879,6 +945,24 @@
           <input type="checkbox" checked={mapPrefs.layers[layer.id]} onchange={() => mapPrefs.toggle(layer.id)} />
           {layer.label}
         </label>
+        {#if layer.id === "grid" && mapPrefs.layers.grid}
+          <div class="grid-levels menu-indent" role="group" aria-label="Grid lines">
+            {#each GRID_LEVELS as level (level.id)}
+              <label class="check" title={level.title}>
+                <input type="checkbox" checked={mapPrefs.grid[level.id]} onchange={() => mapPrefs.toggleGrid(level.id)} />
+                {level.label}
+              </label>
+            {/each}
+          </div>
+        {/if}
+      {/each}
+      <hr />
+      <span class="menu-head">Labels</span>
+      {#each LABELS as item (item.id)}
+        <label class="check" title={item.title}>
+          <input type="checkbox" checked={mapPrefs.labels[item.id]} onchange={() => mapPrefs.toggleLabel(item.id)} />
+          {item.label}
+        </label>
       {/each}
     </DropMenu>
     {#snippet shadeAndProp()}
@@ -1155,6 +1239,8 @@
       bind:hover
       bind:hoverPoint
       layers={mapPrefs.layers}
+      gridLines={mapPrefs.grid}
+      labels={mapPrefs.labels}
       {home}
       homeLabel={app.station?.callsign ?? ""}
       {points}
@@ -1281,7 +1367,7 @@
       {/if}
     </div>
 
-    {#if points.length > 0 || unplaced > 0 || working || calling.length > 0 || shading || propOn || mapPrefs.layers.aurora || mapPrefs.layers.muf || mapPrefs.layers.drap || mapPrefs.layers.ionosondes || beam !== null}
+    {#if points.length > 0 || unplaced > 0 || working || calling.length > 0 || shading || propOn || mapPrefs.layers.aurora || mapPrefs.layers.muf || mapPrefs.layers.drap || mapPrefs.layers.ionosondes || zoneKey || beam !== null}
       <MapKey onmoved={() => (overlayVersion += 1)}>
         {#if shading && awardMap}
           <li class="shade-head">{shadeTitle}</li>
@@ -1423,6 +1509,18 @@
             <li class="muted">Fetching the readings…</li>
           {/if}
           <li class="credit">Ionosonde data: GIRO and station operators, via KC2G</li>
+          <li class="shade-gap" aria-hidden="true"></li>
+        {/if}
+        {#if zoneKey}
+          {#if mapPrefs.labels.cqZones && mapPrefs.shade.kind !== "cq"}
+            <li><span class="swatch zone-line cq"></span>CQ zone boundary</li>
+          {/if}
+          {#if mapPrefs.labels.ituZones && mapPrefs.shade.kind !== "itu"}
+            <li><span class="swatch zone-line itu"></span>ITU zone boundary</li>
+          {/if}
+          {#if mapPrefs.labels.iaruRegions}
+            <li><span class="swatch zone-line iaru"></span>IARU region boundary</li>
+          {/if}
           <li class="shade-gap" aria-hidden="true"></li>
         {/if}
         {#if mapPrefs.sources.cluster || mapPrefs.sources.wsjtx}

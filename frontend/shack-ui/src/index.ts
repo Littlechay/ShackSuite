@@ -23,3 +23,6 @@ export * from "./azimuthal";
 export * from "./qsl";
 export * from "./snrTrend";
 export * from "./equipment";
+export * from "./parallels";
+export * from "./geomagnetic";
+export * from "./mapReference";

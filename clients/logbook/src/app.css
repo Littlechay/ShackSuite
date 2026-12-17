@@ -40,6 +40,16 @@
   --map-grid: rgba(255, 180, 84, 0.42);
   --map-grid-label: #ffc478;
   --map-ring: #8fc3ef;
+  /* Map labels: place names, DXCC prefixes, the named parallels (dash-dot) and zone
+     boundaries (CQ dashed, ITU dotted) and numbers. Each is told apart by its line style or
+     its words as well as its colour. */
+  --map-place: #b9c7d4;
+  --map-prefix: #eef3f8;
+  --map-parallel: #c9a6ff;
+  --map-zone: #ff9fcf;
+  /* The magnetic equator is the only solid label line; IARU region boundaries are long dashes. */
+  --map-magnetic: #5ee0e6;
+  --map-iaru: #c3ec8a;
   /* The aurora forecast: a teal glow, striped where aurora is likely to be seen, so it
      differs in pattern from the propagation glows. The bearing ring of the azimuthal map. */
   --map-aurora: #3ff0c8;
@@ -138,6 +148,12 @@
   --map-grid: rgba(178, 94, 0, 0.45);
   --map-grid-label: #8a4600;
   --map-ring: #1f5f99;
+  --map-place: #3d4f5f;
+  --map-prefix: #14202b;
+  --map-parallel: #5a2ea6;
+  --map-zone: #9b1a5e;
+  --map-magnetic: #00646c;
+  --map-iaru: #3f6b00;
   --map-aurora: #006652;
   --map-compass: #4a5d6d;
   --map-muf: #7a4300;
@@ -1040,6 +1056,10 @@ table.sounds input[type="range"] { width: 140px; }
 .shade-controls label { display: inline-flex; align-items: center; gap: 6px; }
 .shade-controls select { font-size: 12.5px; padding: 3px 6px; }
 .swatch.shade { width: 14px; height: 10px; border-radius: 2px; }
+/* Zone boundaries drawn as labels: CQ dashed, ITU dotted, as on the map. */
+.swatch.zone-line { width: 16px; height: 0; border-radius: 0; border-top: 2px dashed var(--map-zone); }
+.swatch.zone-line.itu { border-top-style: dotted; border-top-width: 2.5px; }
+.swatch.zone-line.iaru { width: 20px; border-top: 2px dashed var(--map-iaru); }
 .swatch.shade.confirmed { background: color-mix(in srgb, var(--shade-confirmed) 70%, transparent); }
 .swatch.shade.worked {
   background: repeating-linear-gradient(135deg, var(--shade-worked) 0 2px, color-mix(in srgb, var(--shade-worked) 25%, transparent) 2px 5px);
@@ -1271,6 +1291,7 @@ details.menu .menu-body label.check { font-size: 13px; white-space: nowrap; gap:
 details.menu .menu-body .count { margin-left: auto; padding-left: 10px; font-size: 12px; font-variant-numeric: tabular-nums; }
 details.menu .menu-indent { padding-left: 24px; gap: 6px; }
 details.menu .menu-indent select { font-size: 12.5px; }
+details.menu .grid-levels { display: flex; flex-direction: column; gap: 4px; }
 .show-label { font-weight: 600; }
 .show-shapes { display: inline-flex; gap: 5px; align-items: center; color: var(--accent); }
 .show-shapes:empty { display: none; }

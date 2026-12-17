@@ -6,7 +6,9 @@
 import { feature, mesh } from "topojson-client";
 import { geoBounds } from "d3-geo";
 import type { GeometryCollection, Topology } from "topojson-specification";
-import type { Feature, MultiLineString, MultiPolygon, Polygon } from "geojson";
+import type { Feature, FeatureCollection, MultiLineString, MultiPolygon, Polygon } from "geojson";
+import { ituRegionOf } from "@shacksuite/ui";
+import { labelAnchor } from "./anchor";
 
 // The files are fetched as assets rather than imported as modules, so they are neither parsed
 // as code nor type-checked, and each loads only when first needed.
@@ -192,6 +194,37 @@ export function loadRegions(): Promise<AreaSet> {
       return { key: p.r, name: p.n, shape, bounds: bounds(shape) };
     });
     return { areas, outlines: mesh(t, object) };
+  });
+}
+
+/** The IARU (ITU) regions on land: the borders between DXCC entities in different regions,
+ *  and the land itself (less Antarctica, which all three regions share), for keeping the
+ *  regions' sea lines off it. */
+export interface IaruLand {
+  borders: MultiLineString;
+  land: FeatureCollection<Polygon | MultiPolygon>;
+}
+
+export function loadIaruLand(): Promise<IaruLand> {
+  return once("iaru", async () => {
+    const [t, points] = await Promise.all([getJson<Topo>(entitiesCoarseUrl), entityPoints()]);
+    const byNumber = new Map(points.map((e) => [e.n, e]));
+    const object = t.objects.entities!;
+    const region = new Map<unknown, number>();
+    const land: Feature<Polygon | MultiPolygon>[] = [];
+    for (const g of object.geometries) {
+      const e = byNumber.get(Number((g.properties as { e: number }).e));
+      const shape = feature(t, g) as Feature<Polygon | MultiPolygon>;
+      const at = labelAnchor(shape);
+      region.set(g, e && at ? ituRegionOf(at.lat, at.lon, e.p) : 0);
+      if (e?.p !== "CE9") land.push(shape);
+    }
+    const borders = mesh(t, object, (a, b) => {
+      const ra = region.get(a);
+      const rb = region.get(b);
+      return a !== b && !!ra && !!rb && ra !== rb;
+    });
+    return { borders, land: { type: "FeatureCollection", features: land } };
   });
 }
 

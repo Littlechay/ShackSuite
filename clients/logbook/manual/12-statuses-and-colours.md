@@ -167,6 +167,12 @@ Nothing in the Logbook is shown by colour alone.
 - **Map shading** and the **slots** grid of the station check fill confirmed areas solid green
   and worked-but-unconfirmed ones with amber **hatching**, so the pattern tells them apart even
   where the colours are hard to; the counts are written in the key.
+- **Map labels and their lines** are told apart by their **line style** and their **words** as
+  well as their colour: the equator, tropics and polar circles are dash-dot and named, the date
+  line short dashes, IARU region boundaries long dashes, CQ zone boundaries medium dashes and ITU
+  zone boundaries dots, with each number written as *CQ 32* or *ITU 60*; the magnetic equator is
+  the only solid line; prefixes are bold capitals above the entity's name. Every label meets the 4.5 to 1
+  text contrast level against the ring of colour it is written on.
 - **Propagation bands** each have a colour, and twelve colours can't all be kept apart for
   everyone. Neighbouring bands, which are most often shown together, are kept apart for each
   kind of colour blindness by alternating dark and light as well as changing hue; the band is

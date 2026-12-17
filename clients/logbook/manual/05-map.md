@@ -9,8 +9,11 @@ your log, and the stations that have reported hearing you to PSK Reporter. A pro
 shows, band by band, where stations are hearing each other now, or where your log worked at this
 hour and time of year, or a forecast for one band from the built-in propagation model, checked
 against what is being heard. Further layers show the MUF around the world, NOAA's absorption and
-aurora maps, and the ionosondes' latest readings. Point at anything for its locator, distance
-and beam heading.
+aurora maps, and the ionosondes' latest readings. Optional labels name countries, DXCC entities
+and their prefixes, states and provinces, the continents, the CQ and ITU zones and IARU regions,
+and draw the equator, tropics and polar circles, the magnetic equator, the date line, your
+antipode, and latitude and longitude. Point at anything for its locator, distance and beam
+heading.
 
 The coastlines and borders are built in, so the map works without an internet connection.
 
@@ -178,7 +181,7 @@ The **Layers** part of the **Show** menu switches the map's layers on and off.
 | Layer | Shows |
 |---|---|
 | **Greyline** | Night, in four steps of darkness (below the horizon, and below civil, nautical and astronomical twilight), and the day/night line. It moves with the sun and is redrawn every minute. With the layer off, the sun's position is still given in the readout |
-| **Grid squares** | Maidenhead fields (`IO`, `RE` and so on). Zoom in and the squares (`IO91`) are drawn too |
+| **Grid squares** | Maidenhead grid lines, at the levels ticked under it. See [Grid lines](#grid-lines) |
 | **Distance rings** | Circles 2,500, 5,000, 10,000 and 15,000 km from your station, drawn as true great circles (so they look stretched in Mercator). The azimuthal map always has its own |
 | **Paths** | Great-circle paths from your station to each spot and heard station. Needed stations are drawn more strongly |
 | **Aurora** | NOAA's aurora forecast: where aurora may be seen overhead in the next half hour or so. See [Aurora](#aurora) |
@@ -186,6 +189,26 @@ The **Layers** part of the **Show** menu switches the map's layers on and off.
 | **Absorption** | NOAA's D-region absorption map: where solar flares and proton events are absorbing the lower bands. See [Absorption](#absorption) |
 | **Ionosondes** | The ionosondes around the world, with their latest foF2. See [Ionosondes](#ionosondes) |
 | **Reports vs forecast** | With **Propagation** set to **Forecast** and **Now**: the last half hour's reports set against the forecast. See [Against live reports](#against-live-reports) |
+
+### Grid lines
+
+With **Grid squares** ticked, four more boxes under it choose what is drawn:
+
+| Box | Draws |
+|---|---|
+| **Fields (RE)** | The two-character fields, 20° × 10° |
+| **Squares (RE78)** | The four-character squares, 2° × 1°, once you have zoomed in far enough to see them |
+| **Subsquares (RE78ir)** | The six-character subsquares, 5′ × 2.5′, once you have zoomed well in |
+| **Names** | Each square's locator, for the finest level ticked that there is room to write |
+
+All four are ticked to begin with. Each level appears only when it is big enough on screen to be
+useful, so zooming in brings the finer ones in. With **Fields** off, the plain lines of latitude
+and longitude every 15° come back in their place.
+
+[Shading grid squares](#shading-what-you-have-worked) draws only the shading: the lines and
+names are this layer's. So you can shade the squares you have worked with no grid over them, or
+with just the four- or six-character lines, named or not. Pointing at the map still gives the
+square under the pointer, and whether you have worked it, in the readout.
 
 ### Aurora
 
@@ -248,6 +271,71 @@ The readings are measured by the stations' operators and gathered by the Lowell 
 the server fetches the latest from each station every ten minutes, from KC2G's propagation
 site. They are also what corrects the [MUF map](#muf-map) and the [forecast](#forecast).
 
+## Labels
+
+The **Labels** part of the **Show** menu writes names on the map. Each can be on or off, in any
+combination:
+
+| Label | Writes |
+|---|---|
+| **Countries** | Country names (Natural Earth's, the same data as the coastline) |
+| **DXCC entities** | DXCC entity names, which often differ from the country (*Asiatic Russia*, *Sicily*, *Fed. Rep. of Germany*) |
+| **Prefixes** | Each DXCC entity's main prefix (`VK`, `ZL`, `3D2`). With **DXCC entities** on as well, the prefix is written above the name |
+| **Equator, tropics, polar circles** | The equator and the tropics of Cancer and Capricorn and the Arctic and Antarctic circles, as dash-dot lines with their names and latitudes |
+| **CQ zones** | CQ zone boundaries, dashed, and the zones' numbers (*CQ 32*) |
+| **ITU zones** | ITU zone boundaries, dotted, and the zones' numbers (*ITU 60*) |
+| **IARU regions** | The boundaries of IARU Regions 1, 2 and 3, in long dashes, and each region named. See [IARU regions](#iaru-regions) |
+| **Continents** | `NA`, `SA`, `EU`, `AF`, `AS`, `OC` and `AN`, as cluster spots and the WAC award count them, in large faint letters under everything else. Left out when you zoom far in |
+| **States and provinces** | The borders and codes of the US states, Canadian provinces and territories, Australian states and Japanese prefectures (`NV`, `ON`, `NSW`) |
+| **Magnetic equator** | The magnetic dip equator, a solid line. See [The magnetic equator](#the-magnetic-equator) |
+| **Date line** | The International Date Line as it actually runs, dashed: east through the Bering Strait, west round the Aleutians, and a long way east round Kiribati, Samoa and Tonga |
+| **Antipode** | The point on the far side of the world from your station, as a dashed ring with a cross. Only on the flat map: on the azimuthal map the whole rim is your antipode |
+| **Latitude and longitude** | Figures for latitude down the left of the flat map and longitude along the bottom, with faint lines to match, closer together as you zoom in (every 30° for the whole world, down to every quarter degree). With the Maidenhead fields drawn the lines give way to them, but the figures stay |
+
+Names never overlap one another, or the key, the readout or your own callsign. The largest
+places are named first, and a name that has no room is left out until zooming in makes room
+for it, so the map fills in as you zoom. A small island too small for its name gets its prefix
+alone if **Prefixes** is on, and places with no outline at all (reefs and the like) are named
+once you are well zoomed in.
+
+Where a country and a DXCC entity have the same name, only the entity is written, with its
+prefix. The tropics and polar circles are drawn for today's tilt of the Earth's axis
+(23°26′ in 2026), which shrinks very slightly year by year.
+
+On the flat map the lines of latitude are named at the left. On the azimuthal map they are
+curves round the pole, and each is named where it crosses the line straight up or down from your
+station.
+
+A zone being shaded (with **Shade** set to **CQ zones** or **ITU zones**) already has its
+boundaries and numbers, so its label is not drawn twice. The same goes for states and provinces
+when shading **US states, VE, VK, JA**.
+
+Every label line differs from the others by its style as well as its colour: the parallels are
+dash-dot, the date line short dashes, IARU regions long dashes, CQ zones medium dashes, ITU zones
+dots, and the magnetic equator is the only solid one.
+
+### IARU regions
+
+The IARU's three regions follow the ITU's, which the Radio Regulations draw with three lines:
+between Regions 1 and 3 down 40°E and on to 60°E, between Regions 1 and 2 through the Atlantic,
+and between Regions 2 and 3 through the Bering Strait and the Pacific to 120°W. The map draws
+those lines at sea. On land the regions go by country, because the Regulations put the whole of
+Russia, the Caucasus, Central Asia, Mongolia, Turkey and Ukraine in Region 1 (and Iran in Region
+3) whichever side of the lines they lie; there the boundary is drawn along the borders between
+countries in different regions. Antarctica is shared, so the lines cross it.
+
+### The magnetic equator
+
+The **magnetic equator** (the dip equator) is where the Earth's magnetic field is horizontal. It
+matters on the air because **trans-equatorial propagation** (TEP), on the higher HF bands and
+6 m in the afternoon and evening, runs between stations at roughly equal distances either side of
+it, not of the geographic equator. Over the Americas it dips to about 11°S; over Africa and Asia
+it lies well north of the equator.
+
+It is worked out by the program for today from **IGRF-14**, the International Geomagnetic
+Reference Field, and moves a little every year: Huancayo in Peru, built on it in 1922, is now
+about a degree north of it, and in southern India it has drifted south of Thiruvananthapuram.
+
 ## Shading what you have worked
 
 **Shade**, in the toolbar, colours the map by what your log has worked and confirmed. Choose what
@@ -259,7 +347,7 @@ to shade, then a band and a mode (or **All bands** and **All modes**):
 | **CQ zones** | The 40 CQ zones, numbered |
 | **ITU zones** | The 90 ITU zones, numbered |
 | **US states, VE, VK, JA** | US states, Canadian provinces and territories, Australian states and Japanese prefectures, from each QSO's *state* field. Their codes are written in once you zoom in |
-| **Grid squares** | Four-character squares worked (a six-character locator counts for its square). Zoom in and the six-character squares worked show inside them, with their grid |
+| **Grid squares** | Four-character squares worked (a six-character locator counts for its square). Zoom in and the six-character squares worked show inside them. The shading draws no grid lines: tick **Grid squares** in the **Show** menu for the four- or six-character lines and their names (see [Grid lines](#grid-lines)) |
 | **IOTA islands** | Each island reference worked, as a dot where the QSO was |
 
 **Confirmed** areas are filled solid green; **worked but not confirmed** ones are hatched amber.
