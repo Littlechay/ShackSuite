@@ -19,6 +19,8 @@ This folder is the Logbook's user manual. The same files are shown inside the Lo
 14. [Troubleshooting](14-troubleshooting.md)
 15. [Glossary](15-glossary.md)
 16. [Awards and LoTW](16-awards-and-lotw.md)
+17. [DXpeditions](17-dxpeditions.md)
+18. [Propagation: a working reference](18-propagation-guide.md)
 
 ## Keeping it up to date
 

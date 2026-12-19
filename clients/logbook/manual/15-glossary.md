@@ -15,6 +15,12 @@ See [Sun and band conditions](03-new-qso.md#sun-and-band-conditions).
 programs and online logbooks. Files usually end `.adi`. See
 [Import and export](08-import-export.md).
 
+### Antipode
+
+The point on the exact opposite side of the world from your station. Every great circle from you
+passes through it, so signals there are focused and can arrive from any direction. See
+[Near your antipode](18-propagation-guide.md#near-your-antipode).
+
 ### API key
 
 A long code that lets a program use a service on your behalf without your password. QRZ.com
@@ -165,6 +171,13 @@ country new on this band or mode, or something new for another award. See
 
 One server in the DX cluster network.
 
+### NVIS
+
+Near Vertical Incidence Skywave: signals sent almost straight up and returned by the F2 layer,
+covering the 0–500 km that ground wave and ordinary skip miss. It needs a band below the
+ionosonde's **foF2** and a low antenna. See
+[Ionosondes: what is being measured now](18-propagation-guide.md#ionosondes-what-is-being-measured-now).
+
 ### Operating panel
 
 The optional strip with the time, the radio, a compact log form and the station checked against
@@ -240,6 +253,12 @@ Reverse Beacon Network, and so to many DX clusters. Its spots have `-#` after th
 callsign. Skimmers sometimes mishear callsigns; see
 [Possibly misread callsigns](04-dx-cluster.md#possibly-misread-callsigns).
 
+### Sporadic E
+
+Dense patches in the E layer, mostly in late spring and summer, that reflect 10 m, 6 m and
+sometimes 2 m over 1,000 to 2,300 km. Unpredictable, so not in the forecast. See
+[What the model doesn't cover](18-propagation-guide.md#what-the-model-doesnt-cover).
+
 ### SSN (sunspot number)
 
 How many sunspots there are, counted in a standard way. It rises and falls over the roughly
@@ -261,6 +280,12 @@ A number after a callsign, such as `-2`, to tell apart several logins from one s
 ### Submode
 
 A variety of a mode, such as `USB` for SSB, or `FT4` for MFSK.
+
+### TEP
+
+Trans-equatorial propagation: single hops of 4,000 to 9,000 km across the magnetic equator, on
+10 m, 6 m and sometimes 2 m, in the afternoon and evening, best near the equinoxes. See
+[The magnetic equator and TEP](18-propagation-guide.md#the-magnetic-equator-and-tep).
 
 ### Tier
 
