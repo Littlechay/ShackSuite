@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
   import { antennaFor, antennasFor, describeAntenna, powerInUse, radioInUse } from "@shacksuite/ui";
+  import { tick } from "svelte";
   import { app } from "./state.svelte";
 
   let { band, compact = false, disabled = false }: { band: string; compact?: boolean; disabled?: boolean } = $props();
@@ -16,6 +17,13 @@
   const antenna = $derived(antennaFor(eq, band));
   const power = $derived(powerInUse(eq));
 
+  /** Opens Settings at Equipment. */
+  async function setUp() {
+    app.tab = "settings";
+    await tick();
+    requestAnimationFrame(() => document.getElementById("settings-equipment")?.scrollIntoView({ block: "start" }));
+  }
+
   function setPower(text: string) {
     const w = Number(text);
     if (text.trim() === "") void app.useEquipment({ power_w: null });
@@ -23,7 +31,13 @@
   }
 </script>
 
-{#if eq && (radios.length > 0 || (eq.antennas ?? []).length > 0)}
+{#if eq && radios.length === 0 && (eq.antennas ?? []).length === 0}
+  <div class="equipment-picker" class:compact>
+    <button type="button" class="link" onclick={() => void setUp()} title="Settings, Equipment: then each QSO records them, and forecasts use them"
+      >Set up radios and antennas</button
+    >
+  </div>
+{:else if eq}
   <div class="equipment-picker" class:compact role="group" aria-label="Equipment in use">
     {#if radios.length > 1}
       <label>
@@ -37,6 +51,8 @@
           {#each radios as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
         </select>
       </label>
+    {:else if radio}
+      <span class="radio-name" title="The radio in use (Settings, Equipment)">{radio.name}</span>
     {/if}
     {#if choices.length > 0}
       <label>
@@ -91,6 +107,9 @@
     flex-direction: row;
     align-items: center;
     gap: 0.2rem;
+  }
+  .radio-name {
+    white-space: nowrap;
   }
   .power input {
     width: 5.5em;

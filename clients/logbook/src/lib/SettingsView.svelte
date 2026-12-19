@@ -4,6 +4,8 @@
   import { formatLongitude } from "@shacksuite/ui";
   import { locatorHere, position } from "./position.svelte";
   import { app } from "./state.svelte";
+  import { AutoSave } from "./autosave.svelte";
+  import SaveState from "./SaveState.svelte";
   import { mapPrefs } from "./map/prefs.svelte";
   import { theme, type ThemeChoice } from "./theme.svelte";
   import QrzSettingsPanel from "./QrzSettingsPanel.svelte";
@@ -128,7 +130,8 @@
     try {
       gridSquare = await locatorHere();
       edited();
-      hereNote = `This computer is in ${gridSquare}. Save to use it.`;
+      void stationSave.request();
+      hereNote = `This computer is in ${gridSquare}.`;
     } catch (e) {
       hereNote = `Couldn't find the position: ${e instanceof Error ? e.message : String(e)}`;
     } finally {
@@ -139,11 +142,13 @@
   function edited() {
     dirty = true;
     saved = false;
+    stationSave.edited();
   }
 
   function toggleBand(band: string) {
     bands = bands.includes(band) ? bands.filter((b) => b !== band) : [...bands, band];
     edited();
+    void stationSave.request();
   }
 
   const BAND_GROUPS = [
@@ -156,12 +161,13 @@
     return t === "" ? null : t;
   }
 
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
+  /** Saves the station settings; changes are saved as they are made (see `AutoSave`). */
+  async function saveStation(): Promise<boolean> {
+    const at = stationSave.edits;
     const dxccNumber = dxcc.trim() === "" ? null : Number(dxcc);
     if (dxccNumber !== null && !Number.isInteger(dxccNumber)) {
       problems = ["DXCC must be a whole number"];
-      return;
+      return false;
     }
     const input: StationSettingsInput = {
       callsign,
@@ -175,17 +181,23 @@
     };
     busy = true;
     try {
+      // Edits made while this save ran are saved by the next one; until then the form
+      // keeps them rather than refilling from the server.
+      if (stationSave.edits === at) dirty = false;
       app.station = await app.api.putStation(input);
-      dirty = false;
       problems = [];
       saved = true;
+      return true;
     } catch (e) {
       saved = false;
+      dirty = true;
       problems = e instanceof ApiError ? e.message.split("; ") : [String(e)];
+      return false;
     } finally {
       busy = false;
     }
   }
+  const stationSave = new AutoSave(saveStation);
 </script>
 
 <section class="panel">
@@ -369,7 +381,7 @@
   {#if !app.station && app.connected}
     <p class="banner warn">Station settings haven't been set yet. Enter your callsign to get started.</p>
   {/if}
-  <form class="entry" onsubmit={save}>
+  <form class="entry" onsubmit={stationSave.onsubmit} onchange={stationSave.onchange}>
     <fieldset>
       <legend>Your station</legend>
       <label>
@@ -436,14 +448,13 @@
         </div>
       {/each}
       <div class="wide">
-        <button type="button" class="link" onclick={() => { bands = []; edited(); }} disabled={bands.length === 0}
+        <button type="button" class="link" onclick={() => { bands = []; edited(); void stationSave.request(); }} disabled={bands.length === 0}
           >Show every band</button
         >
       </div>
     </fieldset>
     <div class="actions">
-      <button class="primary" type="submit" disabled={busy || !app.connected}>Save station settings</button>
-      {#if saved}<span class="ok-text">Saved.</span>{/if}
+      <SaveState auto={stationSave} />
     </div>
     {#if problems.length > 0}
       <div class="banner error" role="alert">

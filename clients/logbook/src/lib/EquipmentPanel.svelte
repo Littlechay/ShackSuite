@@ -24,6 +24,8 @@
     type Equipment,
   } from "@shacksuite/ui";
   import { app } from "./state.svelte";
+  import { AutoSave } from "./autosave.svelte";
+  import SaveState from "./SaveState.svelte";
 
   let draft = $state<Equipment | null>(null);
   let problems = $state<string[]>([]);
@@ -42,6 +44,14 @@
   function edited() {
     dirty = true;
     saved = false;
+    equipSave.edited();
+  }
+
+  /** A change made by a button (add, remove, a band) is saved at once; text and number boxes
+   *  are saved when you leave them, lists and ticks when changed (the form's change event). */
+  function changed() {
+    edited();
+    void equipSave.request();
   }
 
   /** The bands offered for an antenna: the station's bands, and any it already lists. */
@@ -52,15 +62,20 @@
 
   function addRadio() {
     if (!draft) return;
-    draft.radios = [...(draft.radios ?? []), { id: newId("r", draft.radios ?? []), name: "", power_w: 100 }];
-    edited();
+    const list = draft.radios ?? [];
+    // A name to start with, as the server keeps only named equipment: change it to suit.
+    draft.radios = [...list, { id: newId("r", list), name: `Radio ${list.length + 1}`, power_w: 100 }];
+    changed();
   }
 
   function addAntenna() {
     if (!draft) return;
     const list = draft.antennas ?? [];
-    draft.antennas = [...list, { id: newId("a", list), name: "", bands: [], antenna: defaultAntenna("dipole") }];
-    edited();
+    draft.antennas = [
+      ...list,
+      { id: newId("a", list), name: `Antenna ${list.length + 1}`, bands: [], antenna: defaultAntenna("dipole") },
+    ];
+    changed();
   }
 
   function setType(antenna: Antenna, type: AntennaType) {
@@ -85,30 +100,30 @@
     return list.includes(band) ? list.filter((b) => b !== band) : [...list, band];
   }
 
-  async function save(e: SubmitEvent) {
-    e.preventDefault();
-    if (!draft) return;
+  async function save(): Promise<boolean> {
+    if (!draft) return false;
+    // Edits made while this save runs are saved by the next one; the form keeps them.
+    const at = equipSave.edits;
     busy = true;
     saved = false;
     try {
       const out = await app.api.putEquipment($state.snapshot(draft) as Equipment);
+      if (equipSave.edits === at) {
+        dirty = false;
+        draft = structuredClone(out);
+      }
       app.equipment = out;
-      dirty = false;
-      draft = structuredClone(out);
       problems = [];
       saved = true;
+      return true;
     } catch (err) {
       problems = err instanceof ApiError ? err.message.split("; ") : [String(err)];
+      return false;
     } finally {
       busy = false;
     }
   }
-
-  function revert() {
-    dirty = false;
-    problems = [];
-    if (app.equipment) draft = structuredClone($state.snapshot(app.equipment)) as Equipment;
-  }
+  const equipSave = new AutoSave(save);
 
   const param = (antenna: Antenna, key: string) => (antenna.model as Record<string, unknown>)[key];
 </script>
@@ -164,21 +179,21 @@
   <p class="muted small hint">{kind.hint}.</p>
 {/snippet}
 
-<section class="panel">
+<section class="panel" id="settings-equipment">
   <div class="panel-head"><h2>Equipment</h2></div>
   <p class="muted note">
     Your radios and antennas. Forecasts use the power in use and, on each band, the antenna in use there: its gain at
     the angle and heading each path needs, so a beam's direction, a dipole's height and a vertical's ground all count.
     QSOs you log record the radio, antenna and power (ADIF <span class="mono">MY_RIG</span>,
     <span class="mono">MY_ANTENNA</span>, <span class="mono">TX_PWR</span>), WSJT-X's included. Choose which are in use in
-    the operating panel; it remembers the antenna for each band.
+    the operating panel; it remembers the antenna for each band. Changes are saved as you make them.
     <button type="button" class="link help-link" onclick={() => app.openHelp("09-settings", "equipment")}>More</button>
   </p>
 
   {#if !draft}
     <p class="muted">{app.connected ? "Loading…" : "The server isn't reachable."}</p>
   {:else}
-    <form class="entry equipment" onsubmit={save}>
+    <form class="entry equipment" onsubmit={equipSave.onsubmit} onchange={equipSave.onchange}>
       <fieldset>
         <legend>Radios</legend>
         {#each draft.radios ?? [] as radio, i (radio.id)}
@@ -191,7 +206,7 @@
               Usual power (W)
               <input class="mono" type="number" min="0.01" step="any" bind:value={radio.power_w} oninput={edited} aria-label="Radio {i + 1}: power" />
             </label>
-            <button type="button" onclick={() => { draft!.radios = draft!.radios!.filter((_, j) => j !== i); edited(); }}>Remove</button>
+            <button type="button" onclick={() => { draft!.radios = draft!.radios!.filter((_, j) => j !== i); changed(); }}>Remove</button>
           </div>
         {:else}
           <p class="muted small wide">No radios yet: forecasts assume 100 W.</p>
@@ -231,13 +246,16 @@
                   class="chip"
                   class:on={(a.bands ?? []).includes(b)}
                   aria-pressed={(a.bands ?? []).includes(b)}
-                  onclick={() => (a.bands = toggleBand(a.bands ?? [], b))}>{b}</button
+                  onclick={() => {
+                    a.bands = toggleBand(a.bands ?? [], b);
+                    void equipSave.request();
+                  }}>{b}</button
                 >
               {/each}
             </div>
             <div class="row-actions">
               <span class="muted small">{describeAntenna(a.antenna)}</span>
-              <button type="button" onclick={() => { draft!.antennas = draft!.antennas!.filter((_, j) => j !== i); edited(); }}>Remove</button>
+              <button type="button" onclick={() => { draft!.antennas = draft!.antennas!.filter((_, j) => j !== i); changed(); }}>Remove</button>
             </div>
           </div>
         {:else}
@@ -269,9 +287,7 @@
       {/if}
 
       <div class="actions">
-        <button class="primary" type="submit" disabled={busy || !app.connected || !dirty}>Save equipment</button>
-        {#if dirty}<button type="button" onclick={revert} disabled={busy}>Undo changes</button>{/if}
-        {#if saved}<span class="ok-text">Saved.</span>{/if}
+        <SaveState auto={equipSave} />
       </div>
       {#if problems.length > 0}
         <div class="banner error" role="alert">

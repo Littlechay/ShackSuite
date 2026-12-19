@@ -53,7 +53,7 @@ lookups are switched off. See [Setting up](10-qrz.md#setting-up).
 
 ### A lookup error in red, or Test shows ✕ for lookups
 
-- *Username/password incorrect*: re-type the password in Settings, save, and Test.
+- *Username/password incorrect*: re-type the password in Settings and choose Test.
 - *without an XML subscription*: QRZ.com gives full lookups only with a subscription that
   includes XML data. Without one, only a little is returned.
 - *QRZ couldn't be reached*: your internet connection, or QRZ.com, is down. Saved answers are
@@ -67,7 +67,7 @@ lookups are switched off. See [Setting up](10-qrz.md#setting-up).
 
 ### QSOs aren't uploading
 
-- Is **Upload QSOs to my QRZ logbook** ticked and saved?
+- Is **Upload QSOs to my QRZ logbook** ticked?
 - Are they dated before **Upload QSOs made on or after**? Older QSOs aren't sent.
 - Look at the upload panel: *Upload stopped* gives the reason, and **QSOs refused by QRZ** lists
   any QRZ.com rejected, with its reason. Fix the QSO (or choose **Retry**).

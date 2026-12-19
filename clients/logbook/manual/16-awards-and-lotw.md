@@ -75,7 +75,7 @@ and uploads new QSOs through TQSL. Set it up under **Settings**, **Logbook of th
 ### Downloading confirmations
 
 Downloading needs only your **LoTW username and password** (the website login, not your certificate).
-Enter them and choose **Save LoTW settings**, then **Check login and TQSL** to try them.
+Enter them (each is saved as you leave its box), then choose **Check login and TQSL** to try them.
 
 **Download confirmations now** asks LoTW for every confirmation received since the last download (the
 first time, all of them). Each one is matched to the QSO in your log as LoTW matches them: the same
@@ -145,7 +145,7 @@ under **Settings**, **eQSL**.
 - **QTH nickname**: only if your eQSL account has more than one location for the same callsign.
   Give the one these QSOs belong to, exactly as on eQSL. Leave it empty otherwise.
 
-Choose **Save eQSL settings**, then **Check login** to try them.
+Each is saved as you leave its box; choose **Check login** to try them.
 
 ### Downloading eQSLs
 
@@ -192,7 +192,7 @@ once). Then in the Logbook:
 - **Callsign of the log**: the callsign whose Club Log log this is. It must be on the token's account.
 - **API token**: paste the token (it starts `cl_`).
 
-Choose **Save Club Log settings**, then **Check token**. A token made with **Test mode** ticked lets
+It is saved as you leave the box; choose **Check token** to try it. A token made with **Test mode** ticked lets
 you try everything safely: Club Log checks the QSOs you send and stores nothing, so nothing is marked
 uploaded either.
 
@@ -234,7 +234,7 @@ way.
 
 Club Log asks programs not to check too often, so with **Download new matches every few hours**
 ticked the Logbook asks every six hours. If Club Log stops answering this computer (*HTTP 444*), the
-Logbook stops talking to it until you save the settings again; ask Club Log's helpdesk why.
+Logbook stops talking to it until you change its settings; ask Club Log's helpdesk why.
 
 ## The IOTA finder
 

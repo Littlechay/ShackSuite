@@ -266,8 +266,9 @@ watch the cluster, the decodes or the map and log without changing screens. It h
   running, WSJT-X's dial frequency is shown instead. (**Stop TX** is in the transmit strip under
   the top bar; see [The transmit strip](01-getting-started.md#the-transmit-strip).);
 - **a compact log form**: callsign, reports sent and received, name, QTH, grid, comment, and
-  band, frequency and mode, with the radio, antenna and power in use underneath (when equipment
-  is set up; the antenna is remembered for each band). <kbd>Enter</kbd> logs, <kbd>Esc</kbd> clears, **More fields** opens
+  band, frequency and mode, with the radio, antenna and power in use underneath (the antenna is
+  remembered for each band). With no equipment set up yet, **Set up radios and antennas** is
+  there instead and opens Settings at Equipment. <kbd>Enter</kbd> logs, <kbd>Esc</kbd> clears, **More fields** opens
   New QSO with the same QSO for power, submode, date and time;
 - **the check against your log** described above, with the QRZ.com name and QTH below it. The
   details are filled from your log too, as on New QSO, when QRZ.com can't.

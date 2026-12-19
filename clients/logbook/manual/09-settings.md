@@ -1,12 +1,19 @@
 <!-- help-for: settings -->
 # Settings
 
-The **Settings** tab has thirteen sections: Layout and appearance (first, so it is quick to
-reach), Server, Station, QRZ.com, PSK Reporter, Awards, Logbook of the World, eQSL, Club Log,
-QRZ.com background work, Alerts, Watch list and Map.
+The **Settings** tab has fourteen sections: Layout and appearance (first, so it is quick to
+reach), Server, Station, Equipment, QRZ.com, PSK Reporter, Awards, Logbook of the World, eQSL,
+Club Log, QRZ.com background work, Alerts, Watch list and Map.
 
-Station, QRZ.com (and its background work), PSK Reporter, Awards, LoTW, eQSL, Club Log and the
-watch list are kept by the Shack Server, so every program in the suite shares them. Server,
+**Everything is saved as you change it**; there are no Save buttons. A box is saved when you
+leave it (Tab, or click elsewhere) or press <kbd>Enter</kbd>; a tick, a list or a button at once.
+*Saving…* and then *Saved* show at the foot of the section. If the server won't take a change
+(a callsign that isn't one, a height below the ground), it says why in red there, and the change
+isn't kept until it is put right. Only the **Server** address waits for **Save and test**, since
+changing it moves the Logbook to another server.
+
+Station, Equipment, QRZ.com (and its background work), PSK Reporter, Awards, LoTW, eQSL, Club
+Log and the watch list are kept by the Shack Server, so every program in the suite shares them. Server,
 Alerts, Layout and appearance, and Map are choices for this computer and are kept by the Logbook itself.
 
 The radio's settings are on the **Radio** tab, under **Radio settings** (see
@@ -95,12 +102,12 @@ Your own station. Only the callsign is required, but the grid square matters a g
 | **Time zone** | Your local time zone, such as `Pacific/Auckland`. Recorded for later use; times in the log are always UTC |
 | **Station name** | A friendly name for the station, such as *Home* or *Club shack* |
 
-Choose **Save station settings**. Until a callsign is saved, a yellow band asks for one.
+Each is saved as you change it. Until a callsign is saved, a yellow band asks for one.
 
 **Portable, mobile and maritime mobile.** Under the grid square:
 
 - **Use this computer's position** fills in the grid square (six characters) from the computer's
-  position; choose **Save** to keep it.
+  position, and saves it.
 - **Keep it up to date** follows the position: whenever you move into another six-character
   square, the station's grid square is changed and saved by itself, so the map, distances and
   new QSOs follow you, and the server passes it on to WSJT-X (see
@@ -136,7 +143,10 @@ to every band. The choice is kept by the server, so every Logbook connected to i
 
 ## Equipment
 
-Your radios and antennas. The propagation forecasts use them, and QSOs record them.
+Your radios and antennas. The propagation forecasts use them, and QSOs record them. Until you
+add one, the operating panel and New QSO show **Set up radios and antennas**, which brings you
+here. A new radio or antenna starts with a name such as *Radio 2*; change it to how it is to
+appear in the log.
 
 **Radios.** A name as it is to go in the log (*IC-7300*, *K3 + KPA500*) and the power you usually
 run with it. The power in use starts at that and can be changed in the operating panel or on New

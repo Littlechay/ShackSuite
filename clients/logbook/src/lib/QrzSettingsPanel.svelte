@@ -7,6 +7,8 @@
     type QrzTestResult,
   } from "@shacksuite/ui";
   import { app } from "./state.svelte";
+  import { AutoSave } from "./autosave.svelte";
+  import SaveState from "./SaveState.svelte";
 
   let stored = $state<QrzSettings | null>(null);
   let sync = $state<QrzSyncStatus | null>(null);
@@ -72,10 +74,13 @@
   function edited() {
     dirty = true;
     saved = false;
+    auto.edited();
   }
 
-  async function save(event?: SubmitEvent, forget?: "password" | "api_key") {
+  async function save(event?: SubmitEvent, forget?: "password" | "api_key"): Promise<boolean> {
     event?.preventDefault();
+    // Edits made while this save runs are saved by the next one; the form is left alone.
+    const at = auto.edits;
     busy = true;
     try {
       const s = await app.api.putQrzSettings({
@@ -87,20 +92,28 @@
         sync_enabled: syncEnabled,
         upload_since: uploadSince.trim() || undefined,
       });
-      fill(s);
+      if (auto.edits === at) fill(s);
+      else stored = s;
       sync = await app.api.getQrzSync();
       problems = [];
       saved = true;
       test = null;
+      return true;
     } catch (e) {
       saved = false;
       problems = e instanceof ApiError ? e.message.split("; ") : [String(e)];
+      return false;
     } finally {
       busy = false;
     }
   }
 
+  const auto = new AutoSave(() => save());
+
   async function runTest() {
+    // A change still in its box is saved first, so the test is of what you see.
+    if (dirty) await auto.request();
+    if (dirty || problems.length > 0) return;
     testing = true;
     test = null;
     try {
@@ -145,7 +158,7 @@
 
 <section class="panel">
   <div class="panel-head"><h2>QRZ.com</h2></div>
-  <form class="entry" onsubmit={save}>
+  <form class="entry" onsubmit={auto.onsubmit} onchange={auto.onchange}>
     <fieldset>
       <legend>Callsign lookups</legend>
       <label>
@@ -208,11 +221,10 @@
     </fieldset>
 
     <div class="actions">
-      <button class="primary" type="submit" disabled={busy || !app.connected}>Save QRZ settings</button>
-      <button type="button" onclick={runTest} disabled={testing || dirty || !app.connected} title={dirty ? "Save first" : ""}>
+      <button type="button" onclick={runTest} disabled={testing || !app.connected}>
         {testing ? "Testing…" : "Test"}
       </button>
-      {#if saved}<span class="ok-text">Saved.</span>{/if}
+      <SaveState {auto} />
     </div>
     <p class="muted note">
       The password and key are stored encrypted, with a key kept only on this computer, and are

@@ -7,6 +7,8 @@
   import { untrack } from "svelte";
   import { ApiError, type ClublogStatus, type ClublogTestResult } from "@shacksuite/ui";
   import { app } from "./state.svelte";
+  import { AutoSave } from "./autosave.svelte";
+  import SaveState from "./SaveState.svelte";
 
   let status = $state<ClublogStatus | null>(null);
 
@@ -64,10 +66,13 @@
   function edited() {
     dirty = true;
     saved = false;
+    auto.edited();
   }
 
-  async function save(event?: SubmitEvent, forget = false) {
+  async function save(event?: SubmitEvent, forget = false): Promise<boolean> {
     event?.preventDefault();
+    // Edits made while this save runs are saved by the next one; the form is left alone.
+    const at = auto.edits;
     busy = true;
     try {
       await app.api.putClublogSettings({
@@ -77,20 +82,29 @@
         auto_upload: autoUpload,
         auto_download: autoDownload,
       });
-      dirty = false;
-      await load();
+      if (auto.edits === at) {
+        dirty = false;
+        await load();
+      }
       problems = [];
       saved = true;
       test = null;
+      return true;
     } catch (e) {
       saved = false;
       problems = e instanceof ApiError ? e.message.split("; ") : [String(e)];
+      return false;
     } finally {
       busy = false;
     }
   }
 
+  const auto = new AutoSave(() => save());
+
   async function runTest() {
+    // A change still in its box is saved first, so the test is of what you see.
+    if (dirty) await auto.request();
+    if (dirty || problems.length > 0) return;
     testing = true;
     test = null;
     try {
@@ -153,7 +167,7 @@
 
 <section class="panel" id="clublog-settings">
   <div class="panel-head"><h2>Club Log</h2></div>
-  <form class="entry" onsubmit={save}>
+  <form class="entry" onsubmit={auto.onsubmit} onchange={auto.onchange}>
     <fieldset>
       <legend>Your Club Log account</legend>
       <label>
@@ -199,11 +213,10 @@
     </fieldset>
 
     <div class="actions">
-      <button class="primary" type="submit" disabled={busy || !app.connected}>Save Club Log settings</button>
-      <button type="button" onclick={runTest} disabled={testing || dirty || !app.connected} title={dirty ? "Save first" : ""}>
+      <button type="button" onclick={runTest} disabled={testing || !app.connected}>
         {testing ? "Checking…" : "Check token"}
       </button>
-      {#if saved}<span class="ok-text">Saved.</span>{/if}
+      <SaveState {auto} />
     </div>
 
     {#if test}

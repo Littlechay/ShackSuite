@@ -34,17 +34,17 @@ Open **Settings** and find the **QRZ.com** section.
 | **Upload QSOs made on or after** | The earliest QSO date to upload, `YYYY-MM-DD`. When you first switch upload on with this empty, it is set to today, so your existing log isn't sent unless you ask. Set an earlier date to send older QSOs |
 | **Upload QSOs to my QRZ logbook** | Switches upload on or off |
 
-Choose **Save QRZ settings**, then **Test**. Test checks both: it logs in for lookups and asks
+Each setting is saved as you change it (see [Settings](09-settings.md)). Then choose **Test**. Test checks both: it logs in for lookups and asks
 the logbook for its status, and reports each with a ✓ or ✕ and what QRZ.com said: for lookups, when your subscription
-runs to; for the logbook, which logbook the key belongs to and how many QSOs it holds. (Test is greyed out while you have unsaved changes:
-save first.)
+runs to; for the logbook, which logbook the key belongs to and how many QSOs it holds. (A change
+still in its box is saved first, so Test tries what you see.)
 
 ### What happens to the password and key
 
 The password and API key are **never shown again** once saved. Their boxes stay empty, with
-*Stored; type to change* as a reminder. To change one, type the new one and save; to remove it,
-choose **Forget it** beside *A password is stored* or *A key is stored*. Leaving a box empty
-when you save keeps what is stored.
+*Stored; type to change* as a reminder. To change one, type the new one: it is saved when you
+leave the box. To remove it, choose **Forget it** beside *A password is stored* or *A key is
+stored*. An empty box keeps what is stored.
 
 They are stored **encrypted** in the database, with a key kept in a file called `machine.key` on
 this computer. A copy of the database alone, without that file, doesn't reveal them. See
