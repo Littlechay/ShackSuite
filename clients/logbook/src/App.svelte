@@ -27,6 +27,8 @@
   import WsjtxView from "./lib/WsjtxView.svelte";
   import TxBar from "./lib/TxBar.svelte";
   import MapView from "./lib/MapView.svelte";
+  // Follows WSJT-X's band from the start, so the map knows of a band change made before it opens.
+  import "./lib/map/heardBand.svelte";
   import AwardsView from "./lib/AwardsView.svelte";
   import DxpedView from "./lib/DxpedView.svelte";
   import HelpView from "./lib/HelpView.svelte";

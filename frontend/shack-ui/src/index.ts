@@ -26,3 +26,4 @@ export * from "./equipment";
 export * from "./parallels";
 export * from "./geomagnetic";
 export * from "./mapReference";
+export * from "./mapFilter";

@@ -54,6 +54,14 @@
     type IonosondeSet,
     type MufMap,
     type ReportCheck,
+    type BandMode,
+    bandForFreq,
+    decodeTimeMs,
+    logModes,
+    modeMatches,
+    passesFilter,
+    radioBandMode,
+    signalForMode,
   } from "@shacksuite/ui";
   import { openExternal, VOACAP_URL } from "./external";
   import { app } from "./state.svelte";
@@ -75,7 +83,8 @@
   import WorldMap, { type Shading } from "./map/WorldMap.svelte";
   import { batched } from "./batch";
   import MapKey from "./map/MapKey.svelte";
-  import DropMenu from "./DropMenu.svelte";
+  import MapCard from "./map/MapCard.svelte";
+  import { heardBand } from "./map/heardBand.svelte";
 
   /** Spots older than this drop off the map. */
   const SPOT_MINUTES = 30;
@@ -85,23 +94,26 @@
   /** Most stations from the log drawn at once (most recently worked first). */
   const MAX_LOGGED = 5000;
 
-  const SOURCES: { id: keyof MapSources; label: string; title: string; shape: string }[] = [
+  const SOURCES: { id: keyof MapSources; label: string; short: string; title: string; shape: string }[] = [
     {
       id: "cluster",
       label: "Cluster spots",
+      short: "Cluster",
       title: `DX cluster spots from the last ${SPOT_MINUTES} minutes`,
       shape: "circle",
     },
     {
       id: "wsjtx",
       label: "WSJT-X",
+      short: "WSJT-X",
       title: `Every station WSJT-X has decoded in the last ${HEARD_MINUTES} minutes, at any point in its exchange`,
       shape: "diamond",
     },
-    { id: "log", label: "Log", title: "Every station in the log", shape: "square" },
+    { id: "log", label: "Log", short: "Log", title: "Every station in the log", shape: "square" },
     {
       id: "pskreporter",
       label: "PSK Reporter",
+      short: "PSK",
       title: "Stations that have reported hearing your signal to PSK Reporter",
       shape: "triangle",
     },
@@ -263,9 +275,83 @@
   }
 
   // ------------------------------------------------------------------------------------------
+  // The filter: which band and mode what is plotted must be on, chosen here or taken from the
+  // radio. Shading and propagation can follow it.
+
+  /** Modes to filter and shade by: the DXCC mode groups first, then the common modes. */
+  const MODES: { value: string; label: string }[] = [
+    { value: "", label: "All modes" },
+    { value: "cw", label: "CW" },
+    { value: "phone", label: "Phone" },
+    { value: "digital", label: "Digital" },
+    ...["FT8", "FT4", "RTTY", "PSK31", "JT65"].map((m) => ({ value: m, label: m })),
+  ];
+  /** The modes offered by name, which the radio's mode can be matched to (FT8 from WSJT-X). */
+  const NAMED_MODES = MODES.map((m) => m.value).filter((v) => v !== "" && v === v.toUpperCase());
+  const modeLabel = (mode: string) => MODES.find((m) => m.value === mode)?.label ?? mode;
+
+  /** The band and mode the radio is on (or WSJT-X, with no radio link), when either says. */
+  const radio = $derived(radioBandMode(app.rig, app.wsjtx, NAMED_MODES));
+  const followRadio = $derived(mapPrefs.filter.followRadio);
+  /** The filter in force: the radio's band and mode while following it and it says, else
+   *  those chosen here. */
+  const filter = $derived.by<BandMode>(() => {
+    const { band, mode } = mapPrefs.filter;
+    if (!followRadio || !radio) return { band, mode };
+    return { band: radio.band ?? band, mode: radio.mode ?? mode };
+  });
+  const filterBands = $derived(bandChoices(app.bands, COMMON_BANDS, filter.band));
+  const filterModes = $derived(
+    MODES.some((m) => m.value === filter.mode) ? MODES : [...MODES, { value: filter.mode, label: filter.mode }],
+  );
+  /** "20m CW", "20m", "CW" or "all bands and modes", for the cards that follow the filter. */
+  const filterText = $derived(
+    [filter.band, filter.mode ? modeLabel(filter.mode) : ""].filter(Boolean).join(" ") || "all bands and modes",
+  );
+
+  function setFollowRadio(on: boolean) {
+    // Turning it off keeps what the radio was on, so the map doesn't change under you.
+    mapPrefs.setFilter(on ? { followRadio: true } : { followRadio: false, band: filter.band, mode: filter.mode });
+  }
+
+  const followTitle = $derived.by(() => {
+    if (!followRadio) return "Follow the radio: set the band and mode from the radio (or WSJT-X) as it changes";
+    if (!radio) return "Following the radio, but neither the radio nor WSJT-X is connected: the band and mode chosen last are used meanwhile. Click to stop following.";
+    return `Following the ${radio.from === "radio" ? "radio" : "WSJT-X dial"}: ${radio.band ?? "band not known"}, ${radio.mode ? modeLabel(radio.mode) : "mode not known"}. Click to choose the band and mode yourself.`;
+  });
+
+  /** WSJT-X's band and mode: every station it heard is on them. */
+  const wsjtxOn = $derived.by(() => {
+    const s = app.wsjtx?.connected ? app.wsjtx.status : null;
+    return { band: s && s.dial_freq_hz > 0 ? bandForFreq(s.dial_freq_hz / 1e6) : null, mode: s?.mode || null };
+  });
+
+  // ------------------------------------------------------------------------------------------
   // What is plotted
 
-  const clusterPoints = $derived(spots.map(spotPoint).filter((p): p is MapPoint => p !== null));
+  /** Spots on the filter's band and mode. */
+  const shownSpots = $derived(spots.filter((s) => passesFilter(filter, bandForFreq(s.freq_khz / 1000), s.mode)));
+  const clusterPoints = $derived(shownSpots.map(spotPoint).filter((p): p is MapPoint => p !== null));
+  /** Whether a decode is from since WSJT-X last changed band, with the clearing on. A decode
+   *  period under way at the change was recorded on the old band, so it is left out too. */
+  function sinceBandChange(decode: WsjtxDecode): boolean {
+    const since = mapPrefs.wsjtx.clearOnBandChange ? heardBand.changedAt : 0;
+    if (since === 0) return true;
+    const at = decodeTimeMs(decode.time);
+    return at === null || at >= since;
+  }
+
+  // WSJT-X changed band: forget the stations heard on the old one, if asked to.
+  let clearedAt = heardBand.changedAt;
+  $effect(() => {
+    const changedAt = heardBand.changedAt;
+    untrack(() => {
+      if (changedAt === clearedAt) return;
+      clearedAt = changedAt;
+      if (mapPrefs.wsjtx.clearOnBandChange) heard = new Map();
+    });
+  });
+
   /** The station's own callsign without any /P or prefix, to leave it off the heard list:
    *  WSJT-X decodes the other station's replies, which name us too. */
   const ownCall = $derived(baseCall(app.station?.callsign ?? ""));
@@ -273,31 +359,23 @@
     const parts = call.toUpperCase().split("/");
     return parts.reduce((a, b) => (b.length > a.length ? b : a), "");
   }
-  const heardPoints = $derived(
-    [...heard.values()]
-      .filter((e) => baseCall(e.heard.call) !== ownCall)
-      .map(heardPoint)
-      .filter((p): p is MapPoint => p !== null),
+  /** Stations heard, other than us, while WSJT-X is on the filter's band and mode. */
+  const shownHeard = $derived(
+    passesFilter(filter, wsjtxOn.band, wsjtxOn.mode)
+      ? [...heard.values()].filter((e) => baseCall(e.heard.call) !== ownCall)
+      : [],
   );
+  const heardPoints = $derived(shownHeard.map(heardPoint).filter((p): p is MapPoint => p !== null));
   const logPoints = $derived(logged.map(loggedPoint).filter((p): p is MapPoint => p !== null));
 
   /** Reports within the chosen time, as seconds since 1970 (moves with the minute tick). */
   const pskFilter = $derived({
-    band: mapPrefs.psk.band,
+    band: filter.band,
     since: Math.floor(now.getTime() / 1000) - mapPrefs.psk.minutes * 60,
   });
-  const reportPoints = $derived(pskPoints(reports, pskFilter));
-  /** The band list: the station's bands (every common band when none are chosen), and any
-   *  band with reports or already chosen. It used to list only bands with reports, so with
-   *  reports on one band there was nothing else to choose. */
-  const pskBands = $derived(
-    bandChoices(
-      app.bands,
-      COMMON_BANDS,
-      mapPrefs.psk.band,
-      ...new Set(reports.map((r) => r.band).filter((b): b is string => !!b)),
-    ),
-  );
+  /** Reports in the filter's mode (the band is left to `pskPoints`). */
+  const shownReports = $derived(filter.mode ? reports.filter((r) => modeMatches(filter.mode, r.mode)) : reports);
+  const reportPoints = $derived(pskPoints(shownReports, pskFilter));
 
   /** Only the latest spot of each station is drawn: older ones repeat it. */
   const latestSpots = $derived.by(() => {
@@ -321,12 +399,10 @@
 
   /** Plotted things that couldn't be placed: no locator and no DXCC data. */
   const unplaced = $derived(
-    (mapPrefs.sources.cluster ? spots.length - clusterPoints.length : 0) +
-      (mapPrefs.sources.wsjtx
-        ? [...heard.values()].filter((e) => baseCall(e.heard.call) !== ownCall).length - heardPoints.length
-        : 0) +
+    (mapPrefs.sources.cluster ? shownSpots.length - clusterPoints.length : 0) +
+      (mapPrefs.sources.wsjtx ? shownHeard.length - heardPoints.length : 0) +
       (mapPrefs.sources.log ? logged.length - logPoints.length : 0) +
-      (mapPrefs.sources.pskreporter ? pskReceiverCount(reports, pskFilter) - reportPoints.length : 0),
+      (mapPrefs.sources.pskreporter ? pskReceiverCount(shownReports, pskFilter) - reportPoints.length : 0),
   );
   const anyApproximate = $derived(points.some((p) => p.approximate));
 
@@ -387,7 +463,7 @@
       // The server keeps the last few hundred decodes, oldest first. Their clock times don't
       // carry a date, so treat them as heard now: they are recent by construction.
       const stations = new Map<string, HeardEntry>();
-      for (const d of decodes) rememberHeard(stations, d);
+      for (const d of decodes) if (sinceBandChange(d)) rememberHeard(stations, d);
       heard = stations;
     } catch (e) {
       failed(e);
@@ -397,7 +473,11 @@
   async function loadLog() {
     const api = app.api;
     try {
-      const list = await api.listLoggedStations({ limit: MAX_LOGGED });
+      const list = await api.listLoggedStations({
+        limit: MAX_LOGGED,
+        bands: filter.band ? [filter.band] : [],
+        modes: logModes(filter.mode),
+      });
       if (api !== app.api) return;
       logged = list.stations;
       loggedTotal = list.total;
@@ -441,7 +521,7 @@
     if (app.connected) untrack(() => void loadHeard());
   });
   $effect(() => {
-    void app.logVersion;
+    void [app.logVersion, filter.band, filter.mode];
     if (app.connected && mapPrefs.sources.log) untrack(() => void loadLog());
   });
   $effect(() => {
@@ -453,7 +533,7 @@
     const heardBatch = batched<WsjtxDecode>((list) => {
       const next = new Map(heard);
       let changed = false;
-      for (const decode of list) changed = rememberHeard(next, decode) || changed;
+      for (const decode of list) if (sinceBandChange(decode)) changed = rememberHeard(next, decode) || changed;
       if (changed) heard = next;
     });
     const stop = subscribeEvents(app.serverUrl, {
@@ -508,21 +588,19 @@
     { id: "squares", label: "Grid squares" },
     { id: "islands", label: "IOTA islands" },
   ];
-  /** Modes to shade by: the DXCC mode groups first, then the common modes. */
-  const SHADE_MODES: { value: string; label: string }[] = [
-    { value: "", label: "All modes" },
-    { value: "cw", label: "CW" },
-    { value: "phone", label: "Phone" },
-    { value: "digital", label: "Digital" },
-    ...["FT8", "FT4", "RTTY", "PSK31", "JT65"].map((m) => ({ value: m, label: m })),
-  ];
+  /** Modes to shade by: the same as the filter's. */
+  const SHADE_MODES = MODES;
+  /** The band and mode the shading counts: its own, or the filter's. */
+  const shadeView = $derived(
+    mapPrefs.shade.follow ? { ...mapPrefs.shade, band: filter.band, mode: filter.mode } : mapPrefs.shade,
+  );
 
   let awardMap = $state.raw<AwardMap | null>(null);
   let hoverArea = $state<string | null>(null);
 
   $effect(() => {
     void app.logVersion;
-    const { kind, band, mode } = mapPrefs.shade;
+    const { kind, band, mode } = shadeView;
     if (!app.connected || kind === "none") return;
     const api = app.api;
     untrack(() => {
@@ -566,9 +644,8 @@
   );
   /** "DXCC entities on 20m CW", for the key. */
   const shadeTitle = $derived.by(() => {
-    const { band, mode } = mapPrefs.shade;
-    const modeLabel = SHADE_MODES.find((m) => m.value === mode)?.label ?? mode;
-    const on = [band, mode ? modeLabel : ""].filter(Boolean).join(" ");
+    const { band, mode } = shadeView;
+    const on = [band, mode ? modeLabel(mode) : ""].filter(Boolean).join(" ");
     return `${shadeInfo?.label ?? ""}${on ? ` on ${on}` : ""}`;
   });
 
@@ -609,11 +686,26 @@
 
   // Only the bands the station works on (every band when none are chosen in Settings).
   const shadeBands = $derived(bandChoices(app.bands, COMMON_BANDS, mapPrefs.shade.band));
-  const forecastBands = $derived(stationBands(app.bands, FORECAST_BANDS, mapPrefs.prop.forecastBand));
   const propBands = $derived(stationBands(app.bands, PROP_BANDS));
+
+  // Following the filter: its band (when propagation covers that band) and, for the forecast,
+  // its mode as the kind of signal. Otherwise propagation's own choices.
+  const propFollow = $derived(mapPrefs.prop.follow);
+  /** The bands chosen: the filter's band, or every band when the filter has none. */
+  const propChosen = $derived(
+    propFollow ? (filter.band && propBands.includes(filter.band) ? [filter.band] : []) : mapPrefs.prop.bands,
+  );
+  /** The filter's band, while it can be forecast. */
+  const followForecastBand = $derived(
+    propFollow && filter.band !== "" && (FORECAST_BANDS as readonly string[]).includes(filter.band),
+  );
+  const propForecastBand = $derived(followForecastBand ? filter.band : mapPrefs.prop.forecastBand);
+  const followSignal = $derived(propFollow && signalForMode(filter.mode) !== null);
+  const propSignal = $derived<ForecastSignal>(followSignal ? signalForMode(filter.mode)! : mapPrefs.prop.signal);
+  const forecastBands = $derived(stationBands(app.bands, FORECAST_BANDS, propForecastBand));
   /** The bands to ask the server for: those picked, else the station's; none means every band. */
   const propQuery = $derived(
-    mapPrefs.prop.bands.length > 0 ? mapPrefs.prop.bands : propBands.length === PROP_BANDS.length ? [] : propBands,
+    propChosen.length > 0 ? propChosen : propBands.length === PROP_BANDS.length ? [] : propBands,
   );
 
   function toggleBand(band: string) {
@@ -629,25 +721,10 @@
       : [...mapPrefs.prop.sources, source];
     mapPrefs.setProp({ sources: sources.length === PROP_SOURCES.length ? [] : sources });
   }
-  /** "2 sources · 1 layer", for the Show menu's button. */
-  const showSummary = $derived.by(() => {
-    const n = SOURCES.filter((src) => mapPrefs.sources[src.id]).length;
-    const l = LAYERS.filter((layer) => mapPrefs.layers[layer.id]).length;
-    return `${n === 0 ? "nothing" : `${n} source${n === 1 ? "" : "s"}`} · ${l} layer${l === 1 ? "" : "s"}`;
-  });
-
   /** A band is shown when it is chosen, or when none are (which means all). */
   const bandShown = (band: string) =>
     mapPrefs.prop.bands.length === 0 ? propBands.includes(band) : mapPrefs.prop.bands.includes(band);
 
-  /** "All sources", or the ones chosen. */
-  const sourcesLabel = $derived(
-    mapPrefs.prop.sources.length === 0
-      ? "All sources"
-      : mapPrefs.prop.sources.length === 1
-        ? (PROP_SOURCES.find((s) => s.id === mapPrefs.prop.sources[0])?.label ?? "1 source")
-        : `${mapPrefs.prop.sources.length} sources`,
-  );
   const rate = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k/min` : `${n}/min`);
 
   /** A source is shown when it is chosen, or when none are (which means all). */
@@ -719,8 +796,24 @@
     return () => clearInterval(timer);
   });
 
+  /** Live paths, in the filter's mode when propagation follows it. */
+  const shownPaths = $derived(
+    propFollow && filter.mode ? propPaths.filter((p) => modeMatches(filter.mode, p.mode)) : propPaths,
+  );
+
+  // Following the filter with the worldwide feed on: the feed's bands follow the filter's.
+  let feedKey: string | null = null;
+  $effect(() => {
+    const key = propQuery.join(",");
+    untrack(() => {
+      const before = feedKey;
+      feedKey = key;
+      if (before !== null && before !== key && propFollow && propSettings?.global) void putFeed(true);
+    });
+  });
+
   const heat = $derived.by(() => {
-    if (mapPrefs.prop.mode === "live") return pathHeat(propPaths, mapPrefs.prop.minutes, MAX_LINKS);
+    if (mapPrefs.prop.mode === "live") return pathHeat(shownPaths, mapPrefs.prop.minutes, MAX_LINKS);
     if (mapPrefs.prop.mode === "log") return seasonHeat(seasonPoints, home);
     return null;
   });
@@ -728,7 +821,7 @@
   /** Paths (or worked squares) per band, for the key, long to short. */
   const propCounts = $derived.by(() => {
     const counts = new Map<string, number>();
-    if (mapPrefs.prop.mode === "live") for (const p of propPaths) counts.set(p.band, (counts.get(p.band) ?? 0) + 1);
+    if (mapPrefs.prop.mode === "live") for (const p of shownPaths) counts.set(p.band, (counts.get(p.band) ?? 0) + 1);
     if (mapPrefs.prop.mode === "log") for (const p of seasonPoints) counts.set(p.band, (counts.get(p.band) ?? 0) + p.qsos);
     return propBands.filter((b) => counts.has(b)).map((band) => ({ band, count: counts.get(band) ?? 0 }));
   });
@@ -807,21 +900,20 @@
     if (api === app.api) muf = map;
   }, 10 * 60_000);
   keepFetching(
-    () => forecastOn && home !== null && (void [mapPrefs.prop.forecastBand, mapPrefs.prop.signal, mapPrefs.prop.hours], true),
+    () => forecastOn && home !== null && (void [propForecastBand, propSignal, mapPrefs.prop.hours], true),
     async () => {
       const api = app.api;
-      const { forecastBand, signal, hours } = mapPrefs.prop;
-      const map = await api.getCoverage(forecastBand, signal, hours);
+      const map = await api.getCoverage(propForecastBand, propSignal, mapPrefs.prop.hours);
       if (api === app.api) coverage = map;
     },
     10 * 60_000,
   );
   // Live reports only count against the forecast for now.
   keepFetching(
-    () => forecastOn && mapPrefs.layers.reports && mapPrefs.prop.hours === 0 && (void mapPrefs.prop.forecastBand, true),
+    () => forecastOn && mapPrefs.layers.reports && mapPrefs.prop.hours === 0 && (void propForecastBand, true),
     async () => {
       const api = app.api;
-      const list = await api.getPropPaths({ bands: [mapPrefs.prop.forecastBand], minutes: 30 });
+      const list = await api.getPropPaths({ bands: [propForecastBand], minutes: 30 });
       if (api === app.api) checkPaths = list;
     },
     60_000,
@@ -879,256 +971,381 @@
   const km = (n: number) => `${Math.round(n).toLocaleString()} km`;
   const deg = (n: number) => `${String(Math.round(n) % 360).padStart(3, "0")}°`;
 
-  // A narrow screen (half a laptop, the companion strip): the shading and propagation controls
-  // fold into one button above the map, and the controls never go down the side.
+  // ------------------------------------------------------------------------------------------
+  // The control cards: one line each while folded, saying what they are set to
+
+  /** "Greyline, Paths", or "4 on", or "None". */
+  function onList(items: { id: string; label: string }[], on: (id: string) => boolean): string {
+    const names = items.filter((i) => on(i.id)).map((i) => i.label);
+    return names.length === 0 ? "None" : names.length <= 2 ? names.join(", ") : `${names.length} on`;
+  }
+  /** "(filter)" after a summary when the card follows the filter. */
+  const FOLLOWS = "↳ filter";
+
+  const shadeSummary = $derived.by(() => {
+    if (mapPrefs.shade.kind === "none") return "Off";
+    const what = SHADES.find((s) => s.id === mapPrefs.shade.kind)?.label ?? "";
+    const { band, mode } = shadeView;
+    const on = [band, mode ? modeLabel(mode) : ""].filter(Boolean).join(" ") || "all";
+    return `${what} · ${on}${mapPrefs.shade.follow ? ` ${FOLLOWS}` : ""}`;
+  });
+  const propSummary = $derived.by(() => {
+    const p = mapPrefs.prop;
+    const follows = propFollow ? ` ${FOLLOWS}` : "";
+    const bands = propChosen.length === 0 ? "all bands" : propChosen.length <= 2 ? propChosen.join(" ") : `${propChosen.length} bands`;
+    switch (p.mode) {
+      case "off":
+        return "Off";
+      case "live":
+        return `Live · ${windowLabel(p.minutes)} · ${bands}${follows}`;
+      case "log":
+        return `From my log · ${bands}${follows}`;
+      case "forecast":
+        return `Forecast · ${propForecastBand} ${SIGNAL_LABEL[propSignal]} · ${hoursLabel(p.hours)}${follows}`;
+    }
+  });
+  const layersSummary = $derived(onList(LAYERS, (id) => mapPrefs.layers[id as keyof MapLayers]));
+  const labelsSummary = $derived(onList(LABELS, (id) => mapPrefs.labels[id as keyof MapLabels]));
+  const anyLabels = $derived(LABELS.some((l) => mapPrefs.labels[l.id]));
+  const anyLayers = $derived(LAYERS.some((l) => mapPrefs.layers[l.id]));
+
+  // A narrow screen (half a laptop, the companion strip): the filter stays, the cards fold
+  // into one button above the map, and the controls never go down the side.
   let panelWidth = $state(1200);
   let foldOpen = $state(false);
   const foldControls = $derived(panelWidth < 760);
+  /** Cards open in place down the side and in the narrow-screen fold; over the map on top. */
+  const sideControls = $derived(mapPrefs.controls === "side" && !foldControls);
 </script>
 
 <section
   class="panel map-panel"
-  class:side-controls={mapPrefs.controls === "side" && !foldControls}
+  class:side-controls={sideControls}
   class:folded-controls={foldControls}
   bind:clientWidth={panelWidth}
 >
   <div class="panel-head map-toolbar">
     <h2>World map</h2>
-    <DropMenu title="What is plotted on the map, and its layers" ariaLabel="Show on the map">
-      {#snippet label()}
-        <span class="show-label">Show</span>
-        <span class="show-shapes" aria-hidden="true">
-          {#each SOURCES.filter((src) => mapPrefs.sources[src.id]) as source (source.id)}<span class="shape {source.shape}"></span>{/each}
-        </span>
-        <span class="muted">{showSummary}</span>
-      {/snippet}
-      <span class="menu-head">Plot</span>
-      {#each SOURCES as source (source.id)}
-        <label class="check" title={source.title}>
-          <input type="checkbox" checked={mapPrefs.sources[source.id]} onchange={() => mapPrefs.toggleSource(source.id)} />
-          <span class="shape {source.shape}" aria-hidden="true"></span>
-          {source.label}
-          {#if mapPrefs.sources[source.id]}<span class="count muted">{counts[source.id]}</span>{/if}
-        </label>
-        {#if source.id === "pskreporter" && mapPrefs.sources.pskreporter}
-          <div class="psk-controls menu-indent" role="group" aria-label="PSK Reporter">
-            <label>
-              <span class="visually-hidden">PSK Reporter band</span>
-              <select
-                value={mapPrefs.psk.band}
-                onchange={(e) => mapPrefs.setPsk({ band: e.currentTarget.value })}
-                title="Which band's reports to show"
-              >
-                <option value="">All bands</option>
-                {#each pskBands as band (band)}<option value={band}>{band}</option>{/each}
-              </select>
-            </label>
-            <label>
-              <span class="visually-hidden">PSK Reporter time window</span>
-              <select
-                value={mapPrefs.psk.minutes}
-                onchange={(e) => mapPrefs.setPsk({ minutes: Number(e.currentTarget.value) })}
-                title="How far back to show reports"
-              >
-                {#each PSK_MINUTES as m (m)}
-                  <option value={m}>last {m < 60 ? `${m} min` : `${m / 60} h`}</option>
-                {/each}
-              </select>
-            </label>
-          </div>
-        {/if}
-      {/each}
-      <hr />
-      <span class="menu-head">Layers</span>
-      {#each LAYERS as layer (layer.id)}
-        <label class="check" title={layer.title}>
-          <input type="checkbox" checked={mapPrefs.layers[layer.id]} onchange={() => mapPrefs.toggle(layer.id)} />
-          {layer.label}
-        </label>
-        {#if layer.id === "grid" && mapPrefs.layers.grid}
-          <div class="grid-levels menu-indent" role="group" aria-label="Grid lines">
-            {#each GRID_LEVELS as level (level.id)}
-              <label class="check" title={level.title}>
-                <input type="checkbox" checked={mapPrefs.grid[level.id]} onchange={() => mapPrefs.toggleGrid(level.id)} />
-                {level.label}
-              </label>
-            {/each}
-          </div>
-        {/if}
-      {/each}
-      <hr />
-      <span class="menu-head">Labels</span>
-      {#each LABELS as item (item.id)}
-        <label class="check" title={item.title}>
-          <input type="checkbox" checked={mapPrefs.labels[item.id]} onchange={() => mapPrefs.toggleLabel(item.id)} />
-          {item.label}
-        </label>
-      {/each}
-    </DropMenu>
-    {#snippet shadeAndProp()}
-    <div class="shade-controls" role="group" aria-label="Shading">
-      <label>
-        Shade
-        <select
-          value={mapPrefs.shade.kind}
-          onchange={(e) => mapPrefs.setShade({ kind: e.currentTarget.value as ShadeKind })}
-          title="Shade what the log has worked (hatched) and confirmed (solid)"
-        >
-          {#each SHADES as s (s.id)}<option value={s.id}>{s.label}</option>{/each}
-        </select>
-      </label>
-      {#if mapPrefs.shade.kind !== "none"}
+
+    <!-- The filter: always shown. What is plotted, and the band and mode it must be on. -->
+    <div class="map-filter" role="group" aria-label="What is plotted, and on which band and mode">
+      <span class="map-filter-title" aria-hidden="true">Plot</span>
+      <div class="plot-chips" role="group" aria-label="Plot">
+        {#each SOURCES as source (source.id)}
+          {@const on = mapPrefs.sources[source.id]}
+          <button
+            type="button"
+            class="plot-chip"
+            aria-pressed={on}
+            title="{source.label}: {source.title}. Click to {on ? 'hide' : 'plot'} them."
+            onclick={() => mapPrefs.toggleSource(source.id)}
+          >
+            <span class="shape {source.shape}" aria-hidden="true"></span>{source.short}{#if on}<span class="count">{counts[source.id]}</span>{/if}
+          </button>
+        {/each}
+      </div>
+      <div class="filter-row">
         <label>
-          <span class="visually-hidden">Shade by band</span>
+          <span class="visually-hidden">Band</span>
           <select
-            value={mapPrefs.shade.band}
-            onchange={(e) => mapPrefs.setShade({ band: e.currentTarget.value })}
-            title="Count QSOs on one band, or all"
+            value={filter.band}
+            disabled={followRadio}
+            onchange={(e) => mapPrefs.setFilter({ band: e.currentTarget.value })}
+            title={followRadio ? "The radio's band: turn off Follow radio to choose" : "Plot only what is on one band"}
           >
             <option value="">All bands</option>
-            {#each shadeBands as b (b)}<option value={b}>{b}</option>{/each}
+            {#each filterBands as b (b)}<option value={b}>{b}</option>{/each}
           </select>
         </label>
         <label>
-          <span class="visually-hidden">Shade by mode</span>
+          <span class="visually-hidden">Mode</span>
           <select
-            value={mapPrefs.shade.mode}
-            onchange={(e) => mapPrefs.setShade({ mode: e.currentTarget.value })}
-            title="Count QSOs in one mode or mode group, or all"
+            value={filter.mode}
+            disabled={followRadio}
+            onchange={(e) => mapPrefs.setFilter({ mode: e.currentTarget.value })}
+            title={followRadio ? "The radio's mode: turn off Follow radio to choose" : "Plot only what is in one mode or mode group"}
           >
-            {#each SHADE_MODES as m (m.value)}<option value={m.value}>{m.label}</option>{/each}
+            {#each filterModes as m (m.value)}<option value={m.value}>{m.label}</option>{/each}
           </select>
         </label>
-      {/if}
-    </div>
-    <div class="prop-controls" role="group" aria-label="Propagation">
-      <label>
-        Propagation
-        <select
-          value={mapPrefs.prop.mode}
-          onchange={(e) => mapPrefs.setProp({ mode: e.currentTarget.value as PropMode })}
-          title="Glow where stations are hearing each other now, by band; or where your log worked at this hour and time of year"
+        <button
+          type="button"
+          class="follow-radio"
+          class:waiting={followRadio && !radio}
+          aria-pressed={followRadio}
+          title={followTitle}
+          onclick={() => setFollowRadio(!followRadio)}
         >
-          {#each PROP_MODES as m (m.id)}<option value={m.id}>{m.label}</option>{/each}
-        </select>
-      </label>
-      {#if forecastOn}
-        <label>
-          <span class="visually-hidden">Forecast band</span>
-          <select
-            class="compact"
-            value={mapPrefs.prop.forecastBand}
-            onchange={(e) => mapPrefs.setProp({ forecastBand: e.currentTarget.value })}
-            title="The band to forecast"
+          <svg viewBox="0 0 16 16" aria-hidden="true"
+            ><rect x="1.5" y="5.5" width="13" height="8.5" rx="1.5" /><path d="M4 5.5 12 2" /><circle cx="5.5" cy="9.75" r="2" /><path d="M10 8.5h2.5M10 11h2.5" /></svg
           >
-            {#each forecastBands as b (b)}<option value={b}>{b}</option>{/each}
-          </select>
-        </label>
-        <label>
-          <span class="visually-hidden">Kind of signal</span>
-          <select
-            class="compact"
-            value={mapPrefs.prop.signal}
-            onchange={(e) => mapPrefs.setProp({ signal: e.currentTarget.value as ForecastSignal })}
-            title="The kind of signal: FT8 gets through when SSB can't"
+          Follow radio
+        </button>
+        {#if mapPrefs.sources.wsjtx}
+          <label
+            class="check filter-check"
+            title="When WSJT-X changes band, clear the stations it heard on the old band, rather than leaving them on the map for up to {HEARD_MINUTES} minutes"
           >
-            {#each FORECAST_SIGNALS as m (m)}<option value={m}>{SIGNAL_LABEL[m]}</option>{/each}
-          </select>
-        </label>
-        <label>
-          <span class="visually-hidden">Hours ahead</span>
-          <select
-            class="compact"
-            value={mapPrefs.prop.hours}
-            onchange={(e) => mapPrefs.setProp({ hours: Number(e.currentTarget.value) })}
-            title="Now, or hours ahead. Live reports are set against the forecast for now."
-          >
-            {#each FORECAST_HOURS as h (h)}<option value={h}>{hoursLabel(h)}</option>{/each}
-          </select>
-        </label>
-      {:else if propOn}
-        <div class="band-strip" role="group" aria-label="Propagation bands">
-          <button
-            class="all"
-            class:on={mapPrefs.prop.bands.length === 0}
-            aria-pressed={mapPrefs.prop.bands.length === 0}
-            title="Every band"
-            onclick={() => {
-              mapPrefs.setProp({ bands: [] });
-              if (propSettings?.global) void putFeed(true);
-            }}>All</button
-          >
-          {#each propBands as band (band)}
-            {@const shown = bandShown(band)}
-            <button
-              class:on={shown}
-              aria-pressed={mapPrefs.prop.bands.includes(band)}
-              aria-label={band}
-              title="{band}: {shown ? 'shown' : 'hidden'}. Click to {mapPrefs.prop.bands.length === 0
-                ? 'show only this band'
-                : mapPrefs.prop.bands.includes(band)
-                  ? 'hide it'
-                  : 'add it'}."
-              style="--band: var(--band-{band}); --ink: var(--band-ink-{band})"
-              onclick={() => toggleBand(band)}>{band.replace("m", "")}</button
+            <input
+              type="checkbox"
+              checked={mapPrefs.wsjtx.clearOnBandChange}
+              onchange={() => mapPrefs.setWsjtx({ clearOnBandChange: !mapPrefs.wsjtx.clearOnBandChange })}
+            />
+            Clear WSJT-X on band change
+          </label>
+        {/if}
+        {#if mapPrefs.sources.pskreporter}
+          <label class="psk-window">
+            <span class="visually-hidden">PSK Reporter time window</span>
+            <select
+              class="compact"
+              value={mapPrefs.psk.minutes}
+              onchange={(e) => mapPrefs.setPsk({ minutes: Number(e.currentTarget.value) })}
+              title="How far back to show PSK Reporter's reports of your signal"
             >
-          {/each}
-        </div>
-      {/if}
-      {#if mapPrefs.prop.mode === "live"}
-        <label>
-          <span class="visually-hidden">Propagation time window</span>
+              {#each PSK_MINUTES as m (m)}
+                <option value={m}>PSK: {m < 60 ? `${m} min` : `${m / 60} h`}</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
+      </div>
+    </div>
+
+    {#snippet cards(stacked: boolean)}
+      <MapCard id="shade" title="Shade" summary={shadeSummary} active={mapPrefs.shade.kind !== "none"} {stacked}>
+        <label class="card-field">
+          <span>Shade</span>
           <select
-            class="compact"
-            value={mapPrefs.prop.minutes}
-            onchange={(e) => mapPrefs.setProp({ minutes: Number(e.currentTarget.value) })}
-            title="How far back reports count. Older reports fade."
+            value={mapPrefs.shade.kind}
+            onchange={(e) => mapPrefs.setShade({ kind: e.currentTarget.value as ShadeKind })}
+            title="Shade what the log has worked (hatched) and confirmed (solid)"
           >
-            {#each PROP_MINUTES as m (m)}<option value={m}>{windowLabel(m)}</option>{/each}
+            {#each SHADES as s (s.id)}<option value={s.id}>{s.label}</option>{/each}
           </select>
         </label>
-        <DropMenu title="Where reports come from, and PSK Reporter's worldwide feed" ariaLabel="Propagation sources">
-          {#snippet label()}
-            {sourcesLabel}{#if propSettings?.global}<span class="feed-tag" class:wait={feed?.state !== "connected"}
-                >{feed?.state === "connected" ? `World ${rate(feed.per_minute)}` : "World…"}</span
-              >{/if}
-          {/snippet}
-            {#each PROP_SOURCES as source (source.id)}
-              <label class="check" title={source.title}>
-                <input type="checkbox" checked={sourceOn(source.id)} onchange={() => toggleSource(source.id)} />
-                {source.label}
+        {#if mapPrefs.shade.kind !== "none"}
+          <label class="check" title="Count QSOs on the filter's band and mode (and the radio's, while following it)">
+            <input
+              type="checkbox"
+              checked={mapPrefs.shade.follow}
+              onchange={() => mapPrefs.setShade({ follow: !mapPrefs.shade.follow })}
+            />
+            Follow the filter
+          </label>
+          {#if mapPrefs.shade.follow}
+            <span class="card-note">Counting QSOs on {filterText}</span>
+          {:else}
+            <div class="card-pair">
+              <label>
+                <span class="visually-hidden">Shade by band</span>
+                <select
+                  value={mapPrefs.shade.band}
+                  onchange={(e) => mapPrefs.setShade({ band: e.currentTarget.value })}
+                  title="Count QSOs on one band, or all"
+                >
+                  <option value="">All bands</option>
+                  {#each shadeBands as b (b)}<option value={b}>{b}</option>{/each}
+                </select>
               </label>
-            {/each}
-            <hr />
-            <label
-              class="check"
-              title="Follow everything PSK Reporter hears worldwide on the chosen bands (every band if All is chosen). Uses more network and memory on the server."
-            >
-              <input
-                type="checkbox"
-                checked={propSettings?.global ?? false}
-                disabled={feedSwitching || !propSettings}
-                onchange={() => void putFeed(!propSettings?.global)}
-              />
-              Worldwide feed
-            </label>
-            {#if propSettings?.global && feed}
-              <span class="muted small">
-                {feed.state === "connected" ? `${feed.per_minute.toLocaleString()} reports a minute` : feed.state}
+              <label>
+                <span class="visually-hidden">Shade by mode</span>
+                <select
+                  value={mapPrefs.shade.mode}
+                  onchange={(e) => mapPrefs.setShade({ mode: e.currentTarget.value })}
+                  title="Count QSOs in one mode or mode group, or all"
+                >
+                  {#each SHADE_MODES as m (m.value)}<option value={m.value}>{m.label}</option>{/each}
+                </select>
+              </label>
+            </div>
+          {/if}
+        {/if}
+      </MapCard>
+
+      <MapCard id="prop" title="Propagation" summary={propSummary} active={propOn} {stacked}>
+        <label class="card-field">
+          <span>Show</span>
+          <select
+            value={mapPrefs.prop.mode}
+            onchange={(e) => mapPrefs.setProp({ mode: e.currentTarget.value as PropMode })}
+            title="Glow where stations are hearing each other now, by band; where your log worked at this hour and time of year; or the forecast for one band"
+          >
+            {#each PROP_MODES as m (m.id)}<option value={m.id}>{m.label}</option>{/each}
+          </select>
+        </label>
+        {#if propOn}
+          <label
+            class="check"
+            title={forecastOn
+              ? "Forecast the filter's band, for its kind of signal (CW, SSB, or FT8 for data)"
+              : "Show only the filter's band, and with live reports only its mode"}
+          >
+            <input type="checkbox" checked={propFollow} onchange={() => mapPrefs.setProp({ follow: !propFollow })} />
+            Follow the filter
+          </label>
+        {/if}
+        {#if forecastOn}
+          {#if propFollow && followForecastBand && followSignal}
+            <span class="card-note">Forecasting {propForecastBand} {SIGNAL_LABEL[propSignal]}, from the filter</span>
+          {:else}
+            {#if propFollow}
+              <span class="card-note">
+                {followForecastBand ? `${propForecastBand} from the filter;` : "The filter has no band to forecast:"}
+                {followSignal ? `${SIGNAL_LABEL[propSignal]} from the filter` : "choose below"}
               </span>
             {/if}
-        </DropMenu>
-      {/if}
-    </div>
+            <div class="card-pair">
+              {#if !followForecastBand}
+                <label>
+                  <span class="visually-hidden">Forecast band</span>
+                  <select
+                    value={mapPrefs.prop.forecastBand}
+                    onchange={(e) => mapPrefs.setProp({ forecastBand: e.currentTarget.value })}
+                    title="The band to forecast"
+                  >
+                    {#each forecastBands as b (b)}<option value={b}>{b}</option>{/each}
+                  </select>
+                </label>
+              {/if}
+              {#if !followSignal}
+                <label>
+                  <span class="visually-hidden">Kind of signal</span>
+                  <select
+                    value={mapPrefs.prop.signal}
+                    onchange={(e) => mapPrefs.setProp({ signal: e.currentTarget.value as ForecastSignal })}
+                    title="The kind of signal: FT8 gets through when SSB can't"
+                  >
+                    {#each FORECAST_SIGNALS as m (m)}<option value={m}>{SIGNAL_LABEL[m]}</option>{/each}
+                  </select>
+                </label>
+              {/if}
+            </div>
+          {/if}
+          <label class="card-field">
+            <span>When</span>
+            <select
+              value={mapPrefs.prop.hours}
+              onchange={(e) => mapPrefs.setProp({ hours: Number(e.currentTarget.value) })}
+              title="Now, or hours ahead. Live reports are set against the forecast for now."
+            >
+              {#each FORECAST_HOURS as h (h)}<option value={h}>{hoursLabel(h)}</option>{/each}
+            </select>
+          </label>
+        {:else if propOn}
+          {#if propFollow}
+            <span class="card-note">
+              {propChosen.length > 0
+                ? `${propChosen[0]}${mapPrefs.prop.mode === "live" && filter.mode ? ` ${modeLabel(filter.mode)}` : ""}, from the filter`
+                : filter.band
+                  ? `The filter's band (${filter.band}) has no propagation data: every band is shown`
+                  : "Every band, as the filter has none"}
+            </span>
+          {:else}
+            <div class="band-strip" role="group" aria-label="Propagation bands">
+              <button
+                class="all"
+                class:on={mapPrefs.prop.bands.length === 0}
+                aria-pressed={mapPrefs.prop.bands.length === 0}
+                title="Every band"
+                onclick={() => {
+                  mapPrefs.setProp({ bands: [] });
+                  if (propSettings?.global) void putFeed(true);
+                }}>All</button
+              >
+              {#each propBands as band (band)}
+                {@const shown = bandShown(band)}
+                <button
+                  class:on={shown}
+                  aria-pressed={mapPrefs.prop.bands.includes(band)}
+                  aria-label={band}
+                  title="{band}: {shown ? 'shown' : 'hidden'}. Click to {mapPrefs.prop.bands.length === 0
+                    ? 'show only this band'
+                    : mapPrefs.prop.bands.includes(band)
+                      ? 'hide it'
+                      : 'add it'}."
+                  style="--band: var(--band-{band}); --ink: var(--band-ink-{band})"
+                  onclick={() => toggleBand(band)}>{band.replace("m", "")}</button
+                >
+              {/each}
+            </div>
+          {/if}
+        {/if}
+        {#if mapPrefs.prop.mode === "live"}
+          <label class="card-field">
+            <span>Reports from the last</span>
+            <select
+              value={mapPrefs.prop.minutes}
+              onchange={(e) => mapPrefs.setProp({ minutes: Number(e.currentTarget.value) })}
+              title="How far back reports count. Older reports fade."
+            >
+              {#each PROP_MINUTES as m (m)}<option value={m}>{windowLabel(m)}</option>{/each}
+            </select>
+          </label>
+          <span class="card-head">Reports from</span>
+          {#each PROP_SOURCES as source (source.id)}
+            <label class="check" title={source.title}>
+              <input type="checkbox" checked={sourceOn(source.id)} onchange={() => toggleSource(source.id)} />
+              {source.label}
+            </label>
+          {/each}
+          <label
+            class="check"
+            title="Follow everything PSK Reporter hears worldwide on the bands shown (every band if All). Uses more network and memory on the server."
+          >
+            <input
+              type="checkbox"
+              checked={propSettings?.global ?? false}
+              disabled={feedSwitching || !propSettings}
+              onchange={() => void putFeed(!propSettings?.global)}
+            />
+            Worldwide feed
+            {#if propSettings?.global}
+              <span class="feed-tag" class:wait={feed?.state !== "connected"}
+                >{feed?.state === "connected" ? rate(feed.per_minute) : (feed?.state ?? "…")}</span
+              >
+            {/if}
+          </label>
+        {/if}
+      </MapCard>
+
+      <MapCard id="layers" title="Layers" summary={layersSummary} active={anyLayers} {stacked} align="right">
+        {#each LAYERS as layer (layer.id)}
+          <label class="check" title={layer.title}>
+            <input type="checkbox" checked={mapPrefs.layers[layer.id]} onchange={() => mapPrefs.toggle(layer.id)} />
+            {layer.label}
+          </label>
+          {#if layer.id === "grid" && mapPrefs.layers.grid}
+            <div class="card-indent" role="group" aria-label="Grid lines">
+              {#each GRID_LEVELS as level (level.id)}
+                <label class="check" title={level.title}>
+                  <input type="checkbox" checked={mapPrefs.grid[level.id]} onchange={() => mapPrefs.toggleGrid(level.id)} />
+                  {level.label}
+                </label>
+              {/each}
+            </div>
+          {/if}
+        {/each}
+      </MapCard>
+
+      <MapCard id="labels" title="Labels" summary={labelsSummary} active={anyLabels} {stacked} align="right">
+        {#each LABELS as item (item.id)}
+          <label class="check" title={item.title}>
+            <input type="checkbox" checked={mapPrefs.labels[item.id]} onchange={() => mapPrefs.toggleLabel(item.id)} />
+            {item.label}
+          </label>
+        {/each}
+      </MapCard>
     {/snippet}
+
     {#if foldControls}
-      <!-- A narrow screen: shading and propagation fold into one button, so the map gets the room. -->
+      <!-- A narrow screen: the cards fold into one button, so the map gets the room. -->
       <details class="map-fold" bind:open={foldOpen}>
-        <summary title="Shading and propagation">Shade · propagation <span aria-hidden="true">▾</span></summary>
-        <div class="map-fold-body">{@render shadeAndProp()}</div>
+        <summary title="Shading, propagation, layers and labels">Controls <span aria-hidden="true">▾</span></summary>
+        <div class="map-fold-body">{@render cards(true)}</div>
       </details>
     {:else}
-      {@render shadeAndProp()}
+      <div class="map-cards" role="group" aria-label="Map controls">{@render cards(sideControls)}</div>
     {/if}
     <div class="head-actions">
       <PopOutButton view="map" />
@@ -1387,7 +1604,7 @@
         {/if}
         {#if forecastOn}
           <li class="shade-head">
-            Forecast: {mapPrefs.prop.forecastBand} {SIGNAL_LABEL[mapPrefs.prop.signal]}{coverage ? `, ${utc(coverage.time)}` : ""}
+            Forecast: {propForecastBand} {SIGNAL_LABEL[propSignal]}{coverage ? `, ${utc(coverage.time)}` : ""}
           </li>
           {#if !home}
             <li class="muted">Set your grid square in Settings to forecast from your station</li>
@@ -1409,7 +1626,7 @@
                 <li><span class="swatch check missed"></span>Heard where the forecast had it closed</li>
                 <li class="muted">Stations within 1,000 km of you, last 30 min</li>
               {:else}
-                <li class="muted">No reports yet on {mapPrefs.prop.forecastBand} from near you in the last 30 minutes</li>
+                <li class="muted">No reports yet on {propForecastBand} from near you in the last 30 minutes</li>
               {/if}
             {/if}
           {:else}

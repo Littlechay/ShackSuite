@@ -98,7 +98,8 @@ export interface MapSources {
 
 /** Which PSK Reporter reports are plotted. */
 export interface PskView {
-  /** One band, or every band when empty. */
+  /** No longer used: the map filter's band applies to PSK Reporter too. Kept so settings
+   *  saved by older versions still load. */
   band: string;
   /** How far back, in minutes (15 to 120). */
   minutes: number;
@@ -117,7 +118,29 @@ export interface ShadeView {
   kind: ShadeKind;
   band: string;
   mode: string;
+  /** Count QSOs on the map filter's band and mode instead of the band and mode here. */
+  follow: boolean;
 }
+
+/** The filter on what is plotted: one band or all (empty), one mode or mode group or all
+ *  (empty), as the shading's. With `followRadio` on, the band and mode are the radio's
+ *  (or WSJT-X's) while it is connected, and these are kept for when it isn't. */
+export interface MapFilter {
+  band: string;
+  mode: string;
+  followRadio: boolean;
+}
+
+/** How stations heard by WSJT-X are plotted. */
+export interface WsjtxView {
+  /** Forget the stations heard when WSJT-X changes band, rather than leaving the last band's
+   *  stations on the map until they age out. */
+  clearOnBandChange: boolean;
+}
+
+/** The control cards that fold (the filter is always shown). */
+export type MapCardId = "shade" | "prop" | "layers" | "labels";
+export const MAP_CARDS: MapCardId[] = ["shade", "prop", "layers", "labels"];
 
 /** The propagation layer: off, what stations are hearing now, what the log worked at this
  *  hour and season in past years, or the built-in model's forecast for one band, set
@@ -141,6 +164,8 @@ export interface PropView {
   forecastBand: string;
   signal: ForecastSignal;
   hours: number;
+  /** Take the band (and, for the forecast, the kind of signal) from the map filter. */
+  follow: boolean;
 }
 
 export const PROP_MINUTES = [15, 30, 60, 120, 180] as const;
@@ -160,6 +185,10 @@ interface Stored {
   psk: PskView;
   shade: ShadeView;
   prop: PropView;
+  filter: MapFilter;
+  wsjtx: WsjtxView;
+  /** Which cards are open down the side. */
+  cards: Record<MapCardId, boolean>;
 }
 
 const DEFAULTS: Stored = {
@@ -196,8 +225,11 @@ const DEFAULTS: Stored = {
   },
   sources: { cluster: true, wsjtx: false, log: false, pskreporter: false },
   psk: { band: "", minutes: 30 },
-  shade: { kind: "none", band: "", mode: "" },
-  prop: { mode: "off", bands: [], minutes: 30, sources: [], forecastBand: "20m", signal: "ssb", hours: 0 },
+  shade: { kind: "none", band: "", mode: "", follow: true },
+  prop: { mode: "off", bands: [], minutes: 30, sources: [], forecastBand: "20m", signal: "ssb", hours: 0, follow: true },
+  filter: { band: "", mode: "", followRadio: false },
+  wsjtx: { clearOnBandChange: true },
+  cards: { shade: true, prop: true, layers: false, labels: false },
 };
 
 const SOURCES: PathSource[] = ["cluster", "wsjtx", "pskreporter"];
@@ -216,7 +248,9 @@ function loadProp(raw: Partial<PropView> | undefined): PropView {
   const bands = Array.isArray(raw?.bands) ? raw.bands.filter((b): b is string => typeof b === "string") : [];
   const minutes = (PROP_MINUTES as readonly number[]).includes(raw?.minutes ?? 0) ? raw!.minutes! : 30;
   const sources = Array.isArray(raw?.sources) ? raw.sources.filter((s) => SOURCES.includes(s)) : [];
-  return { mode, bands, minutes, sources, forecastBand, signal, hours };
+  // Settings saved before the filter keep their own bands until switched over.
+  const follow = typeof raw?.follow === "boolean" ? raw.follow : raw === undefined;
+  return { mode, bands, minutes, sources, forecastBand, signal, hours, follow };
 }
 
 /** Booleans from storage, by the defaults' keys, ignoring anything else. */
@@ -254,6 +288,13 @@ function load(): Stored {
       kind: SHADE_KINDS.includes(parsed.shade?.kind as ShadeKind) ? (parsed.shade!.kind as ShadeKind) : "none",
       band: typeof parsed.shade?.band === "string" ? parsed.shade.band : "",
       mode: typeof parsed.shade?.mode === "string" ? parsed.shade.mode : "",
+      // Settings saved before the filter keep their own band and mode until switched over.
+      follow: typeof parsed.shade?.follow === "boolean" ? parsed.shade.follow : parsed.shade === undefined,
+    };
+    const filter: MapFilter = {
+      band: typeof parsed.filter?.band === "string" ? parsed.filter.band : "",
+      mode: typeof parsed.filter?.mode === "string" ? parsed.filter.mode : "",
+      followRadio: parsed.filter?.followRadio === true,
     };
     const projection: Projection = parsed.projection === "azimuthal" ? "azimuthal" : "mercator";
     return {
@@ -267,6 +308,9 @@ function load(): Stored {
       psk,
       shade,
       prop: loadProp(parsed.prop),
+      filter,
+      wsjtx: { clearOnBandChange: parsed.wsjtx?.clearOnBandChange !== false },
+      cards: flags(DEFAULTS.cards, parsed.cards),
     };
   } catch {
     return structuredClone(DEFAULTS);
@@ -285,6 +329,9 @@ class MapPrefs {
   psk = $state<PskView>(this.#initial.psk);
   shade = $state<ShadeView>(this.#initial.shade);
   prop = $state<PropView>(this.#initial.prop);
+  filter = $state<MapFilter>(this.#initial.filter);
+  wsjtx = $state<WsjtxView>(this.#initial.wsjtx);
+  cards = $state<Record<MapCardId, boolean>>(this.#initial.cards);
 
   save(): void {
     try {
@@ -299,6 +346,9 @@ class MapPrefs {
         psk: this.psk,
         shade: this.shade,
         prop: this.prop,
+        filter: this.filter,
+        wsjtx: this.wsjtx,
+        cards: this.cards,
       };
       localStorage.setItem(KEY, JSON.stringify(stored));
     } catch {
@@ -348,6 +398,21 @@ class MapPrefs {
 
   setProp(view: Partial<PropView>): void {
     this.prop = { ...this.prop, ...view };
+    this.save();
+  }
+
+  setFilter(view: Partial<MapFilter>): void {
+    this.filter = { ...this.filter, ...view };
+    this.save();
+  }
+
+  setWsjtx(view: Partial<WsjtxView>): void {
+    this.wsjtx = { ...this.wsjtx, ...view };
+    this.save();
+  }
+
+  setCard(card: MapCardId, open: boolean): void {
+    this.cards[card] = open;
     this.save();
   }
 

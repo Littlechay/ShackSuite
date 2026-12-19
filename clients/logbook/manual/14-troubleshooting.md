@@ -265,8 +265,8 @@ stop the radio being left transmitting.
   you, and arrive a few minutes after a transmission.
 - Is the callsign right? It follows the **station callsign** in Settings exactly: if WSJT-X
   sends `ZL2ABC/P` but Settings says `ZL2ABC`, the reports are under the other one.
-- Check the band and time lists under **PSK Reporter** in the map's **Show** menu: *All bands*
-  and *last 2 h* show everything held.
+- Check the map's [filter](05-map.md#the-filter): *All bands*, *All modes* and *PSK: 2 h* show
+  everything held. With **Follow radio** on, only the radio's band and mode are shown.
 - Stations reporting no locator are placed by country, which needs the
   [country data](04-dx-cluster.md#country-data-ctydat); without it they can't be placed.
 
@@ -334,8 +334,9 @@ Click it first, so it has the focus.
 
 ### The map shading shows nothing, or too little
 
-- **Nothing at all:** check **Shade** isn't set to *Nothing*, and that **All bands** and **All
-  modes** are chosen (a band or mode you haven't worked shades nothing).
+- **Nothing at all:** check **Shade** isn't set to *Nothing*, and that the band and mode it
+  counts are ones you have worked. With **Follow the filter** ticked those are the
+  [filter's](05-map.md#the-filter) (and the radio's, while it follows the radio).
 - **No DXCC entities shaded:** load the country data (see
   [Country data](04-dx-cluster.md#country-data-ctydat)). Entities are found from callsigns with
   it, not from the country written in each QSO.
@@ -347,9 +348,9 @@ Click it first, so it has the focus.
 ### The propagation layer shows nothing
 
 - **Live reports, nothing at all:** check the time chosen, and that the bands chosen are ones in
-  use. Cluster spots need the cluster connected; WSJT-X needs WSJT-X running; PSK Reporter
+  use (with **Follow the filter** ticked, the filter's band and mode). Cluster spots need the cluster connected; WSJT-X needs WSJT-X running; PSK Reporter
   reports of you need PSK Reporter switched on and you transmitting. The **Worldwide feed** (in
-  the sources menu) fills the map within a minute.
+  the Propagation card) fills the map within a minute.
 - **Few glows, all at country centres:** stations with no locator are placed by their country.
   Load the country data (see [Country data](04-dx-cluster.md#country-data-ctydat)).
 - **From my log, nothing:** the log has no QSOs within an hour of this time of day and a month

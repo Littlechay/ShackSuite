@@ -18,9 +18,9 @@ heading.
 The coastlines and borders are built in, so the map works without an internet connection.
 
 On a narrow screen (under 760 pixels, such as half of a laptop screen or the companion strip)
-the **Shade** and **Propagation** controls fold into one button above the map, **Shade ·
-propagation**, so the map gets the room; click it for them. The controls always go above the map
-there, even if they are set to go down the side.
+the filter stays above the map and the **Shade**, **Propagation**, **Layers** and **Labels** cards
+fold into one button, **Controls**, so the map gets the room; click it for them. The controls
+always go above the map there, even if they are set to go down the side.
 
 ![The world map with DX cluster spots, the greyline, the key and the readout](images/map.png)
 
@@ -53,15 +53,28 @@ the whole world, from about 85° north to 85° south (as far as this kind of map
 height, and the world repeats either side to fill the width, so a long path is never cut off
 at an edge. Every copy works the same: point at or click a station in any of them.
 
-**The toolbar** is kept to one row on a wide window, so the map keeps its height: what is
-plotted and the layers are in the **Show** menu, and the small buttons at the right are the
-**Mercator** and **Azimuthal** switch (a flat grid, and a disc with rings), **Re-centre** (⌖),
-**Set default** (the pin) and **Controls at side**. Point at a button for its name. Each menu closes when you click elsewhere or press <kbd>Esc</kbd>.
+**The controls** come in two parts:
 
-**Controls down the side.** **Controls at side** (the last small button) moves the toolbar to a
-column on the left, which leaves the map more height on a wide screen; the same button puts it
-back on top. Down the side, the menus open in place rather than over the map. The choice is
-remembered on this computer.
+- **The filter**, always shown: what is plotted (**Cluster**, **WSJT-X**, **Log**, **PSK**), the
+  **band** and **mode** it must be on, and **Follow radio**. See [The filter](#the-filter).
+- **Cards** for **Shade**, **Propagation**, **Layers** and **Labels**. Folded, each card is one
+  line: its name and what it is set to, such as *Shade DXCC entities · 20m CW ↳ filter*. A bar
+  down its left edge shows something in it is switched on. Click the line to open the card.
+
+The small buttons are the **Mercator** and **Azimuthal** switch (a flat grid, and a disc with
+rings), **Re-centre** (⌖), **Set default** (the pin), **Controls at side**, and **Pop out**. Point
+at a button for its name.
+
+**Controls on top.** The filter takes the first line and the folded cards the second, so the map
+keeps nearly all its height. An open card drops down over the map, so the map never moves, and
+closes again when you click elsewhere or press <kbd>Esc</kbd>. Cards near the right edge open
+towards the left.
+
+**Controls down the side.** **Controls at side** moves the controls to a column on the left,
+which leaves the map more height on a wide screen; the same button puts them back on top. Down
+the side the filter is a card of its own at the top, and the other cards open in place, like an
+accordion: open as many as you like, and each stays open or folded as you left it. The place of
+the controls and which cards are open are remembered on this computer.
 
 ### Choosing where the map opens
 
@@ -109,10 +122,9 @@ drawn today.
 
 ## What is plotted
 
-**Show**, at the left of the toolbar, chooses what is plotted. Any combination can be on. Its
-button shows the shapes of the sources that are on and how many sources and layers are on,
-such as *Show ● ▲ 2 sources · 2 layers*. In the menu, each source that is on shows how many it
-is plotting.
+The buttons at the start of the filter choose what is plotted: **Cluster**, **WSJT-X**, **Log**
+and **PSK**. Any combination can be on. A source that is on is filled, with its mark solid, and
+shows how many it is plotting; click it again to hide it.
 
 | Source | Mark | What it shows |
 |---|---|---|
@@ -122,9 +134,44 @@ is plotting.
 | **PSK Reporter** | ▲ triangle | Every station that has reported hearing your signal, one mark per station, from the last 15 minutes to 2 hours. See [PSK Reporter](#psk-reporter) |
 
 Spots and heard stations appear and move as they arrive, and drop off once they are older than
-30 or 15 minutes. The log reloads when you log, edit or import QSOs.
+30 or 15 minutes.
+
+**Clear WSJT-X on band change** (in the filter, while **WSJT-X** is plotted) clears the stations
+WSJT-X heard as soon as it changes band, so the last band's stations don't stay on the map for
+up to 15 minutes. It is on unless you untick it. Decodes from the period under way at the change
+are left out too, since they were recorded on the old band, and so are the old band's decodes if
+the map is opened again later. A band change made while the map is closed counts as well. The log reloads when you log, edit or import QSOs.
 
 Which sources are on, and which layers, are remembered on this computer.
+
+## The filter
+
+Beside the sources, two lists choose the **band** and **mode** everything plotted must be on:
+**All bands** or one of your bands, and **All modes**, a DXCC mode group (**CW**, **Phone**,
+**Digital**) or one mode (**FT8**, **FT4**, **RTTY**…). With *20m* and *CW*, only spots on 20 m
+CW, stations in your log worked on 20 m CW, and PSK Reporter stations that heard you on 20 m CW
+are drawn.
+
+| Source | Band and mode from |
+|---|---|
+| **Cluster** | The spot's frequency and mode. A spot whose mode isn't known shows only with **All modes** |
+| **WSJT-X** | The band and mode WSJT-X (or WS) is on now. Off that band or mode, its stations are hidden |
+| **Log** | The QSOs: a station shows if any QSO with it is on that band and mode. **Digital** covers the common data modes; a rare one shows with **All modes** or chosen by name. **FT4** also finds QSOs logged as MFSK |
+| **PSK** | Each report's band and mode |
+
+**Follow radio** takes the band and mode from the radio as it changes: from the radio link (see
+[Radio](07-radio.md)), or from WSJT-X's dial when no radio is linked. A voice mode becomes
+**Phone** and CW **CW**; a data mode becomes the mode WSJT-X is in (**FT8**, **FT4**), or
+**Digital** without it. While following, the button is filled and the two lists show the
+radio's band and mode, dashed, and can't be changed. If neither the radio nor WSJT-X is
+connected the button turns to a dashed outline and the band and mode chosen last are used.
+Turning **Follow radio** off keeps the radio's last band and mode, so the map doesn't change.
+
+**Shade** and **Propagation** can each follow the filter too, or keep settings of their own: see
+[Shading what you have worked](#shading-what-you-have-worked) and [Propagation](#propagation).
+A card that follows says so on its line (*↳ filter*).
+
+The filter, and whether it follows the radio, are remembered on this computer.
 
 ### Where a station is placed
 
@@ -176,7 +223,8 @@ their labels until you zoom in past about 2.5×, so the needed ones stay readabl
 
 ## Layers
 
-The **Layers** part of the **Show** menu switches the map's layers on and off.
+The **Layers** card switches the map's layers on and off. Folded, it names the layers that are
+on (or how many).
 
 | Layer | Shows |
 |---|---|
@@ -273,7 +321,7 @@ site. They are also what corrects the [MUF map](#muf-map) and the [forecast](#fo
 
 ## Labels
 
-The **Labels** part of the **Show** menu writes names on the map. Each can be on or off, in any
+The **Labels** card writes names on the map. Each can be on or off, in any
 combination:
 
 | Label | Writes |
@@ -338,8 +386,10 @@ about a degree north of it, and in southern India it has drifted south of Thiruv
 
 ## Shading what you have worked
 
-**Shade**, in the toolbar, colours the map by what your log has worked and confirmed. Choose what
-to shade, then a band and a mode (or **All bands** and **All modes**):
+The **Shade** card colours the map by what your log has worked and confirmed. Choose what to
+shade; then either tick **Follow the filter**, to count QSOs on [the filter's](#the-filter) band
+and mode (and so on the radio's, while the filter follows it), or untick it and choose a band and
+a mode for the shading alone (or **All bands** and **All modes**):
 
 | Shade | Shows |
 |---|---|
@@ -347,7 +397,7 @@ to shade, then a band and a mode (or **All bands** and **All modes**):
 | **CQ zones** | The 40 CQ zones, numbered |
 | **ITU zones** | The 90 ITU zones, numbered |
 | **US states, VE, VK, JA** | US states, Canadian provinces and territories, Australian states and Japanese prefectures, from each QSO's *state* field. Their codes are written in once you zoom in |
-| **Grid squares** | Four-character squares worked (a six-character locator counts for its square). Zoom in and the six-character squares worked show inside them. The shading draws no grid lines: tick **Grid squares** in the **Show** menu for the four- or six-character lines and their names (see [Grid lines](#grid-lines)) |
+| **Grid squares** | Four-character squares worked (a six-character locator counts for its square). Zoom in and the six-character squares worked show inside them. The shading draws no grid lines: tick **Grid squares** in the **Layers** card for the four- or six-character lines and their names (see [Grid lines](#grid-lines)) |
 | **IOTA islands** | Each island reference worked, as a dot where the QSO was |
 
 **Confirmed** areas are filled solid green; **worked but not confirmed** ones are hatched amber.
@@ -356,8 +406,8 @@ counts, for example *Confirmed: 141 of 340*. Confirmed means confirmed by the so
 under [Awards](09-settings.md#awards), as everywhere else.
 
 The **mode** can be a DXCC mode group (**CW**, **Phone**, **Digital**) or one mode as logged
-(**FT8**, **FT4**, **RTTY**…). The band and mode count only for the shading; spots and heard
-stations are plotted as usual. The shading is brought up to date whenever the log changes.
+(**FT8**, **FT4**, **RTTY**…). With **Follow the filter** off, the shading's band and mode count
+only for the shading, and what is plotted follows the filter as usual. The shading is brought up to date whenever the log changes.
 
 Point anywhere to read what is shaded there, for example *Japan: confirmed* or *JN78: not
 worked · JN78qi: not worked*.
@@ -415,7 +465,7 @@ The Shack Server has to follow the reports, so the source needs switching on onc
 
 - in **Settings, PSK Reporter**, tick **Show who hears my signal on the map** (see
   [PSK Reporter settings](09-settings.md#psk-reporter)); or
-- tick **PSK Reporter** in the map's **Show** menu, and choose **Switch it on** in the yellow
+- turn on **PSK** in the map's filter, and choose **Switch it on** in the yellow
   band that appears.
 
 It follows your **station callsign** from Settings, exactly as it is (so `ZL2ABC/P` and
@@ -425,17 +475,17 @@ It follows your **station callsign** from Settings, exactly as it is (so `ZL2ABC
 
 - **You need to be transmitting.** Reports come from other stations decoding you, usually
   within a few minutes of a transmission, as their programs upload in batches.
-- **Band:** with **PSK Reporter** ticked in the **Show** menu, the first list under it chooses *All bands* or one band. It lists your
-  bands (every common band if you haven't chosen yours), and any other band there are reports on. With *All bands*, each station is drawn once, at its latest
-  report, and the readout lists any other bands it heard you on.
-- **Time:** the second list shows the *last 15 min*, *30 min*, *1 h* or *2 h*. The server keeps
-  two hours of reports; older ones drop off.
+- **Band and mode:** the [filter's](#the-filter) band and mode choose which reports are shown.
+  With *All bands*, each station is drawn once, at its latest report, and the readout lists any
+  other bands it heard you on.
+- **Time:** with **PSK** on, a list in the filter shows the *last 15 min*, *30 min*, *1 h* or
+  *2 h* (*PSK: 30 min*). The server keeps two hours of reports; older ones drop off.
 - **Size:** larger triangles are stronger signals (see [Reading the marks](#reading-the-marks)).
 - **Paths:** with the Paths layer on, a great-circle path is drawn to each station, stronger for
   strong signals. Together with the greyline this shows which paths are open.
 
-The count beside it in the menu shows how many stations are plotted. Your band and time choices are
-remembered on this computer.
+The count on the **PSK** button shows how many stations are plotted. The time is remembered on
+this computer.
 
 ### Where the data comes from
 
@@ -449,8 +499,9 @@ waiting a little longer each time (up to two minutes).
 
 ## Propagation
 
-**Propagation**, in the toolbar, lays a glow over the map where stations are hearing each other,
-coloured by band. It answers *which bands are open, and to where, right now?* at a glance. Choose:
+The **Propagation** card lays a glow over the map where stations are hearing each other,
+coloured by band. It answers *which bands are open, and to where, right now?* at a glance. Choose
+what it shows:
 
 | Propagation | Shows |
 |---|---|
@@ -459,9 +510,23 @@ coloured by band. It answers *which bands are open, and to where, right now?* at
 | **From my log** | Where your log worked at this time of day and time of year, in past years |
 | **Forecast** | Where one band should reach from your station, from the built-in model, with live reports set against it |
 
+### Following the filter
+
+With **Follow the filter** ticked (the card's line ends *↳ filter*), propagation takes its band
+from [the filter](#the-filter), and so from the radio while the filter follows it:
+
+- **Live reports** and **From my log** show only the filter's band, and live reports only its
+  mode. With **All bands** in the filter, every band is shown.
+- **Forecast** forecasts the filter's band, for its kind of signal: **CW** for CW, **SSB** for
+  phone, **FT8** for any data mode. If the filter has no band (or a band the forecast doesn't
+  cover), or no mode, the card asks for that one.
+- With the **worldwide feed** on, the feed follows the band too.
+
+Untick it and propagation keeps its own bands, below, whatever the filter is on.
+
 ### Bands
 
-The band strip beside it (**All**, **160**, **80** … **2**) chooses which bands to show. Each
+With **Follow the filter** unticked, the band strip (**All**, **160**, **80** … **2**) chooses which bands to show. Each
 band has its colour: long waves red and orange, the middle bands yellow and green, the short
 bands blue and violet, with neighbouring bands also alternating dark and light so they stay
 apart. A band that is shown is **filled** with its colour; one that is hidden keeps a thin bar of
@@ -481,14 +546,14 @@ the station hearing. A glow is **brighter for a stronger report and fades as it 
 nothing at the end of the time chosen. Reports between the same two grid squares on the same
 band count once, at their best signal and newest time.
 
-- **Time:** the list after the band strip chooses how far back reports count: 15 or 30
+- **Time:** **Reports from the last** chooses how far back reports count: 15 or 30
   minutes, or 1, 2 or 3 hours. A longer time fills the map but blurs the moment.
 - **Lines:** stations heard in the **last 3 minutes** are joined by a great-circle line in the
   band's colour, thicker for a stronger signal. The busier the map, the fainter each line, so a
   busy band reads as a web rather than a tangle; the freshest 600 are drawn. A line with an
   **outline** joins two stations seen **in QSO** with each other (see below).
-- **Sources:** the menu after the time (*All sources* until you change it) chooses where reports
-  come from:
+- **Sources:** the **Reports from** ticks choose where reports come from (all of them until you
+  change it):
   - **Cluster**: DX cluster spots. The spotter heard the DX station; the spotter is placed by
     its locator if the node sends one, or else by its country. A signal strength in the
     comment (*12 dB*, as skimmers send) is used.
@@ -497,12 +562,12 @@ band count once, at their best signal and newest time.
     report one gave the other.
   - **PSK Reporter**: stations that heard **you**, if PSK Reporter is switched on (see
     [PSK Reporter](#psk-reporter)), and with the worldwide feed on, everyone.
-- **Worldwide feed** follows everything PSK Reporter hears around the world on the chosen bands (all
-  of them if *All* is chosen), not just reports of you. This is the best picture of conditions,
+- **Worldwide feed** follows everything PSK Reporter hears around the world on the bands shown (all
+  of them if *All* is chosen, or the filter has no band while followed), not just reports of you. This is the best picture of conditions,
   and it is busy: thousands of reports a minute on the main bands, so it uses some network and
-  memory on the server. It is off until you switch it on, at the bottom of the sources menu,
-  and the server remembers the choice. While it is on, a green tag on the menu shows the rate it
-  is arriving at (*World 1.8k/min*: 1,800 reports a minute).
+  memory on the server. It is off until you switch it on, under **Reports from**, and the server
+  remembers the choice. While it is on, a green tag beside it shows the rate it is arriving at
+  (*1.8k/min*: 1,800 reports a minute).
 
 Your own station's reception appears too: with WSJT-X running, your decodes put glows around
 you and at each station you hear.
@@ -533,7 +598,8 @@ panel.
 
 **Forecast** shades the map by the chance of a **usable signal** from your station on one band:
 the stronger the blue, the more days of the month the band should get through to there. It needs
-your grid square to be set. Beside it, choose:
+your grid square to be set. In the card, choose (or, following the filter, take the first two
+from it):
 
 - the **band** (160 m to 6 m);
 - the **kind of signal**: **SSB**, **CW** or **FT8**. FT8 gets through on much weaker signals,
@@ -572,7 +638,7 @@ They come from every report the server has: DX cluster spots, your WSJT-X decode
 Reporter's worldwide feed if it is on. **Point at one** to see who heard whom, the signal report,
 how long ago, where the report came from, and the forecast there. **Right-click** it for the
 [station menu](#the-station-menu-and-the-propagation-card). Switch the marks off with **Reports
-vs forecast** under **Layers** in the **Show** menu; they are drawn only with the forecast for
+vs forecast** in the **Layers** card; they are drawn only with the forecast for
 **Now**, whatever the **Plot** ticks say.
 
 The key counts them: *12 of 15 heard where forecast open (80%)*. Many crosses mean the band is
